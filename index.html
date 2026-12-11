@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f766e">
+  <title>فيكس إت — صيانة عندك</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header id="topbar" class="topbar hidden">
+  <div class="topbar-inner">
+    <div class="topbar-user">
+      <div id="user-name" class="topbar-name"></div>
+      <div id="user-role" class="topbar-role"></div>
+    </div>
+    <button id="btn-signout" class="btn btn-ghost btn-sm" type="button">خروج</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="setup-view" class="hidden">
+    <div class="card">
+      <h1>الإعدادات لسه فاضية</h1>
+      <p>افتح ملف <code>config.js</code> وحط فيه رابط المشروع والمفتاح العام (anon) من Supabase، وبعدها اعمل تحديث للصفحة.</p>
+    </div>
+  </section>
+
+  <section id="auth-view">
+    <div class="brand">
+      <h1>فيكس إت</h1>
+      <p class="muted">صيانة عندك في البيت — العميل يطلب، والفني يوصل.</p>
+    </div>
+
+    <div class="tabs">
+      <button id="tab-signin" class="tab active" type="button">دخول</button>
+      <button id="tab-signup" class="tab" type="button">حساب جديد</button>
+    </div>
+
+    <div id="pane-signin" class="card">
+      <form id="form-signin" novalidate>
+        <label>الإيميل
+          <input id="signin-email" type="email" autocomplete="email" inputmode="email">
+        </label>
+        <label>كلمة السر
+          <input id="signin-password" type="password" autocomplete="current-password">
+        </label>
+        <p id="signin-error" class="error"></p>
+        <button id="signin-submit" class="btn btn-primary" type="submit">دخول</button>
+      </form>
+    </div>
+
+    <div id="pane-signup" class="card hidden">
+      <form id="form-signup" novalidate>
+        <label>الاسم
+          <input id="signup-name" type="text" autocomplete="name">
+        </label>
+        <label>الإيميل
+          <input id="signup-email" type="email" autocomplete="email" inputmode="email">
+        </label>
+        <label>كلمة السر (6 حروف على الأقل)
+          <input id="signup-password" type="password" autocomplete="new-password">
+        </label>
+        <label>رقم الموبايل (اختياري)
+          <input id="signup-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
+        </label>
+
+        <fieldset class="roles">
+          <legend>انت مين؟</legend>
+          <label class="chk"><input type="radio" name="signup-role" value="customer" checked> عميل عايز صيانة</label>
+          <label class="chk"><input type="radio" name="signup-role" value="technician"> فني</label>
+        </fieldset>
+
+        <div id="signup-specialties-box" class="hidden">
+          <p class="field-label">تخصصك (اختار حاجة أو أكتر)</p>
+          <div id="signup-specialties" class="chips"></div>
+        </div>
+
+        <p id="signup-error" class="error"></p>
+        <button id="signup-submit" class="btn btn-primary" type="submit">اعمل الحساب</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="customer-view" class="hidden">
+    <div class="card">
+      <h2>طلب صيانة جديد</h2>
+      <form id="form-new-order" novalidate>
+        <label>نوع العطل
+          <select id="order-category"></select>
+        </label>
+        <label>اوصف العطل
+          <textarea id="order-description" rows="4" placeholder="مثال: التكييف شغال بس مش بيبرّد وصوته عالي"></textarea>
+        </label>
+        <label>العنوان
+          <input id="order-address" type="text" placeholder="المعادي، شارع 9، عمارة 12، الدور 3">
+        </label>
+        <label>وقت مناسب (اختياري)
+          <input id="order-preferred" type="datetime-local">
+        </label>
+        <label class="file-field">صور (اختياري — 3 صور كتير، 5 ميجا للصورة)
+          <input id="order-photos" class="file-input" type="file" accept="image/*" multiple>
+          <span id="order-photos-note" class="file-note">مفيش صور مختارة</span>
+        </label>
+        <p id="order-error" class="error"></p>
+        <button id="order-submit" class="btn btn-primary" type="submit">ابعت الطلب</button>
+      </form>
+    </div>
+
+    <div class="section-head">
+      <h2>طلباتي</h2>
+      <button class="btn btn-quiet btn-sm" data-action="refresh" type="button">تحديث</button>
+    </div>
+    <div id="customer-orders"></div>
+  </section>
+
+  <section id="technician-view" class="hidden">
+    <details class="card" id="specialties-card">
+      <summary>تخصصاتي: <span id="tech-specialties-current"></span></summary>
+      <form id="form-specialties">
+        <div id="tech-specialties" class="chips"></div>
+        <button id="tech-specialties-save" class="btn btn-primary btn-sm" type="submit">حفظ التخصصات</button>
+      </form>
+    </details>
+
+    <div class="section-head">
+      <h2>طلبات متاحة</h2>
+      <button class="btn btn-quiet btn-sm" data-action="refresh" type="button">تحديث</button>
+    </div>
+    <div id="tech-open-orders"></div>
+
+    <div class="section-head"><h2>شغلي</h2></div>
+    <div id="tech-my-jobs"></div>
+  </section>
+
+</main>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

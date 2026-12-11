@@ -1,0 +1,343 @@
+/* =====================  فيكس إت — style.css  ===================== */
+
+:root {
+  --bg: #f4f6f7;
+  --card: #ffffff;
+  --text: #11181f;
+  --muted: #6b7280;
+  --line: #e2e6ea;
+  --brand: #0f766e;
+  --brand-dark: #0b5c56;
+  --brand-soft: #e6f4f2;
+  --danger: #b42318;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Noto Kufi Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1 { font-size: 1.6rem; margin: 0 0 .35rem; }
+h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
+p { margin: 0 0 .75rem; }
+
+.hidden { display: none !important; }
+.muted { color: var(--muted); font-size: .92rem; }
+
+.wrap {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem;
+}
+
+/* ---------- الشريط العلوي ---------- */
+.topbar {
+  background: var(--brand);
+  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0 1px 8px rgba(0, 0, 0, .12);
+}
+.topbar-inner {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: .6rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.topbar-name { font-weight: 700; }
+.topbar-role { font-size: .8rem; opacity: .85; }
+.topbar .btn-ghost {
+  color: #fff;
+  border-color: rgba(255, 255, 255, .55);
+  background: transparent;
+}
+
+/* ---------- الهوية والتابات ---------- */
+.brand { padding: 1.5rem 0 .5rem; }
+.brand h1 { color: var(--brand); }
+
+.tabs {
+  display: flex;
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+.tab {
+  flex: 1;
+  padding: .65rem .5rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 999px;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---------- الكروت والفورم ---------- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: .9rem;
+}
+.card > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--brand);
+  list-style: none;
+  text-align: start;
+}
+.card > summary::-webkit-details-marker { display: none; }
+.card[open] > summary { margin-bottom: .85rem; }
+
+form label,
+form .field-label {
+  display: block;
+  font-size: .9rem;
+  font-weight: 600;
+  margin-bottom: .85rem;
+  color: #263238;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="tel"],
+input[type="datetime-local"],
+input[type="file"],
+select,
+textarea {
+  width: 100%;
+  margin-top: .3rem;
+  padding: .7rem .75rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+textarea { resize: vertical; min-height: 90px; }
+
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid var(--brand-soft);
+  border-color: var(--brand);
+}
+
+.roles {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: .7rem .9rem;
+  margin: 0 0 .85rem;
+}
+.roles legend { font-size: .9rem; font-weight: 600; padding: 0 .35rem; }
+.chk {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 400;
+  margin-bottom: .35rem;
+}
+.chk input { width: auto; margin: 0; }
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .85rem;
+}
+.chips .chk {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: .35rem .7rem;
+  background: #fbfcfc;
+}
+
+/* ---------- الأزرار ---------- */
+.btn {
+  display: inline-block;
+  width: 100%;
+  padding: .8rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.btn-primary { background: var(--brand); color: #fff; }
+.btn-primary:active { background: var(--brand-dark); }
+.btn-ghost {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--line);
+  font-weight: 600;
+}
+.btn-quiet {
+  background: #fff;
+  color: var(--brand);
+  border-color: var(--line);
+  font-weight: 600;
+}
+
+/* ---------- اختيار الصور ---------- */
+.file-field { position: relative; }
+input.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.file-note {
+  display: block;
+  margin-top: .3rem;
+  padding: .7rem .75rem;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: #fbfcfc;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: center;
+  font-size: .92rem;
+}
+.btn-sm { width: auto; padding: .4rem .8rem; font-size: .85rem; }
+.btn[disabled] { opacity: .55; cursor: default; }
+
+/* ---------- قوائم الطلبات ---------- */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1.4rem 0 .6rem;
+}
+.section-head h2 { margin: 0; }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.desc { margin: 0 0 .6rem; }
+
+.meta {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .7rem;
+  font-size: .9rem;
+  color: #374151;
+}
+.meta li { margin-bottom: .2rem; }
+.meta b { font-weight: 600; color: #111827; }
+.meta a { color: var(--brand); }
+
+.photos {
+  display: flex;
+  gap: .4rem;
+  flex-wrap: wrap;
+  margin-bottom: .7rem;
+}
+.photos img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.timeline {
+  font-size: .85rem;
+  color: var(--muted);
+  margin-bottom: .6rem;
+}
+.timeline summary { cursor: pointer; color: var(--brand); font-weight: 600; }
+.timeline ul { margin: .4rem 0 0; padding-inline-start: 1.1rem; }
+
+.card-actions {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-top: .5rem;
+}
+.card-actions .btn { width: auto; flex: 1; min-width: 110px; }
+
+/* ---------- شارات الحالة ---------- */
+.badge {
+  display: inline-block;
+  padding: .15rem .6rem;
+  border-radius: 999px;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge-open        { background: #fff4e5; color: #b54708; }
+.badge-accepted    { background: #e8f1ff; color: #1d4ed8; }
+.badge-in_progress { background: var(--brand-soft); color: var(--brand-dark); }
+.badge-done        { background: #e7f6ec; color: #17663a; }
+.badge-cancelled   { background: #f1f2f4; color: #6b7280; }
+
+/* ---------- رسائل ---------- */
+.error {
+  color: var(--danger);
+  font-size: .88rem;
+  min-height: 1.2em;
+  margin: 0 0 .6rem;
+}
+.empty {
+  background: #fff;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 1.1rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: .92rem;
+}
+
+.toast {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: 1.2rem;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: .8rem 1rem;
+  border-radius: 12px;
+  background: #1f2937;
+  color: #fff;
+  font-size: .92rem;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+  z-index: 50;
+}
+.toast.is-error { background: var(--danger); }
+
+code {
+  background: #eef1f3;
+  padding: .1rem .35rem;
+  border-radius: 6px;
+  font-size: .9em;
+}

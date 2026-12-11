@@ -1,0 +1,714 @@
+// ===================================================================
+//  فيكس إت — app.js (v1)
+//  الكلاينت بيتكلم مع الجداول اللي في schema.sql. مفيش أي كتابة مباشرة
+//  على حالة الطلب: الحالة بتتغير من الدالة transition_order بس.
+// ===================================================================
+
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+// ---------------------------------------------------------------
+//  ثوابت لازم تفضل مطابقة لـ schema.sql
+// ---------------------------------------------------------------
+const CATEGORIES = [
+  { id: 'electrical', label: 'كهرباء' },
+  { id: 'plumbing',   label: 'سباكة' },
+  { id: 'ac',         label: 'تكييف وتبريد' },
+  { id: 'appliances', label: 'أجهزة منزلية' },
+  { id: 'carpentry',  label: 'نجارة' },
+  { id: 'painting',   label: 'نقاشة ودهانات' },
+  { id: 'locks',      label: 'أقفال وأبواب' },
+  { id: 'other',      label: 'حاجة تانية' },
+];
+
+const STATUS_LABELS = {
+  open: 'مفتوح',
+  accepted: 'اتقبل',
+  in_progress: 'جاري الشغل',
+  done: 'خلص',
+  cancelled: 'ملغي',
+};
+
+const PHOTO_BUCKET = 'order-photos';
+const MAX_PHOTOS = 3;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const SIGNED_URL_SECONDS = 3600;
+
+const ERROR_TEXT = {
+  NOT_AUTHENTICATED: 'لازم تسجل دخول الأول.',
+  ORDER_NOT_FOUND: 'الطلب مش موجود.',
+  ORDER_NOT_OPEN: 'الطلب ده اتقبل من فني تاني. اعمل تحديث.',
+  CANNOT_ACCEPT_OWN_ORDER: 'مش ممكن تقبل طلبك انت.',
+  NOT_A_TECHNICIAN: 'الحساب ده حساب عميل مش فني.',
+  CATEGORY_MISMATCH: 'نوع العطل ده مش من تخصصاتك.',
+  NOT_YOUR_ORDER: 'الطلب ده مش بتاعك.',
+  BAD_STATUS: 'حالة الطلب اتغيرت. اعمل تحديث وجرب تاني.',
+  BAD_ACTION: 'إجراء غير معروف.',
+  CANNOT_CHANGE_ROLE: 'مش ممكن تغيّر نوع الحساب.',
+  CUSTOMER_HAS_NO_SPECIALTIES: 'حساب العميل مالوش تخصصات.',
+  CANNOT_CHANGE_ID: 'مش مسموح بتغيير الحساب.',
+};
+
+// ---------------------------------------------------------------
+//  الحالة
+// ---------------------------------------------------------------
+let supabase = null;
+let profile = null;
+const photoUrls = new Map();   // path -> signed url
+
+const $ = (selector) => document.querySelector(selector);
+
+// ---------------------------------------------------------------
+//  أدوات صغيرة
+// ---------------------------------------------------------------
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+function categoryLabel(id) {
+  const found = CATEGORIES.find((c) => c.id === id);
+  return found ? found.label : id;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  return new Intl.DateTimeFormat('ar-EG', {
+    weekday: 'short', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
+  }).format(new Date(iso));
+}
+
+function fmtRelative(iso) {
+  if (!iso) return '';
+  const diffSeconds = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+  const abs = Math.abs(diffSeconds);
+  if (abs < 60) return 'دلوقتي';
+  const rtf = new Intl.RelativeTimeFormat('ar-EG', { numeric: 'auto' });
+  if (abs < 3600) return rtf.format(Math.round(diffSeconds / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(diffSeconds / 3600), 'hour');
+  return rtf.format(Math.round(diffSeconds / 86400), 'day');
+}
+
+let toastTimer = null;
+function toast(message, kind = 'ok') {
+  const box = $('#toast');
+  box.textContent = message;
+  box.classList.remove('hidden');
+  box.classList.toggle('is-error', kind === 'error');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.add('hidden'), 4000);
+}
+
+function mapError(error) {
+  if (!error) return 'حصل خطأ غير متوقع.';
+  const raw = String(error.message || error.error_description || error);
+  for (const [code, text] of Object.entries(ERROR_TEXT)) {
+    if (raw.includes(code)) return text;
+  }
+  if (raw.includes('Invalid login credentials')) return 'الإيميل أو كلمة السر غلط.';
+  if (raw.includes('Email not confirmed')) return 'الإيميل لسه مش متأكد. افتح إيميلك واضغط على رابط التأكيد.';
+  if (raw.includes('already registered') || raw.includes('User already registered')) return 'الإيميل ده متسجل قبل كده. سجل دخول.';
+  if (raw.includes('Password should be at least')) return 'كلمة السر قصيرة، لازم 6 حروف على الأقل.';
+  if (raw.includes('Unable to validate email') || raw.includes('invalid format')) return 'الإيميل مش مظبوط.';
+  if (raw.includes('row-level security') || raw.includes('permission denied')) return 'مش مسموح لك بالعملية دي.';
+  if (raw.includes('duplicate key')) return 'الحاجة دي متسجلة بالفعل.';
+  if (raw.includes('Failed to fetch') || raw.includes('fetch failed') || raw.includes('NetworkError')) {
+    return 'مش قادر أوصل للسيرفر. اتأكد من النت ومن config.js.';
+  }
+  if (raw.includes('check constraint') || raw.includes('violates')) return 'في خانة ناقصة أو مش مظبوطة.';
+  if (raw.includes('JWT') || raw.includes('Invalid API key')) return 'الإعدادات في config.js غلط. راجع الرابط والمفتاح.';
+  return raw || 'حصل خطأ غير متوقع.';
+}
+
+function showView(name) {
+  ['setup-view', 'auth-view', 'customer-view', 'technician-view'].forEach((id) => {
+    $(`#${id}`).classList.toggle('hidden', id !== name);
+  });
+  const loggedIn = name === 'customer-view' || name === 'technician-view';
+  $('#topbar').classList.toggle('hidden', !loggedIn);
+}
+
+function statusBadge(status) {
+  return `<span class="badge badge-${esc(status)}">${esc(STATUS_LABELS[status] || status)}</span>`;
+}
+
+// ---------------------------------------------------------------
+//  الصور
+// ---------------------------------------------------------------
+async function collectPhotoUrls(orders) {
+  const paths = [];
+  for (const order of orders) {
+    for (const photo of order.order_photos || []) {
+      if (!photoUrls.has(photo.path)) paths.push(photo.path);
+    }
+  }
+  if (!paths.length) return;
+  const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths, SIGNED_URL_SECONDS);
+  if (error) return;
+  for (const item of data || []) {
+    if (item.signedUrl) photoUrls.set(item.path, item.signedUrl);
+  }
+}
+
+function photosHtml(order) {
+  const urls = (order.order_photos || []).map((p) => photoUrls.get(p.path)).filter(Boolean);
+  if (!urls.length) return '';
+  return `<div class="photos">${urls.map((url) => (
+    `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="صورة الطلب" loading="lazy"></a>`
+  )).join('')}</div>`;
+}
+
+async function loadProfileNames(ids) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.from('profiles').select('id, full_name, phone').in('id', unique);
+  if (error) return {};
+  return Object.fromEntries((data || []).map((row) => [row.id, row]));
+}
+
+function timelineHtml(order) {
+  const events = (order.order_events || []).slice()
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  if (!events.length) return '';
+  const rows = events.map((e) => (
+    `<li>${esc(STATUS_LABELS[e.to_status] || e.to_status)} — ${esc(fmtDate(e.created_at))}</li>`
+  )).join('');
+  return `<details class="timeline"><summary>سجل الطلب</summary><ul>${rows}</ul></details>`;
+}
+
+// ---------------------------------------------------------------
+//  الشاشة: عميل
+// ---------------------------------------------------------------
+function customerCard(order, names) {
+  const technician = order.technician_id ? names[order.technician_id] : null;
+  const canCancel = order.status === 'open' || order.status === 'accepted';
+  return `
+  <article class="card">
+    <div class="card-head">
+      <strong>${esc(categoryLabel(order.category))}</strong>
+      ${statusBadge(order.status)}
+    </div>
+    <p class="desc">${esc(order.description)}</p>
+    <ul class="meta">
+      <li><b>العنوان:</b> ${esc(order.address)}</li>
+      ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+      <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
+      ${technician ? `<li><b>الفني:</b> ${esc(technician.full_name)}${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
+    </ul>
+    ${photosHtml(order)}
+    ${timelineHtml(order)}
+    ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
+  </article>`;
+}
+
+async function loadCustomerOrders() {
+  const box = $('#customer-orders');
+  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, category, description, address, preferred_at, status, created_at, technician_id, order_photos(path), order_events(from_status, to_status, created_at)')
+    .eq('customer_id', profile.id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    box.innerHTML = '';
+    toast(mapError(error), 'error');
+    return;
+  }
+  await collectPhotoUrls(data);
+  if (!data.length) {
+    box.innerHTML = '<div class="empty">لسه مفيش طلبات. ابعت أول طلب من الفورم فوق.</div>';
+    return;
+  }
+  const names = await loadProfileNames(data.map((o) => o.technician_id));
+  box.innerHTML = data.map((order) => customerCard(order, names)).join('');
+}
+
+async function createOrder(event) {
+  event.preventDefault();
+  const errorBox = $('#order-error');
+  const submit = $('#order-submit');
+  errorBox.textContent = '';
+
+  const category = $('#order-category').value;
+  const description = $('#order-description').value.trim();
+  if (!category) {
+    errorBox.textContent = 'اختار نوع العطل الأول.';
+    return;
+  }
+  const address = $('#order-address').value.trim();
+  const preferredRaw = $('#order-preferred').value;
+  const files = Array.from($('#order-photos').files || []);
+
+  if (description.length < 10) {
+    errorBox.textContent = 'اكتب وصف للعطل 10 حروف على الأقل.';
+    return;
+  }
+  if (address.length < 5) {
+    errorBox.textContent = 'اكتب العنوان بالتفصيل.';
+    return;
+  }
+  if (files.length > MAX_PHOTOS) {
+    errorBox.textContent = `أقصى عدد صور ${MAX_PHOTOS}.`;
+    return;
+  }
+  const tooBig = files.find((file) => file.size > MAX_PHOTO_BYTES);
+  if (tooBig) {
+    errorBox.textContent = 'الصورة أكبر من 5 ميجا. صغّرها وجرب تاني.';
+    return;
+  }
+
+  submit.disabled = true;
+  submit.textContent = 'بيبعت...';
+
+  const { data: order, error } = await supabase
+    .from('orders')
+    .insert({
+      customer_id: profile.id,
+      category,
+      description,
+      address,
+      preferred_at: preferredRaw ? new Date(preferredRaw).toISOString() : null,
+    })
+    .select('id')
+    .single();
+
+  if (error) {
+    submit.disabled = false;
+    submit.textContent = 'ابعت الطلب';
+    errorBox.textContent = mapError(error);
+    return;
+  }
+
+  let failedPhotos = 0;
+  for (const file of files) {
+    const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const path = `${order.id}/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
+    if (uploadError) {
+      failedPhotos += 1;
+      continue;
+    }
+    const { error: rowError } = await supabase.from('order_photos').insert({ order_id: order.id, path });
+    if (rowError) failedPhotos += 1;
+  }
+
+  submit.disabled = false;
+  submit.textContent = 'ابعت الطلب';
+  event.target.reset();
+  $('#order-photos-note').textContent = 'مفيش صور مختارة';
+  await loadCustomerOrders();
+  toast(failedPhotos ? 'الطلب اتعمل، بس فيه صورة معرفتش تترفع.' : 'الطلب اتعمل، مستنيين فني.');
+}
+
+// ---------------------------------------------------------------
+//  الشاشة: فني
+// ---------------------------------------------------------------
+function openOrderCard(order) {
+  return `
+  <article class="card">
+    <div class="card-head">
+      <strong>${esc(categoryLabel(order.category))}</strong>
+      ${statusBadge(order.status)}
+    </div>
+    <p class="desc">${esc(order.description)}</p>
+    <ul class="meta">
+      <li><b>العنوان:</b> ${esc(order.address)}</li>
+      ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+      <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
+    </ul>
+    ${photosHtml(order)}
+    <div class="card-actions">
+      <button class="btn btn-primary btn-sm" data-action="accept" data-id="${esc(order.id)}" type="button">اقبل الطلب</button>
+    </div>
+  </article>`;
+}
+
+function jobCard(order, customer) {
+  const buttons = [];
+  if (order.status === 'accepted') {
+    buttons.push(`<button class="btn btn-primary btn-sm" data-action="start" data-id="${esc(order.id)}" type="button">بدأت الشغل</button>`);
+  }
+  if (order.status === 'in_progress') {
+    buttons.push(`<button class="btn btn-primary btn-sm" data-action="finish" data-id="${esc(order.id)}" type="button">خلصت</button>`);
+  }
+  if (order.status === 'accepted') {
+    buttons.push(`<button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
+  }
+  return `
+  <article class="card">
+    <div class="card-head">
+      <strong>${esc(categoryLabel(order.category))}</strong>
+      ${statusBadge(order.status)}
+    </div>
+    <p class="desc">${esc(order.description)}</p>
+    <ul class="meta">
+      <li><b>العنوان:</b> ${esc(order.address)}</li>
+      ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+      ${customer ? `<li><b>العميل:</b> ${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}</li>` : ''}
+    </ul>
+    ${photosHtml(order)}
+    ${timelineHtml(order)}
+    ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
+  </article>`;
+}
+
+async function loadOpenOrders() {
+  const box = $('#tech-open-orders');
+  const specialties = profile.specialties || [];
+  if (!specialties.length) {
+    box.innerHTML = '<div class="empty">اختار تخصصك من فوق عشان تشوف الطلبات اللي تناسبك.</div>';
+    return;
+  }
+  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, category, description, address, preferred_at, created_at, status, order_photos(path)')
+    .eq('status', 'open')
+    .in('category', specialties)
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    box.innerHTML = '';
+    toast(mapError(error), 'error');
+    return;
+  }
+  await collectPhotoUrls(data);
+  if (!data.length) {
+    box.innerHTML = '<div class="empty">مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.</div>';
+    return;
+  }
+  box.innerHTML = data.map(openOrderCard).join('');
+}
+
+async function loadMyJobs() {
+  const box = $('#tech-my-jobs');
+  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, category, description, address, preferred_at, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)')
+    .eq('technician_id', profile.id)
+    .in('status', ['accepted', 'in_progress', 'done'])
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    box.innerHTML = '';
+    toast(mapError(error), 'error');
+    return;
+  }
+  if (!data.length) {
+    box.innerHTML = '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
+    return;
+  }
+  await collectPhotoUrls(data);
+  const names = await loadProfileNames(data.map((o) => o.customer_id));
+  box.innerHTML = data.map((order) => jobCard(order, names[order.customer_id])).join('');
+}
+
+function renderSpecialtiesForm() {
+  const mine = profile.specialties || [];
+  $('#tech-specialties').innerHTML = CATEGORIES.map((c) => (
+    `<label class="chk"><input type="checkbox" value="${esc(c.id)}"${mine.includes(c.id) ? ' checked' : ''}> ${esc(c.label)}</label>`
+  )).join('');
+  $('#tech-specialties-current').textContent = mine.length
+    ? mine.map(categoryLabel).join('، ')
+    : 'مفيش تخصص محدد';
+}
+
+async function saveSpecialties(event) {
+  event.preventDefault();
+  const picked = Array.from(document.querySelectorAll('#tech-specialties input:checked')).map((i) => i.value);
+  if (!picked.length) {
+    toast('اختار تخصص واحد على الأقل.', 'error');
+    return;
+  }
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ specialties: picked })
+    .eq('id', profile.id)
+    .select()
+    .single();
+
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  profile = data;
+  renderSpecialtiesForm();
+  await loadOpenOrders();
+  toast('التخصصات اتحدثت.');
+}
+
+// ---------------------------------------------------------------
+//  تغيير حالة الطلب — من الـ RPC بس
+// ---------------------------------------------------------------
+const ACTION_SUCCESS = {
+  accept: 'تمام، الطلب بقى باسمك. العميل شايفك دلوقتي.',
+  start: 'الطلب بقى جاري الشغل.',
+  finish: 'تمام، الطلب اتقفل كمكتمل.',
+  cancel: 'الطلب اتلغى.',
+};
+
+async function runAction(action, id, button) {
+  if (action === 'cancel' && !window.confirm('متأكد إنك عايز تلغي الطلب؟')) return;
+  button.disabled = true;
+  const { error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
+  if (error) {
+    toast(mapError(error), 'error');
+    button.disabled = false;
+    return;
+  }
+  toast(ACTION_SUCCESS[action] || 'تمام.');
+  await refreshCurrentView();
+}
+
+async function refreshCurrentView() {
+  if (!profile) return;
+  if (profile.role === 'technician') {
+    await Promise.all([loadOpenOrders(), loadMyJobs()]);
+  } else {
+    await loadCustomerOrders();
+  }
+}
+
+// ---------------------------------------------------------------
+//  الدخول والتسجيل
+// ---------------------------------------------------------------
+function switchTab(name) {
+  const isSignin = name === 'signin';
+  $('#tab-signin').classList.toggle('active', isSignin);
+  $('#tab-signup').classList.toggle('active', !isSignin);
+  $('#pane-signin').classList.toggle('hidden', !isSignin);
+  $('#pane-signup').classList.toggle('hidden', isSignin);
+}
+
+function selectedSignupRole() {
+  const checked = document.querySelector('input[name="signup-role"]:checked');
+  return checked ? checked.value : 'customer';
+}
+
+function renderSignupSpecialties() {
+  $('#signup-specialties').innerHTML = CATEGORIES.map((c) => (
+    `<label class="chk"><input type="checkbox" value="${esc(c.id)}"> ${esc(c.label)}</label>`
+  )).join('');
+}
+
+async function signIn(event) {
+  event.preventDefault();
+  const errorBox = $('#signin-error');
+  const submit = $('#signin-submit');
+  errorBox.textContent = '';
+
+  const email = $('#signin-email').value.trim();
+  const password = $('#signin-password').value;
+
+  if (!email || !password) {
+    errorBox.textContent = 'اكتب الإيميل وكلمة السر.';
+    return;
+  }
+
+  submit.disabled = true;
+  submit.textContent = 'بيدخل...';
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  submit.disabled = false;
+  submit.textContent = 'دخول';
+
+  if (error) {
+    errorBox.textContent = mapError(error);
+    return;
+  }
+  await boot();
+}
+
+async function signUp(event) {
+  event.preventDefault();
+  const errorBox = $('#signup-error');
+  const submit = $('#signup-submit');
+  errorBox.textContent = '';
+
+  const fullName = $('#signup-name').value.trim();
+  const email = $('#signup-email').value.trim();
+  const password = $('#signup-password').value;
+  const phoneRaw = $('#signup-phone').value.trim();
+  const role = selectedSignupRole();
+
+  if (fullName.length < 2) {
+    errorBox.textContent = 'اكتب اسمك.';
+    return;
+  }
+  if (!email) {
+    errorBox.textContent = 'اكتب الإيميل.';
+    return;
+  }
+  if (password.length < 6) {
+    errorBox.textContent = 'كلمة السر 6 حروف على الأقل.';
+    return;
+  }
+  const phone = phoneRaw ? phoneRaw.replace(/[\s-]/g, '') : null;
+  if (phone && !/^\+?[0-9]{8,15}$/.test(phone)) {
+    errorBox.textContent = 'رقم الموبايل مش مظبوط. اكتبه زي 01012345678.';
+    return;
+  }
+
+  const specialties = role === 'technician'
+    ? Array.from(document.querySelectorAll('#signup-specialties input:checked')).map((i) => i.value)
+    : [];
+  if (role === 'technician' && !specialties.length) {
+    errorBox.textContent = 'اختار تخصص واحد على الأقل للفني.';
+    return;
+  }
+
+  submit.disabled = true;
+  submit.textContent = 'بيعمل الحساب...';
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName, phone, role, specialties } },
+  });
+  submit.disabled = false;
+  submit.textContent = 'اعمل الحساب';
+
+  if (error) {
+    errorBox.textContent = mapError(error);
+    return;
+  }
+  if (!data.session) {
+    toast('اتعمل الحساب. افتح إيميلك، اضغط على رابط التأكيد، وبعدها سجل دخول.');
+    switchTab('signin');
+    return;
+  }
+  await boot();
+}
+
+async function signOut() {
+  await supabase.auth.signOut();
+  profile = null;
+  photoUrls.clear();
+  showView('auth-view');
+}
+
+// ---------------------------------------------------------------
+//  الإقلاع
+// ---------------------------------------------------------------
+async function boot() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    profile = null;
+    showView('auth-view');
+    return;
+  }
+
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  if (error) {
+    toast(mapError(error), 'error');
+    showView('auth-view');
+    return;
+  }
+  if (!data) {
+    await supabase.auth.signOut();
+    toast('الحساب مش مكتمل. اعمل حساب جديد.', 'error');
+    showView('auth-view');
+    return;
+  }
+
+  profile = data;
+  $('#user-name').textContent = profile.full_name;
+  $('#user-role').textContent = profile.role === 'technician' ? 'فني' : 'عميل';
+
+  if (profile.role === 'technician') {
+    renderSpecialtiesForm();
+    showView('technician-view');
+    await Promise.all([loadOpenOrders(), loadMyJobs()]);
+  } else {
+    showView('customer-view');
+    await loadCustomerOrders();
+  }
+}
+
+// ---------------------------------------------------------------
+//  الأحداث
+// ---------------------------------------------------------------
+function wireEvents() {
+  $('#tab-signin').addEventListener('click', () => switchTab('signin'));
+  $('#tab-signup').addEventListener('click', () => switchTab('signup'));
+  $('#form-signin').addEventListener('submit', signIn);
+  $('#form-signup').addEventListener('submit', signUp);
+  $('#btn-signout').addEventListener('click', signOut);
+  $('#form-new-order').addEventListener('submit', createOrder);
+  $('#form-specialties').addEventListener('submit', saveSpecialties);
+
+  $('#order-photos').addEventListener('change', () => {
+    const count = ($('#order-photos').files || []).length;
+    $('#order-photos-note').textContent = count ? `${count} صورة مختارة` : 'مفيش صور مختارة';
+  });
+
+  document.querySelectorAll('input[name="signup-role"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      $('#signup-specialties-box').classList.toggle('hidden', selectedSignupRole() !== 'technician');
+    });
+  });
+
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    const action = button.dataset.action;
+    if (action === 'refresh') {
+      refreshCurrentView();
+      return;
+    }
+    if (['accept', 'start', 'finish', 'cancel'].includes(action)) {
+      runAction(action, button.dataset.id, button);
+    }
+  });
+}
+
+// ---------------------------------------------------------------
+//  OneSignal — v1: متعمّد إنه مش متوصّل
+// ---------------------------------------------------------------
+// لما نيجي نضيف الإشعارات (v2):
+//   1) حط الـ SDK بتاع OneSignal في index.html.
+//   2) بعد ما المستخدم يسجل دخول، اربط الـ external_id بـ profiles.id
+//      (نفس الـ uuid اللي في auth.uid()) عشان السيرفر يعرف يبعت لمين.
+//   3) الإشعارات تتبعت من السيرفر (Edge Function) بعد transition_order،
+//      مش من المتصفح. ومفتاح OneSignal REST key ميتحطش هنا خالص.
+// مكان الكود: جوّه boot() بعد ما profile يتحمّل، وفي runAction بعد النجاح.
+
+// ---------------------------------------------------------------
+//  تشغيل
+// ---------------------------------------------------------------
+function start() {
+  const notConfigured = !SUPABASE_URL
+    || !SUPABASE_ANON_KEY
+    || SUPABASE_URL.includes('YOUR-')
+    || SUPABASE_ANON_KEY.includes('YOUR-');
+
+  if (notConfigured) {
+    showView('setup-view');
+    return;
+  }
+
+  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  $('#order-category').innerHTML = '<option value="">اختار نوع العطل</option>' + CATEGORIES.map((c) => (
+    `<option value="${esc(c.id)}">${esc(c.label)}</option>`
+  )).join('');
+  renderSignupSpecialties();
+  wireEvents();
+
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') {
+      profile = null;
+      photoUrls.clear();
+      showView('auth-view');
+    }
+  });
+
+  boot();
+}
+
+start();
