@@ -341,3 +341,32 @@ code {
   border-radius: 6px;
   font-size: .9em;
 }
+
+/* =====================  v2 — كارت الإشعارات  ===================== */
+.notif-card {
+  border-color: #cfe6e2;
+  background: linear-gradient(180deg, #f4fbfa 0%, #ffffff 100%);
+}
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .35rem;
+}
+.notif-head strong { font-size: 1rem; }
+.notif-state {
+  display: inline-block;
+  padding: .15rem .65rem;
+  border-radius: 999px;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.notif-state.is-on  { background: #e7f6ec; color: #17663a; }
+.notif-state.is-off { background: #f1f2f4; color: #6b7280; }
+.notif-hint {
+  font-size: .88rem;
+  color: var(--muted);
+  margin: 0 0 .35rem;
+}

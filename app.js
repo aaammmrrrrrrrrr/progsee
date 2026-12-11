@@ -1,7 +1,8 @@
 // ===================================================================
-//  فيكس إت — app.js (v1)
+//  فيكس إت — app.js (v2)
 //  الكلاينت بيتكلم مع الجداول اللي في schema.sql. مفيش أي كتابة مباشرة
 //  على حالة الطلب: الحالة بتتغير من الدالة transition_order بس.
+//  جديد في v2: إشعارات Web Push للفني (service worker + VAPID).
 // ===================================================================
 
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -54,6 +55,7 @@ const ERROR_TEXT = {
 // ---------------------------------------------------------------
 let supabase = null;
 let profile = null;
+let swRegistration = null;
 const photoUrls = new Map();   // path -> signed url
 
 const $ = (selector) => document.querySelector(selector);
@@ -118,6 +120,7 @@ function mapError(error) {
   }
   if (raw.includes('check constraint') || raw.includes('violates')) return 'في خانة ناقصة أو مش مظبوطة.';
   if (raw.includes('JWT') || raw.includes('Invalid API key')) return 'الإعدادات في config.js غلط. راجع الرابط والمفتاح.';
+  if (raw.includes('does not exist') || raw.includes('42P01')) return 'جدول الإشعارات لسه مش موجود. لازم يتشغّل ملف push_subscriptions.sql.';
   return raw || 'حصل خطأ غير متوقع.';
 }
 
@@ -387,7 +390,7 @@ async function loadOpenOrders() {
 
 async function loadMyJobs() {
   const box = $('#tech-my-jobs');
-  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  box.innerHTML = '<p class="muted">بيتحمل...</p>';
   const { data, error } = await supabase
     .from('orders')
     .select('id, category, description, address, preferred_at, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)')
@@ -473,6 +476,237 @@ async function refreshCurrentView() {
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
   } else {
     await loadCustomerOrders();
+  }
+}
+
+// ---------------------------------------------------------------
+//  الإشعارات (Web Push) — v2
+//  المتصفح بيسأل المستخدم مرة واحدة بس، وبزرار من شاشة الفني.
+//  الاشتراك بيتحفظ في جدول push_subscriptions، والسيرفر (Edge Function)
+//  هو اللي بيبعت الإشعار. مفيش أي مفتاح سري هنا.
+// ---------------------------------------------------------------
+const PUSH_SUPPORT = (() => {
+  const hasServiceWorker = 'serviceWorker' in navigator;
+  const hasPush = 'PushManager' in window;
+  const hasNotification = 'Notification' in window;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPad|iPhone|iPod/.test(ua)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || navigator.standalone === true;
+  return {
+    hasApi: hasServiceWorker && hasPush && hasNotification,
+    isIOS,
+    standalone,
+    get usable() { return this.hasApi && (!this.isIOS || this.standalone); },
+  };
+})();
+
+// المفتاح العام بتاع الإشعارات بييجي من الداتابيز (الدالة بتعمله أول مرة
+// لوحده). مش موجود في أي ملف، ومفيش أي مفتاح خاص هنا خالص.
+let vapidKeyPromise = null;
+async function getVapidPublicKey() {
+  if (!vapidKeyPromise) {
+    vapidKeyPromise = (async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_vapid_public_key');
+        if (!error && typeof data === 'string' && data.length > 20) return data;
+      } catch (error) {
+        // نكمل على الطريقة التانية.
+      }
+      try {
+        const response = await fetch(`${SUPABASE_URL}/functions/v1/notify-new-order?action=public-key`);
+        if (!response.ok) return null;
+        const payload = await response.json();
+        return typeof payload.publicKey === 'string' ? payload.publicKey : null;
+      } catch (error) {
+        return null;
+      }
+    })();
+  }
+  const key = await vapidKeyPromise;
+  if (!key) vapidKeyPromise = null;   // نحاول تاني في المرة الجاية
+  return key;
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    swRegistration = await navigator.serviceWorker.register('sw.js');
+    return swRegistration;
+  } catch (error) {
+    return null;
+  }
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
+async function readyRegistration() {
+  if (swRegistration) return swRegistration;
+  const registration = await withTimeout(navigator.serviceWorker.ready, 3000);
+  return registration || null;
+}
+
+async function currentPushSubscription() {
+  try {
+    const registration = await readyRegistration();
+    if (!registration) return null;
+    return await registration.pushManager.getSubscription();
+  } catch (error) {
+    return null;
+  }
+}
+
+async function savePushSubscription(subscription, silent = false) {
+  if (!supabase || !profile || !subscription) return false;
+  const json = subscription.toJSON ? subscription.toJSON() : subscription;
+  const keys = json.keys || {};
+  if (!json.endpoint || !keys.p256dh || !keys.auth) return false;
+  const { error } = await supabase.from('push_subscriptions').upsert({
+    user_id: profile.id,
+    endpoint: json.endpoint,
+    p256dh: keys.p256dh,
+    auth: keys.auth,
+    created_at: new Date().toISOString(),
+  }, { onConflict: 'user_id,endpoint' });
+  if (error) {
+    if (!silent) toast(mapError(error), 'error');
+    return false;
+  }
+  return true;
+}
+
+async function deletePushRow(endpoint) {
+  if (!supabase || !profile || !endpoint) return;
+  await supabase.from('push_subscriptions').delete().eq('user_id', profile.id).eq('endpoint', endpoint);
+}
+
+function pushHint() {
+  if (!PUSH_SUPPORT.hasApi) {
+    return 'المتصفح ده مش بيدعم الإشعارات. جرّب Chrome على أندرويد، أو على الآيفون ضيف التطبيق للشاشة الرئيسية الأول.';
+  }
+  if (PUSH_SUPPORT.isIOS && !PUSH_SUPPORT.standalone) {
+    return 'على الآيفون: من Safari اضغط زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»، وبعدها افتح «فيكس إت» من الأيقونة اللي على الشاشة وفعّل الإشعارات من هنا.';
+  }
+  if (Notification.permission === 'denied') {
+    return 'الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع في المتصفح واسمح بالإشعارات، وبعدين اعمل تحديث للصفحة.';
+  }
+  return 'فعّل الإشعارات عشان تعرف بالطلبات الجديدة من غير ما تفضل تفتح التطبيق.';
+}
+
+async function renderPushState() {
+  const stateBox = $('#notif-state');
+  if (!stateBox) return;
+  const enableBtn = $('#notif-enable');
+  const disableBtn = $('#notif-disable');
+  const hintBox = $('#notif-hint');
+
+  const supported = PUSH_SUPPORT.usable;
+  const permission = PUSH_SUPPORT.hasApi ? Notification.permission : 'default';
+  const subscription = supported && permission === 'granted' ? await currentPushSubscription() : null;
+  const on = Boolean(subscription) && permission === 'granted';
+
+  stateBox.textContent = on ? 'مفعّلة' : 'مقفولة';
+  stateBox.classList.toggle('is-on', on);
+  stateBox.classList.toggle('is-off', !on);
+  hintBox.textContent = on
+    ? 'هيوصلك تنبيه على الموبايل أول ما ينزل طلب في تخصصك.'
+    : pushHint();
+  enableBtn.classList.toggle('hidden', on || !supported || permission === 'denied');
+  disableBtn.classList.toggle('hidden', !on);
+}
+
+async function enablePush() {
+  if (!profile || profile.role !== 'technician') return;
+  if (!PUSH_SUPPORT.usable) {
+    toast(pushHint(), 'error');
+    await renderPushState();
+    return;
+  }
+  const button = $('#notif-enable');
+  button.disabled = true;
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      await renderPushState();
+      toast('الإشعارات لسه مقفولة. لازم تسمح للمتصفح الأول.', 'error');
+      return;
+    }
+    const publicKey = await getVapidPublicKey();
+    if (!publicKey) {
+      toast('الإشعارات لسه مش متظبطة على السيرفر. جرّب تاني بعد شوية.', 'error');
+      return;
+    }
+    const registration = await readyRegistration();
+    if (!registration) {
+      toast('الإشعارات مش جاهزة على المتصفح ده. اعمل تحديث للصفحة وجرب تاني.', 'error');
+      return;
+    }
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+    const saved = await savePushSubscription(subscription);
+    await renderPushState();
+    if (saved) toast('الإشعارات اتفعلت. هتوصلك أول ما يجي طلب في تخصصك.');
+  } catch (error) {
+    toast('مش قادر أفعّل الإشعارات على المتصفح ده.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function disablePush() {
+  try {
+    const subscription = await currentPushSubscription();
+    if (subscription) {
+      await deletePushRow(subscription.endpoint);
+      await subscription.unsubscribe();
+    }
+  } catch (error) {
+    // لو فشل، بنكمل عادي — الحالة هتظهر مقفولة تحت.
+  }
+  await renderPushState();
+  toast('الإشعارات اتقفلت.');
+}
+
+// بيتنادى مع كل دخول: لو الإشعارات مسموحة، بيتأكد إن الاشتراك متسجل
+// (بيمسك حالة تغيّر الاشتراك من المتصفح من غير ما يزعج المستخدم).
+async function syncPushOnBoot() {
+  if (!profile || profile.role !== 'technician') return;
+  if (!PUSH_SUPPORT.usable || Notification.permission !== 'granted') return;
+  try {
+    const publicKey = await getVapidPublicKey();
+    if (!publicKey) return;
+    const registration = await readyRegistration();
+    if (!registration) return;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+    await savePushSubscription(subscription, true);
+  } catch (error) {
+    // صامت: الزرار في الشاشة هو اللي بيوري المشكلة لو فيه مشكلة.
   }
 }
 
@@ -586,6 +820,17 @@ async function signUp(event) {
 }
 
 async function signOut() {
+  // نشيل اشتراك الإشعارات بتاع الحساب ده قبل الخروج،
+  // عشان محدش تاني على نفس الجهاز يوصله إشعارات حد تاني.
+  try {
+    const subscription = await currentPushSubscription();
+    if (subscription) {
+      await deletePushRow(subscription.endpoint);
+      await subscription.unsubscribe();
+    }
+  } catch (error) {
+    // مش مشكلة، بنكمل خروج.
+  }
   await supabase.auth.signOut();
   profile = null;
   photoUrls.clear();
@@ -624,6 +869,8 @@ async function boot() {
     renderSpecialtiesForm();
     showView('technician-view');
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
+    renderPushState().catch(() => {});
+    syncPushOnBoot().then(() => renderPushState()).catch(() => {});
   } else {
     showView('customer-view');
     await loadCustomerOrders();
@@ -641,6 +888,8 @@ function wireEvents() {
   $('#btn-signout').addEventListener('click', signOut);
   $('#form-new-order').addEventListener('submit', createOrder);
   $('#form-specialties').addEventListener('submit', saveSpecialties);
+  $('#notif-enable').addEventListener('click', enablePush);
+  $('#notif-disable').addEventListener('click', disablePush);
 
   $('#order-photos').addEventListener('change', () => {
     const count = ($('#order-photos').files || []).length;
@@ -665,18 +914,17 @@ function wireEvents() {
       runAction(action, button.dataset.id, button);
     }
   });
-}
 
-// ---------------------------------------------------------------
-//  OneSignal — v1: متعمّد إنه مش متوصّل
-// ---------------------------------------------------------------
-// لما نيجي نضيف الإشعارات (v2):
-//   1) حط الـ SDK بتاع OneSignal في index.html.
-//   2) بعد ما المستخدم يسجل دخول، اربط الـ external_id بـ profiles.id
-//      (نفس الـ uuid اللي في auth.uid()) عشان السيرفر يعرف يبعت لمين.
-//   3) الإشعارات تتبعت من السيرفر (Edge Function) بعد transition_order،
-//      مش من المتصفح. ومفتاح OneSignal REST key ميتحطش هنا خالص.
-// مكان الكود: جوّه boot() بعد ما profile يتحمّل، وفي runAction بعد النجاح.
+  // الـ service worker بيبلغنا لو المتصفح جدّد الاشتراك لوحده.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const data = event.data || {};
+      if (data.type !== 'push-subscription-changed') return;
+      if (!profile || profile.role !== 'technician') return;
+      savePushSubscription(data.subscription, true).then(renderPushState);
+    });
+  }
+}
 
 // ---------------------------------------------------------------
 //  تشغيل
@@ -699,6 +947,7 @@ function start() {
   )).join('');
   renderSignupSpecialties();
   wireEvents();
+  registerServiceWorker();
 
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {

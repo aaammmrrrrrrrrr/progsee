@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f766e">
   <title>فيكس إت — صيانة عندك</title>
+
+  <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="فيكس إت">
+
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -117,6 +127,18 @@
   </section>
 
   <section id="technician-view" class="hidden">
+    <div class="card notif-card">
+      <div class="notif-head">
+        <strong>الإشعارات</strong>
+        <span id="notif-state" class="notif-state is-off">مقفولة</span>
+      </div>
+      <p id="notif-hint" class="notif-hint">فعّل الإشعارات عشان تعرف بالطلبات الجديدة من غير ما تفضل تفتح التطبيق.</p>
+      <div class="card-actions">
+        <button id="notif-enable" class="btn btn-primary btn-sm" type="button">فعّل الإشعارات</button>
+        <button id="notif-disable" class="btn btn-ghost btn-sm hidden" type="button">اقفل الإشعارات</button>
+      </div>
+    </div>
+
     <details class="card" id="specialties-card">
       <summary>تخصصاتي: <span id="tech-specialties-current"></span></summary>
       <form id="form-specialties">
