@@ -190,7 +190,7 @@ function customerCard(order, names) {
   return `
   <article class="card">
     <div class="card-head">
-      <strong>${esc(categoryLabel(order.category))}</strong>
+      <strong>${esc(order.service_name || categoryLabel(order.category))}</strong>
       ${statusBadge(order.status)}
     </div>
     <p class="desc">${esc(order.description)}</p>
@@ -229,39 +229,266 @@ async function loadCustomerOrders() {
   box.innerHTML = data.map((order) => customerCard(order, names)).join('');
 }
 
-async function createOrder(event) {
+// ---------------------------------------------------------------
+//  v7 — فلو الطلب: أقسام ← خدمة ← فورم
+// ---------------------------------------------------------------
+const catalog = { categories: [], governorates: [], areas: [], fields: {} };
+const flow = { root: null, specialty: null, service: null };
+let draftValues = {};
+let draftPhotos = [];
+let draftCoords = null;
+
+async function loadCatalog() {
+  const [cats, govs, areas] = await Promise.all([
+    supabase.from('service_categories').select('id,parent_id,name,kind,icon,sort_order').eq('is_active', true).order('sort_order'),
+    supabase.from('governorates').select('id,name').order('sort_order'),
+    supabase.from('areas').select('id,governorate_id,name').order('name'),
+  ]);
+  catalog.categories = cats.data || [];
+  catalog.governorates = govs.data || [];
+  catalog.areas = areas.data || [];
+}
+
+function childrenOf(parentId) {
+  return catalog.categories.filter((c) => (c.parent_id || null) === parentId);
+}
+
+function startFlow() {
+  flow.root = null; flow.specialty = null; flow.service = null;
+  draftValues = {}; draftPhotos = []; draftCoords = null;
+  $('#order-hero').classList.add('hidden');
+  $('#order-flow').classList.remove('hidden');
+  renderFlow();
+}
+
+function exitFlow() {
+  $('#order-flow').classList.add('hidden');
+  $('#order-hero').classList.remove('hidden');
+}
+
+function flowBack() {
+  if (flow.service) { flow.service = null; renderFlow(); return; }
+  if (flow.specialty) { flow.specialty = null; renderFlow(); return; }
+  exitFlow();
+}
+
+function renderFlow() {
+  const body = $('#flow-body');
+  const title = $('#flow-title');
+
+  if (!flow.root) {
+    title.textContent = 'عايز إيه؟';
+    body.innerHTML = `<div class="pick-grid">${childrenOf(null).map((c) => `
+      <button class="pick-card" type="button" data-flow-root="${esc(c.id)}">
+        <span class="pick-icon">${esc(c.icon || '🔧')}</span>
+        <span class="pick-name">${esc(c.name)}</span>
+      </button>`).join('')}</div>`;
+    return;
+  }
+
+  if (!flow.specialty) {
+    title.textContent = 'اختار القسم';
+    const items = childrenOf(flow.root);
+    body.innerHTML = items.length
+      ? `<div class="pick-grid">${items.map((c) => `
+          <button class="pick-card" type="button" data-flow-specialty="${esc(c.id)}">
+            <span class="pick-icon">${esc(c.icon || '🔧')}</span>
+            <span class="pick-name">${esc(c.name)}</span>
+          </button>`).join('')}</div>`
+      : '<div class="empty">مفيش أقسام مفتوحة هنا لسه.</div>';
+    return;
+  }
+
+  if (!flow.service) {
+    const items = childrenOf(flow.specialty);
+    if (!items.length) { openForm(flow.specialty); return; }
+    title.textContent = 'اختار الخدمة';
+    body.innerHTML = `<div class="pick-grid">${items.map((c) => `
+      <button class="pick-card" type="button" data-flow-service="${esc(c.id)}">
+        <span class="pick-icon">${esc(c.icon || '🔧')}</span>
+        <span class="pick-name">${esc(c.name)}</span>
+      </button>`).join('')}</div>`;
+    return;
+  }
+}
+
+async function openForm(serviceId) {
+  flow.service = serviceId;
+  const { data, error } = await supabase
+    .from('service_fields')
+    .select('field_key,label,field_type,options,placeholder,is_required,sort_order')
+    .eq('category_id', serviceId)
+    .order('sort_order');
+  if (error) { toast(mapError(error), 'error'); return; }
+  catalog.fields[serviceId] = data || [];
+  renderForm();
+}
+
+function fieldHtml(field) {
+  const key = field.field_key;
+  const req = field.is_required ? ' required' : '';
+  const ph = field.placeholder ? ` placeholder="${esc(field.placeholder)}"` : '';
+  const label = `<span class="field-label">${esc(field.label)}${field.is_required ? ' *' : ''}</span>`;
+
+  if (field.field_type === 'textarea') {
+    return `<label class="field">${label}<textarea data-field="${esc(key)}" rows="3"${ph}${req}></textarea></label>`;
+  }
+  if (field.field_type === 'select') {
+    const opts = Array.isArray(field.options) ? field.options : [];
+    return `<label class="field">${label}
+      <select data-field="${esc(key)}" data-select="1"${req}>
+        <option value="">اختار</option>
+        ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}
+      </select>
+      <input type="text" data-other-for="${esc(key)}" class="hidden other-input" placeholder="اكتبها بنفسك">
+    </label>`;
+  }
+  if (field.field_type === 'photo') {
+    return `<label class="field file-field">${label}
+      <input type="file" accept="image/*" multiple data-field="${esc(key)}" class="file-input">
+      <span class="file-note" data-photo-note="1">مفيش صور مختارة</span>
+    </label>`;
+  }
+  return `<label class="field">${label}<input type="text" data-field="${esc(key)}"${ph}${req}></label>`;
+}
+
+function renderForm() {
+  const serviceId = flow.service || flow.specialty;
+  const fields = catalog.fields[serviceId] || [];
+  const service = catalog.categories.find((c) => c.id === serviceId);
+  $('#flow-title').textContent = service ? service.name : 'تفاصيل الطلب';
+
+  const govOptions = catalog.governorates
+    .map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+
+  $('#flow-body').innerHTML = `
+    <form id="flow-form" class="card" novalidate>
+      ${fields.map(fieldHtml).join('')}
+
+      <div class="place-block">
+        <p class="block-title">المكان</p>
+        <button id="btn-geo" class="btn btn-quiet btn-sm" type="button">حدد لوكيشن</button>
+        <span id="geo-note" class="geo-note">مفيش لوكيشن</span>
+
+        <label class="field"><span class="field-label">المحافظة</span>
+          <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
+        </label>
+        <label class="field"><span class="field-label">المنطقة / المدينة</span>
+          <select id="order-area"><option value="">اختار المحافظة الأول</option></select>
+        </label>
+        <label class="field"><span class="field-label">العنوان بالتفصيل</span>
+          <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
+        </label>
+        <div class="time-row">
+          <label class="field"><span class="field-label">من الساعة</span><input id="order-from" type="time"></label>
+          <label class="field"><span class="field-label">إلى الساعة</span><input id="order-to" type="time"></label>
+        </div>
+      </div>
+
+      <p id="order-error" class="error"></p>
+      <button id="order-submit" class="btn btn-primary" type="submit">اتمام الطلب</button>
+    </form>`;
+
+  wireFlowForm();
+}
+
+function wireFlowForm() {
+  document.querySelectorAll('#flow-form [data-select]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const other = document.querySelector(`#flow-form [data-other-for="${sel.dataset.field}"]`);
+      if (!other) return;
+      other.classList.toggle('hidden', sel.value !== 'غير ذلك');
+    });
+  });
+
+  document.querySelectorAll('#flow-form input[type="file"]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const note = input.parentElement.querySelector('[data-photo-note]');
+      const n = (input.files || []).length;
+      if (note) note.textContent = n ? `${n} صورة مختارة` : 'مفيش صور مختارة';
+    });
+  });
+
+  const gov = $('#order-gov');
+  const area = $('#order-area');
+  gov.addEventListener('change', () => {
+    const list = catalog.areas.filter((a) => String(a.governorate_id) === String(gov.value));
+    area.innerHTML = list.length
+      ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
+      : '<option value="">مفيش مناطق</option>';
+  });
+
+  $('#btn-geo').addEventListener('click', () => {
+    const note = $('#geo-note');
+    if (!navigator.geolocation) { note.textContent = 'المتصفح مش بيدعم اللوكيشن'; return; }
+    note.textContent = 'بنجيب اللوكيشن...';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        draftCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        note.textContent = 'تم تحديد اللوكيشن ✓';
+      },
+      () => { note.textContent = 'معرفناش نجيب اللوكيشن'; },
+      { enableHighAccuracy: true, timeout: 12000 },
+    );
+  });
+
+  $('#flow-form').addEventListener('submit', submitOrder);
+}
+
+function collectAnswers() {
+  const serviceId = flow.service || flow.specialty;
+  const fields = catalog.fields[serviceId] || [];
+  const answers = {};
+  let firstError = '';
+  let photos = [];
+
+  for (const f of fields) {
+    const el = document.querySelector(`#flow-form [data-field="${f.field_key}"]`);
+    if (!el) continue;
+    if (f.field_type === 'photo') {
+      photos = Array.from(el.files || []);
+      continue;
+    }
+    let value = String(el.value || '').trim();
+    if (f.field_type === 'select' && value === 'غير ذلك') {
+      const other = document.querySelector(`#flow-form [data-other-for="${f.field_key}"]`);
+      value = String((other && other.value) || '').trim();
+    }
+    if (f.is_required && !value) firstError = firstError || `اكتب ${f.label}.`;
+    if (value) answers[f.field_key] = value;
+  }
+
+  return { answers, photos, firstError };
+}
+
+async function submitOrder(event) {
   event.preventDefault();
   const errorBox = $('#order-error');
   const submit = $('#order-submit');
   errorBox.textContent = '';
 
-  const category = $('#order-category').value;
-  const description = $('#order-description').value.trim();
-  if (!category) {
-    errorBox.textContent = 'اختار نوع العطل الأول.';
-    return;
-  }
-  const address = $('#order-address').value.trim();
-  const preferredRaw = $('#order-preferred').value;
-  const files = Array.from($('#order-photos').files || []);
+  const { answers, photos, firstError } = collectAnswers();
+  if (firstError) { errorBox.textContent = firstError; return; }
 
-  if (description.length < 10) {
-    errorBox.textContent = 'اكتب وصف للعطل 10 حروف على الأقل.';
-    return;
-  }
-  if (address.length < 5) {
-    errorBox.textContent = 'اكتب العنوان بالتفصيل.';
-    return;
-  }
-  if (files.length > MAX_PHOTOS) {
-    errorBox.textContent = `أقصى عدد صور ${MAX_PHOTOS}.`;
-    return;
-  }
-  const tooBig = files.find((file) => file.size > MAX_PHOTO_BYTES);
-  if (tooBig) {
-    errorBox.textContent = 'الصورة أكبر من 5 ميجا. صغّرها وجرب تاني.';
-    return;
-  }
+  const govId = $('#order-gov').value;
+  const areaId = $('#order-area').value;
+  const addressText = $('#order-address').value.trim();
+  if (!govId || !areaId) { errorBox.textContent = 'اختار المحافظة والمنطقة.'; return; }
+  if (addressText.length < 5) { errorBox.textContent = 'اكتب العنوان بالتفصيل.'; return; }
+  if (photos.length > MAX_PHOTOS) { errorBox.textContent = `أقصى عدد صور ${MAX_PHOTOS}.`; return; }
+  const tooBig = photos.find((f) => f.size > MAX_PHOTO_BYTES);
+  if (tooBig) { errorBox.textContent = 'الصورة أكبر من 5 ميجا. صغّرها وجرب تاني.'; return; }
+
+  const govName = (catalog.governorates.find((g) => String(g.id) === String(govId)) || {}).name || '';
+  const areaName = (catalog.areas.find((a) => String(a.id) === String(areaId)) || {}).name || '';
+  const service = catalog.categories.find((c) => c.id === (flow.service || flow.specialty)) || {};
+  const specialtyId = flow.specialty;
+  const specialtySlug = String(specialtyId || '').split('/').pop();
+
+  const summary = Object.entries(answers)
+    .map(([k, v]) => `${k}: ${v}`).join(' | ');
+  const description = `${service.name || 'طلب'} — ${summary}`.slice(0, 1900);
+  const address = `${govName} - ${areaName} - ${addressText}`.slice(0, 290);
 
   submit.disabled = true;
   submit.textContent = 'بيبعت...';
@@ -270,40 +497,44 @@ async function createOrder(event) {
     .from('orders')
     .insert({
       customer_id: profile.id,
-      category,
+      category: specialtySlug,
       description,
       address,
-      preferred_at: preferredRaw ? new Date(preferredRaw).toISOString() : null,
+      service_id: flow.service || flow.specialty,
+      service_root: flow.root,
+      service_name: service.name || null,
+      answers,
+      governorate_id: Number(govId),
+      area_id: Number(areaId),
+      lat: draftCoords ? draftCoords.lat : null,
+      lng: draftCoords ? draftCoords.lng : null,
+      time_from: $('#order-from').value || null,
+      time_to: $('#order-to').value || null,
+      customer_name: answers.customer_name || null,
     })
     .select('id')
     .single();
 
   if (error) {
     submit.disabled = false;
-    submit.textContent = 'ابعت الطلب';
+    submit.textContent = 'اتمام الطلب';
     errorBox.textContent = mapError(error);
     return;
   }
 
   let failedPhotos = 0;
-  for (const file of files) {
+  for (const file of photos) {
     const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = `${order.id}/${crypto.randomUUID()}.${extension}`;
     const { error: uploadError } = await supabase.storage
       .from(PHOTO_BUCKET)
       .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
-    if (uploadError) {
-      failedPhotos += 1;
-      continue;
-    }
+    if (uploadError) { failedPhotos += 1; continue; }
     const { error: rowError } = await supabase.from('order_photos').insert({ order_id: order.id, path });
     if (rowError) failedPhotos += 1;
   }
 
-  submit.disabled = false;
-  submit.textContent = 'ابعت الطلب';
-  event.target.reset();
-  $('#order-photos-note').textContent = 'مفيش صور مختارة';
+  exitFlow();
   await loadCustomerOrders();
   toast(failedPhotos ? 'الطلب اتعمل، بس فيه صورة معرفتش تترفع.' : 'الطلب اتعمل، مستنيين فني.');
 }
@@ -1008,6 +1239,7 @@ async function boot() {
     syncPushOnBoot().then(() => renderPushState()).catch(() => {});
   } else {
     showView('customer-view');
+    await loadCatalog().catch(() => {});
     await loadCustomerOrders();
   }
 
@@ -1025,8 +1257,9 @@ function wireEvents() {
   $('#form-signin').addEventListener('submit', signIn);
   $('#form-signup').addEventListener('submit', signUp);
   $('#btn-signout').addEventListener('click', signOut);
-  $('#form-new-order').addEventListener('submit', createOrder);
   $('#form-specialties').addEventListener('submit', saveSpecialties);
+  $('#btn-start-order').addEventListener('click', startFlow);
+  $('#flow-back').addEventListener('click', flowBack);
   $('#notif-enable').addEventListener('click', enablePush);
   $('#notif-disable').addEventListener('click', disablePush);
   $('#btn-bell').addEventListener('click', openNotifs);
@@ -1036,11 +1269,6 @@ function wireEvents() {
     el.addEventListener('click', closeNotifs);
   });
 
-  $('#order-photos').addEventListener('change', () => {
-    const count = ($('#order-photos').files || []).length;
-    $('#order-photos-note').textContent = count ? `${count} صورة مختارة` : 'مفيش صور مختارة';
-  });
-
   document.querySelectorAll('input[name="signup-role"]').forEach((radio) => {
     radio.addEventListener('change', () => {
       $('#signup-specialties-box').classList.toggle('hidden', selectedSignupRole() !== 'technician');
@@ -1048,6 +1276,13 @@ function wireEvents() {
   });
 
   document.addEventListener('click', (event) => {
+    const rootBtn = event.target.closest('[data-flow-root]');
+    if (rootBtn) { flow.root = rootBtn.dataset.flowRoot; flow.specialty = null; flow.service = null; renderFlow(); return; }
+    const specBtn = event.target.closest('[data-flow-specialty]');
+    if (specBtn) { flow.specialty = specBtn.dataset.flowSpecialty; flow.service = null; renderFlow(); return; }
+    const svcBtn = event.target.closest('[data-flow-service]');
+    if (svcBtn) { openForm(svcBtn.dataset.flowService); return; }
+
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
@@ -1087,9 +1322,6 @@ function start() {
 
   supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-  $('#order-category').innerHTML = '<option value="">اختار نوع العطل</option>' + CATEGORIES.map((c) => (
-    `<option value="${esc(c.id)}">${esc(c.label)}</option>`
-  )).join('');
   renderSignupSpecialties();
   wireEvents();
   registerServiceWorker();

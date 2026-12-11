@@ -455,3 +455,70 @@ code {
   border-color: #f0d9a8;
   background: linear-gradient(180deg, #fffaf0 0%, #ffffff 100%);
 }
+
+/* =====================  v7 — فلو الطلب  ===================== */
+.hero-card { text-align: center; }
+.hero-card h2 { margin-bottom: .35rem; }
+.btn-lg {
+  width: 100%;
+  padding: .95rem 1rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+  margin-top: .6rem;
+}
+.flow-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .6rem;
+}
+.flow-head strong { font-size: 1.05rem; }
+
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: .6rem;
+  margin-bottom: .8rem;
+}
+.pick-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  padding: 1rem .6rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+  transition: border-color .15s, transform .1s;
+}
+.pick-card:active { transform: scale(.98); }
+.pick-card:hover { border-color: var(--brand); }
+.pick-icon { font-size: 1.7rem; line-height: 1; }
+.pick-name { font-size: .95rem; font-weight: 700; text-align: center; }
+
+.place-block {
+  margin-top: 1rem;
+  padding-top: .9rem;
+  border-top: 1px dashed var(--line);
+}
+.block-title {
+  font-weight: 800;
+  margin: 0 0 .5rem;
+}
+.geo-note {
+  display: inline-block;
+  margin-inline-start: .5rem;
+  font-size: .82rem;
+  color: var(--muted);
+}
+.time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .6rem;
+}
+.other-input { margin-top: .35rem; }
