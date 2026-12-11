@@ -536,3 +536,230 @@ code {
   text-align: center;
   vertical-align: middle;
 }
+
+/* ================= لوحة المدير ================= */
+.admin-brand {
+  text-align: center;
+  padding: 1.1rem 0 .4rem;
+}
+.admin-brand h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.admin-title {
+  text-align: center;
+  font-size: 1.05rem;
+  margin: .2rem 0 .9rem;
+}
+
+.chart-card { padding: 1rem .9rem .7rem; }
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem .9rem;
+  justify-content: flex-start;
+  font-size: .78rem;
+  margin-bottom: .4rem;
+}
+.chart-legend .lg { display: inline-flex; align-items: center; gap: .3rem; }
+.chart-legend .lg i {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: currentColor; display: inline-block;
+}
+.chart-legend .lg b { font-weight: 700; }
+.lg-wait { color: #b91c1c; }
+.lg-active { color: #b45309; }
+.lg-done { color: #047857; }
+
+.chart-box svg {
+  width: 100%;
+  height: 140px;
+  display: block;
+}
+.chart-x {
+  display: flex;
+  justify-content: space-between;
+  font-size: .7rem;
+  color: var(--muted, #6b7280);
+  padding: 0 .3rem;
+}
+.chart-tabs {
+  display: flex;
+  gap: .4rem;
+  margin-top: .8rem;
+}
+.chart-tab {
+  flex: 1;
+  padding: .5rem 0;
+  border-radius: 10px;
+  border: 1px solid var(--line, #e5e7eb);
+  background: #fff;
+  font: inherit;
+  font-size: .82rem;
+  color: #374151;
+  cursor: pointer;
+}
+.chart-tab.active {
+  background: #0e7490;
+  border-color: #0e7490;
+  color: #fff;
+  font-weight: 700;
+}
+
+.admin-cards { display: flex; flex-direction: column; gap: .7rem; }
+.admin-row {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  width: 100%;
+  padding: .85rem .9rem;
+  border-radius: 16px;
+  border: 1px solid var(--line, #e5e7eb);
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .04);
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+.admin-row .admin-chev {
+  color: #0e7490;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.admin-row .admin-text { flex: 1; display: flex; flex-direction: column; gap: .15rem; }
+.admin-row .admin-text strong { font-size: .95rem; }
+.admin-row .admin-text small { color: var(--muted, #6b7280); font-size: .74rem; }
+.admin-count {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 700;
+  font-size: .85rem;
+}
+.admin-foot { margin: 1rem 0 2rem; justify-content: center; }
+
+/* ================= النسخ الاحتياطي ================= */
+.backup-times {
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+  margin: .6rem 0 .8rem;
+}
+.backup-times > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 10px;
+  padding: .55rem .75rem;
+  font-size: .85rem;
+}
+.backup-times b { font-weight: 700; color: #0f172a; }
+.backup-list { display: flex; flex-direction: column; gap: .4rem; margin-top: .5rem; }
+.backup-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-size: .8rem;
+  padding: .45rem .6rem;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line, #e5e7eb);
+}
+.backup-kind {
+  padding: .1rem .45rem;
+  border-radius: 6px;
+  font-size: .72rem;
+  font-weight: 700;
+}
+.backup-kind.is-auto { background: #e0f2fe; color: #0369a1; }
+.backup-kind.is-manual { background: #dcfce7; color: #047857; }
+.backup-when { flex: 1; color: #334155; }
+.backup-rows { color: var(--muted, #6b7280); }
+
+/* ================= فلاتر لوحة المدير ================= */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-top: .6rem;
+}
+.chip {
+  padding: .4rem .8rem;
+  border-radius: 999px;
+  border: 1px solid var(--line, #e5e7eb);
+  background: #fff;
+  font: inherit;
+  font-size: .78rem;
+  color: #334155;
+  cursor: pointer;
+}
+.chip.is-on {
+  background: #0e7490;
+  border-color: #0e7490;
+  color: #fff;
+  font-weight: 700;
+}
+.admin-tech-select {
+  flex: 1;
+  min-width: 0;
+  padding: .5rem .6rem;
+  border-radius: 10px;
+  border: 1px solid var(--line, #e5e7eb);
+  font: inherit;
+  font-size: .82rem;
+  background: #fff;
+}
+
+#admin-orders-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: .6rem .75rem;
+  border-radius: 12px;
+  border: 1px solid var(--line, #e5e7eb);
+  font: inherit;
+  font-size: .88rem;
+  background: #fff;
+}
+
+/* ================= مناطق المدير ================= */
+.area-row {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .6rem .7rem;
+  margin-bottom: .45rem;
+  border-radius: 14px;
+  border: 1px solid var(--line, #e5e7eb);
+  background: #fff;
+  font-size: .84rem;
+}
+.area-name { flex: 1; font-weight: 600; color: #0f172a; }
+.area-orders { color: var(--muted, #6b7280); font-size: .76rem; }
+.area-toggle {
+  border: none;
+  border-radius: 999px;
+  padding: .3rem .7rem;
+  font: inherit;
+  font-size: .74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.area-toggle.is-open { background: #dcfce7; color: #047857; }
+.area-toggle.is-closed { background: #fee2e2; color: #b91c1c; }
+.area-edit {
+  border: 1px solid var(--line, #e5e7eb);
+  background: #fff;
+  border-radius: 999px;
+  padding: .3rem .7rem;
+  font: inherit;
+  font-size: .74rem;
+  color: #0369a1;
+  cursor: pointer;
+}

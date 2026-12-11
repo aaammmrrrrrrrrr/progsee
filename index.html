@@ -30,6 +30,7 @@
         <svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.5-1.4-1.6V10a5.6 5.6 0 0 0-4.35-5.47V4a1.25 1.25 0 0 0-2.5 0v.53A5.6 5.6 0 0 0 6.4 10v4.9L5 16.5V18h14v-1.5Z"/></svg>
         <span id="bell-count" class="bell-count hidden">0</span>
       </button>
+      <button id="btn-admin-panel" class="btn btn-ghost btn-sm hidden" type="button">لوحة الإدارة</button>
       <button id="btn-signout" class="btn btn-ghost btn-sm" type="button">خروج</button>
     </div>
   </div>
@@ -125,27 +126,6 @@
 
   <section id="technician-view" class="hidden">
 
-    <div id="admin-card" class="card hidden">
-      <h2>إشعار لكل الناس</h2>
-      <p class="muted">الرسالة دي هتوصل جرس الإشعارات جوّه التطبيق، وهتتبعت كمان كإشعار على الموبايل لكل اللي فعّلوا الإشعارات.</p>
-      <form id="form-broadcast" novalidate>
-        <label>تبعت لمين؟
-          <select id="broadcast-audience">
-            <option value="all">الكل</option>
-            <option value="customer">العملاء بس</option>
-            <option value="technician">الفنيين بس</option>
-          </select>
-        </label>
-        <label>العنوان
-          <input id="broadcast-title" type="text" maxlength="80" placeholder="مثال: صيانة مجانية الأسبوع ده">
-        </label>
-        <label>الرسالة
-          <textarea id="broadcast-body" rows="3" maxlength="300" placeholder="اكتب الرسالة اللي عايز توصلهم"></textarea>
-        </label>
-        <p id="broadcast-error" class="error"></p>
-        <button id="broadcast-submit" class="btn btn-primary" type="submit">ابعت</button>
-      </form>
-    </div>
     <div class="card notif-card">
       <div class="notif-head">
         <strong>الإشعارات</strong>
@@ -181,6 +161,127 @@
       <h2>طلبات مكتملة <span id="count-done" class="count-pill">0</span></h2>
     </div>
     <div id="tech-done-orders"></div>
+  </section>
+
+  <section id="admin-view" class="hidden">
+
+    <div id="admin-home">
+    <div class="brand admin-brand">
+      <h1>Fixit</h1>
+      <p class="muted">مركز تحكم المدير</p>
+    </div>
+
+    <div class="card chart-card">
+      <div class="chart-legend">
+        <span class="lg lg-wait"><i></i> بانتظار العرض <b id="lg-wait">0</b></span>
+        <span class="lg lg-active"><i></i> قيد التنفيذ <b id="lg-active">0</b></span>
+        <span class="lg lg-done"><i></i> مكتملة <b id="lg-done">0</b></span>
+      </div>
+      <div id="admin-chart" class="chart-box"></div>
+      <div class="chart-tabs">
+        <button class="chart-tab active" data-range="day" type="button">يومي</button>
+        <button class="chart-tab" data-range="week" type="button">أسبوعي</button>
+        <button class="chart-tab" data-range="month" type="button">شهري</button>
+        <button class="chart-tab" data-range="year" type="button">سنوي</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="admin-title">غرفة تحكم Fixit الكاملة</h2>
+      <div id="admin-cards" class="admin-cards"></div>
+    </div>
+    </div>
+
+
+    <div id="admin-settings" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-settings-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>الإعدادات</strong>
+      </div>
+
+      <div class="card">
+        <h2>النسخ الاحتياطي</h2>
+        <p class="muted">نسخة تلقائية كل ساعة، ونسخة يدوية وقت ما تحب. آخر ٣٠ يوم محفوظة.</p>
+        <div class="backup-times">
+          <div><span>آخر نسخة تلقائية</span><b id="backup-auto">—</b></div>
+          <div><span>آخر نسخة يدوية</span><b id="backup-manual">—</b></div>
+          <div><span>النسخ المحفوظة</span><b id="backup-count">—</b></div>
+        </div>
+        <div class="card-actions">
+          <button id="btn-backup-now" class="btn btn-primary" type="button">نسخة احتياطية الآن</button>
+          <button id="btn-backup-download" class="btn btn-quiet" type="button">نزّل آخر نسخة</button>
+        </div>
+        <p id="backup-error" class="error"></p>
+        <div id="backup-list" class="backup-list"></div>
+      </div>
+
+          <div id="admin-card" class="card">
+      <h2>إشعار لكل الناس</h2>
+      <p class="muted">الرسالة دي هتوصل جرس الإشعارات جوّه التطبيق، وهتتبعت كمان كإشعار على الموبايل لكل اللي فعّلوا الإشعارات.</p>
+      <form id="form-broadcast" novalidate>
+        <label>تبعت لمين؟
+          <select id="broadcast-audience">
+            <option value="all">الكل</option>
+            <option value="customer">العملاء بس</option>
+            <option value="technician">الفنيين بس</option>
+          </select>
+        </label>
+        <label>العنوان
+          <input id="broadcast-title" type="text" maxlength="80" placeholder="مثال: صيانة مجانية الأسبوع ده">
+        </label>
+        <label>الرسالة
+          <textarea id="broadcast-body" rows="3" maxlength="300" placeholder="اكتب الرسالة اللي عايز توصلهم"></textarea>
+        </label>
+        <p id="broadcast-error" class="error"></p>
+        <button id="broadcast-submit" class="btn btn-primary" type="submit">ابعت</button>
+      </form>
+    </div>
+    </div>
+
+    <div id="admin-orders" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-orders-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>الطلبات</strong>
+      </div>
+
+      <div class="card">
+        <input id="admin-orders-search" type="search" placeholder="ابحث باسم العميل أو رقم الطلب..." autocomplete="off">
+        <div class="chip-row" id="admin-orders-filters">
+          <button class="chip is-on" data-filter="all" type="button">الكل</button>
+          <button class="chip" data-filter="wait" type="button">بانتظار العرض</button>
+          <button class="chip" data-filter="active" type="button">قيد التنفيذ</button>
+          <button class="chip" data-filter="done" type="button">مكتملة</button>
+          <button class="chip" data-filter="cancelled" type="button">ملغية</button>
+        </div>
+      </div>
+
+      <div id="admin-orders-list"></div>
+    </div>
+
+    <div id="admin-areas" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-areas-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>المناطق</strong>
+      </div>
+
+      <div class="card">
+        <p class="muted">دي المناطق اللي بتظهر للعميل وهو بيسجل الطلب. اقفل أي منطقة مش شغال فيها.</p>
+        <label>المحافظة
+          <select id="admin-area-gov"></select>
+        </label>
+        <label>منطقة جديدة
+          <input id="admin-area-name" type="text" placeholder="اسم المنطقة" autocomplete="off">
+        </label>
+        <p id="admin-area-error" class="error"></p>
+        <button id="btn-admin-area-add" class="btn btn-primary" type="button">إضافة منطقة</button>
+      </div>
+
+      <div id="admin-area-list"></div>
+    </div>
+
+    <div class="card-actions admin-foot">
+      <button id="btn-admin-exit" class="btn btn-quiet btn-sm" type="button">رجوع لوضع العميل</button>
+    </div>
   </section>
 
 </main>

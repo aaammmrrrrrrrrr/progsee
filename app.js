@@ -148,10 +148,10 @@ function mapError(error) {
 }
 
 function showView(name) {
-  ['setup-view', 'auth-view', 'customer-view', 'technician-view'].forEach((id) => {
+  ['setup-view', 'auth-view', 'customer-view', 'technician-view', 'admin-view'].forEach((id) => {
     $(`#${id}`).classList.toggle('hidden', id !== name);
   });
-  const loggedIn = name === 'customer-view' || name === 'technician-view';
+  const loggedIn = name === 'customer-view' || name === 'technician-view' || name === 'admin-view';
   $('#topbar').classList.toggle('hidden', !loggedIn);
 }
 
@@ -260,11 +260,18 @@ let draftValues = {};
 let draftPhotos = [];
 let draftCoords = null;
 
+async function loadAreas() {
+  // is_open بييجي مع v19. لو الملف لسه ما اتشغّلش بنرجع للاستعلام القديم.
+  let res = await supabase.from('areas').select('id,governorate_id,name,is_open').order('name');
+  if (res.error) res = await supabase.from('areas').select('id,governorate_id,name').order('name');
+  return res;
+}
+
 async function loadCatalog() {
   const [cats, govs, areas] = await Promise.all([
     supabase.from('service_categories').select('id,parent_id,name,kind,icon,sort_order').eq('is_active', true).order('sort_order'),
     supabase.from('governorates').select('id,name').order('sort_order'),
-    supabase.from('areas').select('id,governorate_id,name').order('name'),
+    loadAreas(),
   ]);
   catalog.categories = cats.data || [];
   catalog.governorates = govs.data || [];
@@ -434,7 +441,7 @@ function wireFlowForm() {
   const gov = $('#order-gov');
   const area = $('#order-area');
   gov.addEventListener('change', () => {
-    const list = catalog.areas.filter((a) => String(a.governorate_id) === String(gov.value));
+    const list = catalog.areas.filter((a) => String(a.governorate_id) === String(gov.value) && a.is_open !== false);
     area.innerHTML = list.length
       ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
       : '<option value="">مفيش مناطق</option>';
@@ -1331,7 +1338,7 @@ async function boot() {
     await loadCustomerOrders();
   }
 
-  if (profile.is_admin) $('#admin-card').classList.remove('hidden');
+  if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
   loadNotifications().catch(() => {});
   startNotifPolling();
   clearFatal();
@@ -1346,6 +1353,37 @@ function wireEvents() {
   $('#form-signin').addEventListener('submit', signIn);
   $('#form-signup').addEventListener('submit', signUp);
   $('#btn-signout').addEventListener('click', signOut);
+  $('#btn-admin-panel').addEventListener('click', () => {
+    showView('admin-view');
+    loadAdminDashboard();
+  });
+  $('#btn-admin-exit').addEventListener('click', () => showView('customer-view'));
+  $('#btn-admin-settings-back').addEventListener('click', closeAdminSettings);
+  $('#btn-admin-orders-back').addEventListener('click', closeAdminOrders);
+  $('#btn-admin-areas-back').addEventListener('click', closeAdminAreas);
+  $('#btn-admin-area-add').addEventListener('click', adminAddArea);
+  $('#admin-area-gov').addEventListener('change', (e) => {
+    adminAreaGov = e.target.value;
+    renderAdminAreas();
+  });
+  $('#admin-orders-search').addEventListener('input', (e) => {
+    adminOrderSearch = e.target.value;
+    renderAdminOrders();
+  });
+  document.querySelectorAll('#admin-orders-filters .chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      adminOrderFilter = chip.dataset.filter;
+      document.querySelectorAll('#admin-orders-filters .chip').forEach((c) => {
+        c.classList.toggle('is-on', c === chip);
+      });
+      renderAdminOrders();
+    });
+  });
+  $('#btn-backup-now').addEventListener('click', doBackupNow);
+  $('#btn-backup-download').addEventListener('click', downloadLatestBackup);
+  document.querySelectorAll('.chart-tab').forEach((btn) => {
+    btn.addEventListener('click', () => setAdminRange(btn.dataset.range));
+  });
   $('#form-specialties').addEventListener('submit', saveSpecialties);
   $('#btn-start-order').addEventListener('click', startFlow);
   $('#flow-back').addEventListener('click', flowBack);
@@ -1372,6 +1410,44 @@ function wireEvents() {
     const svcBtn = event.target.closest('[data-flow-service]');
     if (svcBtn) { openForm(svcBtn.dataset.flowService); return; }
 
+    const areaToggle = event.target.closest('[data-area-toggle]');
+    if (areaToggle) {
+      adminToggleArea(areaToggle.dataset.areaToggle);
+      return;
+    }
+
+    const areaEdit = event.target.closest('[data-area-edit]');
+    if (areaEdit) {
+      adminEditArea(areaEdit.dataset.areaEdit);
+      return;
+    }
+
+    const cancelBtn = event.target.closest('[data-admin-cancel]');
+    if (cancelBtn) {
+      adminCancelOrder(cancelBtn.dataset.adminCancel, cancelBtn);
+      return;
+    }
+
+    const assignBtn = event.target.closest('[data-admin-assign]');
+    if (assignBtn) {
+      adminAssignOrder(assignBtn.dataset.adminAssign, assignBtn);
+      return;
+    }
+
+    const adminBtn = event.target.closest('[data-admin]');
+    if (adminBtn) {
+      if (adminBtn.dataset.admin === 'settings') {
+        openAdminSettings();
+      } else if (adminBtn.dataset.admin === 'orders') {
+        openAdminOrders();
+      } else if (adminBtn.dataset.admin === 'areas') {
+        openAdminAreas();
+      } else {
+        toast('الشاشة دي جاية في الخطوة اللي بعدها.');
+      }
+      return;
+    }
+
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
@@ -1393,6 +1469,560 @@ function wireEvents() {
       savePushSubscription(data.subscription, true).then(renderPushState);
     });
   }
+}
+
+// ---------------------------------------------------------------
+//  لوحة المدير
+// ---------------------------------------------------------------
+let adminOrders = [];
+let adminProfiles = [];
+let adminRange = 'day';
+
+const ADMIN_SECTIONS = [
+  { key: 'orders', title: 'الطلبات', desc: 'متابعة وإدارة جميع الطلبات' },
+  { key: 'customers', title: 'العملاء', desc: 'بيانات العملاء وسجل طلباتهم' },
+  { key: 'technicians', title: 'الفنيين', desc: 'التوثيق، التقييم وإدارة الحسابات' },
+  { key: 'areas', title: 'المناطق', desc: 'المناطق اللي العميل بيختار منها' },
+  { key: 'banned', title: 'المحظورين', desc: 'إدارة الأرقام المحظورة وفك الحظر' },
+  { key: 'settings', title: 'الإعدادات', desc: 'إشعار العميل وإعدادات التطبيق' },
+];
+
+const ADMIN_STATUS_GROUPS = {
+  wait: ['open', 'accepted'],
+  active: ['in_progress'],
+  done: ['done'],
+};
+
+async function loadAdminDashboard() {
+  const box = $('#admin-cards');
+  box.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+
+  const [ordersRes, profilesRes] = await Promise.all([
+    supabase.from('orders').select('id,status,created_at').order('created_at', { ascending: false }).limit(2000),
+    supabase.from('profiles').select('id,role,created_at').limit(2000),
+  ]);
+
+  if (ordersRes.error) {
+    box.innerHTML = `<p class="error">${esc(mapError(ordersRes.error))}</p>`;
+    return;
+  }
+  adminOrders = ordersRes.data || [];
+  adminProfiles = profilesRes.error ? [] : (profilesRes.data || []);
+
+  renderAdminCards();
+  renderAdminChart();
+}
+
+function adminCount(key) {
+  if (key === 'orders') return adminOrders.length;
+  if (key === 'customers') return adminProfiles.filter((p) => p.role !== 'technician').length;
+  if (key === 'technicians') return adminProfiles.filter((p) => p.role === 'technician').length;
+  if (key === 'areas') return catalog.areas.length;
+  return null;
+}
+
+function renderAdminCards() {
+  const box = $('#admin-cards');
+  box.innerHTML = ADMIN_SECTIONS.map((sec) => {
+    const n = adminCount(sec.key);
+    const pill = n === null ? '' : `<span class="admin-count">${n}</span>`;
+    return `<button class="admin-row" type="button" data-admin="${sec.key}">
+      <span class="admin-chev">‹</span>
+      <span class="admin-text">
+        <strong>${esc(sec.title)}</strong>
+        <small>${esc(sec.desc)}</small>
+      </span>
+      ${pill}
+    </button>`;
+  }).join('');
+}
+
+function chartBuckets(range) {
+  const now = new Date();
+  const buckets = [];
+  const push = (start, label) => buckets.push({ start, end: null, label, wait: 0, active: 0, done: 0 });
+
+  if (range === 'day') {
+    for (let i = 13; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      push(d, `${d.getDate()}/${d.getMonth() + 1}`);
+    }
+    for (let i = 0; i < buckets.length; i += 1) {
+      const b = buckets[i];
+      b.end = i + 1 < buckets.length
+        ? buckets[i + 1].start
+        : new Date(b.start.getFullYear(), b.start.getMonth(), b.start.getDate() + 1);
+    }
+  } else if (range === 'week') {
+    for (let i = 11; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i * 7);
+      push(d, `${d.getDate()}/${d.getMonth() + 1}`);
+    }
+    for (let i = 0; i < buckets.length; i += 1) {
+      const b = buckets[i];
+      b.end = i + 1 < buckets.length
+        ? buckets[i + 1].start
+        : new Date(b.start.getFullYear(), b.start.getMonth(), b.start.getDate() + 7);
+    }
+  } else if (range === 'month') {
+    for (let i = 11; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      push(d, `${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`);
+    }
+    for (let i = 0; i < buckets.length; i += 1) {
+      const b = buckets[i];
+      b.end = i + 1 < buckets.length
+        ? buckets[i + 1].start
+        : new Date(b.start.getFullYear(), b.start.getMonth() + 1, 1);
+    }
+  } else {
+    for (let i = 4; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear() - i, 0, 1);
+      push(d, String(d.getFullYear()));
+    }
+    for (let i = 0; i < buckets.length; i += 1) {
+      const b = buckets[i];
+      b.end = i + 1 < buckets.length
+        ? buckets[i + 1].start
+        : new Date(b.start.getFullYear() + 1, 0, 1);
+    }
+  }
+  return buckets;
+}
+
+function renderAdminChart() {
+  const box = $('#admin-chart');
+  const buckets = chartBuckets(adminRange);
+
+  adminOrders.forEach((order) => {
+    const at = new Date(order.created_at);
+    if (Number.isNaN(at.getTime())) return;
+    const bucket = buckets.find((b) => at >= b.start && at < b.end);
+    if (!bucket) return;
+    if (ADMIN_STATUS_GROUPS.wait.includes(order.status)) bucket.wait += 1;
+    else if (ADMIN_STATUS_GROUPS.active.includes(order.status)) bucket.active += 1;
+    else if (ADMIN_STATUS_GROUPS.done.includes(order.status)) bucket.done += 1;
+  });
+
+  const totalWait = buckets.reduce((n, b) => n + b.wait, 0);
+  const totalActive = buckets.reduce((n, b) => n + b.active, 0);
+  const totalDone = buckets.reduce((n, b) => n + b.done, 0);
+  $('#lg-wait').textContent = totalWait;
+  $('#lg-active').textContent = totalActive;
+  $('#lg-done').textContent = totalDone;
+
+  const W = 320;
+  const H = 130;
+  const PAD = 8;
+  const n = buckets.length;
+  const max = Math.max(1, ...buckets.map((b) => Math.max(b.wait, b.active, b.done)));
+  const x = (i) => PAD + (n === 1 ? (W - PAD * 2) / 2 : (i * (W - PAD * 2)) / (n - 1));
+  const y = (v) => H - PAD - (v / max) * (H - PAD * 2);
+
+  const line = (key, color) => {
+    const pts = buckets.map((b, i) => `${x(i).toFixed(1)},${y(b[key]).toFixed(1)}`).join(' ');
+    const last = buckets[n - 1];
+    return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" `
+      + `stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />`
+      + `<circle cx="${x(n - 1).toFixed(1)}" cy="${y(last[key]).toFixed(1)}" r="3" fill="${color}" />`;
+  };
+
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="إحصائية الطلبات">
+      <line x1="${PAD}" y1="${H - PAD}" x2="${W - PAD}" y2="${H - PAD}" stroke="#e5e7eb" stroke-width="1" />
+      ${line('wait', '#ef4444')}
+      ${line('active', '#f59e0b')}
+      ${line('done', '#10b981')}
+    </svg>
+    <div class="chart-x">
+      <span>${esc(buckets[0].label)}</span>
+      <span>${esc(buckets[Math.floor((n - 1) / 2)].label)}</span>
+      <span>${esc(buckets[n - 1].label)}</span>
+    </div>`;
+}
+
+let adminAreas = [];
+let adminAreaGov = null;
+
+async function openAdminAreas() {
+  $('#admin-home').classList.add('hidden');
+  $('#admin-settings').classList.add('hidden');
+  $('#admin-orders').classList.add('hidden');
+  $('#admin-areas').classList.remove('hidden');
+  await loadAdminAreas();
+}
+
+function closeAdminAreas() {
+  $('#admin-areas').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+async function loadAdminAreas() {
+  const list = $('#admin-area-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+  $('#admin-area-error').textContent = '';
+
+  const govSelect = $('#admin-area-gov');
+  if (!govSelect.options.length) {
+    govSelect.innerHTML = catalog.governorates
+      .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
+      .join('');
+  }
+  if (!adminAreaGov) adminAreaGov = govSelect.value || (catalog.governorates[0] || {}).id;
+
+  const [areasRes, ordersRes] = await Promise.all([
+    loadAreas(),
+    supabase.from('orders').select('area_id').limit(2000),
+  ]);
+
+  if (areasRes.error) {
+    list.innerHTML = `<p class="error">${esc(mapError(areasRes.error))}</p>`;
+    return;
+  }
+
+  const counts = {};
+  (ordersRes.data || []).forEach((o) => {
+    if (o.area_id) counts[o.area_id] = (counts[o.area_id] || 0) + 1;
+  });
+
+  adminAreas = (areasRes.data || []).map((a) => ({ ...a, orders: counts[a.id] || 0 }));
+  renderAdminAreas();
+}
+
+function renderAdminAreas() {
+  const list = $('#admin-area-list');
+  const shown = adminAreas
+    .filter((a) => String(a.governorate_id) === String(adminAreaGov))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+
+  list.innerHTML = shown.length
+    ? shown.map((a) => `
+      <div class="area-row">
+        <button class="area-toggle ${a.is_open ? 'is-open' : 'is-closed'}" data-area-toggle="${a.id}" type="button">
+          ${a.is_open ? 'مفتوحة' : 'مقفولة'}
+        </button>
+        <span class="area-name">${esc(a.name)}</span>
+        <span class="area-orders">${a.orders} طلب</span>
+        <button class="area-edit" data-area-edit="${a.id}" type="button">تعديل</button>
+      </div>`).join('')
+    : '<div class="empty">مفيش مناطق في المحافظة دي. ضيف واحدة من فوق.</div>';
+}
+
+async function adminToggleArea(id) {
+  const area = adminAreas.find((a) => String(a.id) === String(id));
+  if (!area) return;
+  const { error } = await supabase.from('areas').update({ is_open: !area.is_open }).eq('id', area.id);
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  area.is_open = !area.is_open;
+  renderAdminAreas();
+  await loadCatalog().catch(() => {});
+}
+
+async function adminEditArea(id) {
+  const area = adminAreas.find((a) => String(a.id) === String(id));
+  if (!area) return;
+  const next = window.prompt('اسم المنطقة الجديد:', area.name);
+  if (next === null) return;
+  const name = next.trim();
+  if (name.length < 2) {
+    toast('الاسم قصير.', 'error');
+    return;
+  }
+  const { error } = await supabase.from('areas').update({ name }).eq('id', area.id);
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  area.name = name;
+  renderAdminAreas();
+  await loadCatalog().catch(() => {});
+}
+
+async function adminAddArea() {
+  const errorBox = $('#admin-area-error');
+  const input = $('#admin-area-name');
+  const name = input.value.trim();
+  errorBox.textContent = '';
+  if (name.length < 2) {
+    errorBox.textContent = 'اكتب اسم المنطقة.';
+    return;
+  }
+  const { error } = await supabase.from('areas').insert({
+    governorate_id: Number(adminAreaGov),
+    name,
+  });
+  if (error) {
+    errorBox.textContent = mapError(error);
+    return;
+  }
+  input.value = '';
+  toast('المنطقة اتضافت.');
+  await loadAdminAreas();
+  await loadCatalog().catch(() => {});
+}
+
+let adminOrdersFull = [];
+let adminOrderFilter = 'all';
+let adminOrderSearch = '';
+let adminTechList = [];
+
+async function openAdminOrders() {
+  $('#admin-home').classList.add('hidden');
+  $('#admin-settings').classList.add('hidden');
+  $('#admin-orders').classList.remove('hidden');
+  await loadAdminOrders();
+}
+
+function closeAdminOrders() {
+  $('#admin-orders').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+async function loadAdminOrders() {
+  const list = $('#admin-orders-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+
+  const cols = 'id, category, description, address, preferred_at, status, created_at, technician_id, '
+    + 'customer_id, answers, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, service_name, '
+    + 'order_photos(path), order_events(from_status, to_status, created_at)';
+
+  const [ordersRes, techRes] = await Promise.all([
+    supabase.from('orders').select(cols).order('created_at', { ascending: false }).limit(300),
+    supabase.from('profiles').select('id, full_name, phone, specialties, role').eq('role', 'technician').limit(500),
+  ]);
+
+  if (ordersRes.error) {
+    list.innerHTML = `<p class="error">${esc(mapError(ordersRes.error))}</p>`;
+    return;
+  }
+
+  adminOrdersFull = ordersRes.data || [];
+  adminTechList = techRes.error ? [] : (techRes.data || []);
+  renderAdminOrders();
+}
+
+function adminOrderMatches(order, names) {
+  const group = adminOrderFilter;
+  if (group === 'wait' && !['open', 'accepted'].includes(order.status)) return false;
+  if (group === 'active' && order.status !== 'in_progress') return false;
+  if (group === 'done' && order.status !== 'done') return false;
+  if (group === 'cancelled' && order.status !== 'cancelled') return false;
+  const q = adminOrderSearch.trim().toLowerCase();
+  if (!q) return true;
+  const customer = names[order.customer_id] || {};
+  const hay = [
+    order.customer_name, customer.full_name, customer.phone,
+    order.service_name, order.address, order.id,
+  ].filter(Boolean).join(' ').toLowerCase();
+  return hay.includes(q);
+}
+
+function adminOrderCard(order, names) {
+  const customer = names[order.customer_id];
+  const tech = order.technician_id ? names[order.technician_id] : null;
+  const buttons = [];
+  if (['open', 'accepted', 'in_progress'].includes(order.status)) {
+    buttons.push(`<button class="btn btn-ghost btn-sm" data-admin-cancel="${esc(order.id)}" type="button">إلغاء الطلب</button>`);
+  }
+  if (order.status === 'open') {
+    const options = adminTechList
+      .map((t) => `<option value="${esc(t.id)}">${esc(t.full_name)}${t.specialties && t.specialties.length ? ` — ${esc(t.specialties.join('، '))}` : ''}</option>`)
+      .join('');
+    buttons.push(`<select class="admin-tech-select" data-tech-for="${esc(order.id)}">
+        <option value="">اختار فني...</option>${options}
+      </select>
+      <button class="btn btn-primary btn-sm" data-admin-assign="${esc(order.id)}" type="button">تعيين</button>`);
+  }
+  return `
+  <article class="card">
+    <div class="card-head">
+      <strong>${esc(order.service_name || categoryLabel(order.category))}</strong>
+      ${statusBadge(order.status)}
+    </div>
+    ${answersHtml(order)}
+    <ul class="meta">
+      <li><b>العنوان:</b> ${esc(order.address)}</li>
+      ${timeHtml(order)}
+      ${mapHtml(order)}
+      <li><b>العميل:</b> ${customer ? `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}` : esc(order.customer_name || '—')}</li>
+      <li><b>الفني:</b> ${tech ? esc(tech.full_name) : 'لسه متعينش'}</li>
+      <li><b>الطلب:</b> ${esc(String(order.id).slice(0, 8))} — ${esc(fmtDate(order.created_at))}</li>
+    </ul>
+    ${photosHtml(order)}
+    ${timelineHtml(order)}
+    ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
+  </article>`;
+}
+
+async function renderAdminOrders() {
+  const list = $('#admin-orders-list');
+  const names = await loadProfileNames(
+    adminOrdersFull.flatMap((o) => [o.customer_id, o.technician_id]).filter(Boolean),
+  );
+  await collectPhotoUrls(adminOrdersFull).catch(() => {});
+  const shown = adminOrdersFull.filter((o) => adminOrderMatches(o, names));
+  list.innerHTML = shown.length
+    ? shown.map((o) => adminOrderCard(o, names)).join('')
+    : '<div class="empty">مفيش طلبات بالفلتر ده.</div>';
+}
+
+async function adminCancelOrder(id, button) {
+  if (!window.confirm('متأكد إنك عايز تلغي الطلب؟')) return;
+  button.disabled = true;
+  const { error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'cancel' });
+  if (error) {
+    toast(mapError(error), 'error');
+    button.disabled = false;
+    return;
+  }
+  toast('الطلب اتلغى.');
+  await loadAdminOrders();
+  await loadAdminDashboard().catch(() => {});
+}
+
+async function adminAssignOrder(id, button) {
+  const select = document.querySelector(`[data-tech-for="${id}"]`);
+  const techId = select ? select.value : '';
+  if (!techId) {
+    toast('اختار فني الأول.', 'error');
+    return;
+  }
+  button.disabled = true;
+  const { error } = await supabase.rpc('admin_assign_order', { p_order_id: id, p_technician_id: techId });
+  if (error) {
+    toast(mapError(error), 'error');
+    button.disabled = false;
+    return;
+  }
+  toast('اتعين فني على الطلب.');
+  await loadAdminOrders();
+}
+
+function openAdminSettings() {
+  $('#admin-home').classList.add('hidden');
+  $('#admin-settings').classList.remove('hidden');
+  loadAdminSettings();
+}
+
+function closeAdminSettings() {
+  $('#admin-settings').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+function fmtWhen(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} — ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+let adminBackups = [];
+let autoBackupTried = false;
+
+async function loadAdminSettings() {
+  const errorBox = $('#backup-error');
+  errorBox.textContent = '';
+  const list = $('#backup-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+
+  const { data, error } = await supabase
+    .from('backups')
+    .select('id,created_at,kind,row_counts')
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  if (error) {
+    list.innerHTML = '';
+    errorBox.textContent = mapError(error);
+    return;
+  }
+
+  adminBackups = data || [];
+  const auto = adminBackups.find((b) => b.kind === 'auto');
+
+  // لو pg_cron مش مفعّل، بناخد نسخة تلقائية هنا لما تعدّي ساعة.
+  const staleAuto = !auto || (Date.now() - new Date(auto.created_at).getTime()) > 3600000;
+  if (staleAuto && !autoBackupTried) {
+    autoBackupTried = true;
+    const { error: autoError } = await supabase.rpc('make_backup', { p_kind: 'auto' });
+    if (!autoError) {
+      await loadAdminSettings();
+      return;
+    }
+  }
+  const manual = adminBackups.find((b) => b.kind !== 'auto');
+  $('#backup-auto').textContent = auto ? fmtWhen(auto.created_at) : 'لسه مفيش';
+  $('#backup-manual').textContent = manual ? fmtWhen(manual.created_at) : 'لسه مفيش';
+  $('#backup-count').textContent = String(adminBackups.length);
+
+  list.innerHTML = adminBackups.length
+    ? adminBackups.slice(0, 8).map((b) => {
+      const counts = b.row_counts || {};
+      const total = Object.values(counts).reduce((n, v) => n + (Number(v) || 0), 0);
+      return `<div class="backup-row">
+        <span class="backup-kind ${b.kind === 'auto' ? 'is-auto' : 'is-manual'}">${b.kind === 'auto' ? 'تلقائية' : 'يدوية'}</span>
+        <span class="backup-when">${esc(fmtWhen(b.created_at))}</span>
+        <span class="backup-rows">${total} سجل</span>
+      </div>`;
+    }).join('')
+    : '<p class="muted center">لسه مفيش نسخ. اضغط «نسخة احتياطية الآن».</p>';
+}
+
+async function doBackupNow() {
+  const button = $('#btn-backup-now');
+  const errorBox = $('#backup-error');
+  errorBox.textContent = '';
+  button.disabled = true;
+  button.textContent = 'بياخد نسخة...';
+  try {
+    const { error } = await supabase.rpc('make_backup', { p_kind: 'manual' });
+    if (error) {
+      errorBox.textContent = mapError(error);
+      return;
+    }
+    toast('النسخة الاحتياطية اتاخدت.');
+    await loadAdminSettings();
+    await loadAdminDashboard();
+  } finally {
+    button.disabled = false;
+    button.textContent = 'نسخة احتياطية الآن';
+  }
+}
+
+async function downloadLatestBackup() {
+  const errorBox = $('#backup-error');
+  errorBox.textContent = '';
+  const { data, error } = await supabase
+    .from('backups')
+    .select('id,created_at,kind,tables')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) {
+    errorBox.textContent = error ? mapError(error) : 'مفيش نسخة تنزّلها.';
+    return;
+  }
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const stamp = String(data.created_at || '').replace(/[:.]/g, '-');
+  link.href = url;
+  link.download = `fixit-backup-${stamp}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function setAdminRange(range) {
+  adminRange = range;
+  document.querySelectorAll('.chart-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.range === range);
+  });
+  renderAdminChart();
 }
 
 // ---------------------------------------------------------------
