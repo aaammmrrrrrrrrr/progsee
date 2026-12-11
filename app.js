@@ -1,8 +1,9 @@
 // ===================================================================
-//  فيكس إت — app.js (v2)
+//  فيكس إت — app.js (v3)
 //  الكلاينت بيتكلم مع الجداول اللي في schema.sql. مفيش أي كتابة مباشرة
 //  على حالة الطلب: الحالة بتتغير من الدالة transition_order بس.
 //  جديد في v2: إشعارات Web Push للفني (service worker + VAPID).
+//  جديد في v3: جرن إشعارات جوّه التطبيق (الجرس) + صفحة أدمن للإشعار الجماعي.
 // ===================================================================
 
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -711,6 +712,134 @@ async function syncPushOnBoot() {
 }
 
 // ---------------------------------------------------------------
+//  جرن الإشعارات جوّه التطبيق — v3
+//  كل إشعار بيتسجل في جدول notifications، والجرس بيعرضهم.
+// ---------------------------------------------------------------
+let notifications = [];
+let notifPoll = null;
+
+function notifItemHtml(row) {
+  const unread = !row.read_at;
+  return `
+    <div class="notif-item ${unread ? 'is-unread' : ''}">
+      <div class="notif-item-top">
+        <strong>${esc(row.title)}</strong>
+        <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
+      </div>
+      <p class="notif-body">${esc(row.body)}</p>
+    </div>`;
+}
+
+function renderNotifs() {
+  const badge = $('#bell-count');
+  if (badge) {
+    const unread = notifications.filter((row) => !row.read_at).length;
+    badge.textContent = unread > 9 ? '9+' : String(unread);
+    badge.classList.toggle('hidden', unread === 0);
+  }
+  const list = $('#notif-list');
+  if (!list) return;
+  if (!notifications.length) {
+    list.innerHTML = '<p class="muted notif-empty">مفيش إشعارات لحد دلوقتي.</p>';
+    return;
+  }
+  list.innerHTML = notifications.map(notifItemHtml).join('');
+}
+
+async function loadNotifications() {
+  if (!profile) return;
+  const { data, error } = await supabase
+    .from('notifications')
+    .select('id,title,body,kind,order_id,read_at,created_at')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) return;
+  notifications = data || [];
+  renderNotifs();
+}
+
+function openNotifs() {
+  $('#notif-drawer').classList.remove('hidden');
+  loadNotifications();
+}
+
+function closeNotifs() {
+  $('#notif-drawer').classList.add('hidden');
+}
+
+async function markAllNotifsRead() {
+  const ids = notifications.filter((row) => !row.read_at).map((row) => row.id);
+  if (!ids.length) {
+    closeNotifs();
+    return;
+  }
+  const stamp = new Date().toISOString();
+  const { error } = await supabase.from('notifications').update({ read_at: stamp }).in('id', ids);
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  notifications = notifications.map((row) => (row.read_at ? row : { ...row, read_at: stamp }));
+  renderNotifs();
+  closeNotifs();
+}
+
+function startNotifPolling() {
+  if (notifPoll) clearInterval(notifPoll);
+  notifPoll = setInterval(() => {
+    if (document.hidden) return;
+    loadNotifications().catch(() => {});
+  }, 60000);
+}
+
+// ---------------------------------------------------------------
+//  الأدمن: إشعار جماعي
+// ---------------------------------------------------------------
+async function sendBroadcast(event) {
+  event.preventDefault();
+  const button = $('#broadcast-submit');
+  const errorBox = $('#broadcast-error');
+  const title = $('#broadcast-title').value.trim();
+  const body = $('#broadcast-body').value.trim();
+  const audience = $('#broadcast-audience').value;
+
+  errorBox.textContent = '';
+  if (title.length < 2 || body.length < 2) {
+    errorBox.textContent = 'اكتب عنوان ورسالة.';
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'بيبعت...';
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/smart-responder?action=broadcast`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session ? session.access_token : ''}`,
+      },
+      body: JSON.stringify({ title, body, audience }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || !result.ok) {
+      errorBox.textContent = (result && result.error === 'not_admin')
+        ? 'الحساب ده مش أدمن.'
+        : 'الارسال مكنش ناجح، جرب تاني.';
+      return;
+    }
+    toast(`اتبعت لـ ${result.users} حساب — ${result.sent} إشعار وصل.`);
+    $('#broadcast-title').value = '';
+    $('#broadcast-body').value = '';
+  } catch (error) {
+    errorBox.textContent = 'الشبكة مش مظبوطة، جرب تاني.';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'ابعت';
+  }
+}
+
+// ---------------------------------------------------------------
 //  الدخول والتسجيل
 // ---------------------------------------------------------------
 function switchTab(name) {
@@ -834,6 +963,12 @@ async function signOut() {
   await supabase.auth.signOut();
   profile = null;
   photoUrls.clear();
+  notifications = [];
+  if (notifPoll) clearInterval(notifPoll);
+  notifPoll = null;
+  $('#bell-count').classList.add('hidden');
+  $('#admin-card').classList.add('hidden');
+  closeNotifs();
   showView('auth-view');
 }
 
@@ -875,6 +1010,10 @@ async function boot() {
     showView('customer-view');
     await loadCustomerOrders();
   }
+
+  if (profile.is_admin) $('#admin-card').classList.remove('hidden');
+  loadNotifications().catch(() => {});
+  startNotifPolling();
 }
 
 // ---------------------------------------------------------------
@@ -890,6 +1029,12 @@ function wireEvents() {
   $('#form-specialties').addEventListener('submit', saveSpecialties);
   $('#notif-enable').addEventListener('click', enablePush);
   $('#notif-disable').addEventListener('click', disablePush);
+  $('#btn-bell').addEventListener('click', openNotifs);
+  $('#notif-mark-read').addEventListener('click', markAllNotifsRead);
+  $('#form-broadcast').addEventListener('submit', sendBroadcast);
+  document.querySelectorAll('[data-action="close-notifs"]').forEach((el) => {
+    el.addEventListener('click', closeNotifs);
+  });
 
   $('#order-photos').addEventListener('change', () => {
     const count = ($('#order-photos').files || []).length;

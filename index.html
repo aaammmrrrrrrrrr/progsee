@@ -25,7 +25,13 @@
       <div id="user-name" class="topbar-name"></div>
       <div id="user-role" class="topbar-role"></div>
     </div>
-    <button id="btn-signout" class="btn btn-ghost btn-sm" type="button">خروج</button>
+    <div class="topbar-actions">
+      <button id="btn-bell" class="btn btn-ghost btn-sm bell" type="button" aria-label="الإشعارات">
+        <svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.5-1.4-1.6V10a5.6 5.6 0 0 0-4.35-5.47V4a1.25 1.25 0 0 0-2.5 0v.53A5.6 5.6 0 0 0 6.4 10v4.9L5 16.5V18h14v-1.5Z"/></svg>
+        <span id="bell-count" class="bell-count hidden">0</span>
+      </button>
+      <button id="btn-signout" class="btn btn-ghost btn-sm" type="button">خروج</button>
+    </div>
   </div>
 </header>
 
@@ -127,6 +133,28 @@
   </section>
 
   <section id="technician-view" class="hidden">
+
+    <div id="admin-card" class="card hidden">
+      <h2>إشعار لكل الناس</h2>
+      <p class="muted">الرسالة دي هتوصل جرس الإشعارات جوّه التطبيق، وهتتبعت كمان كإشعار على الموبايل لكل اللي فعّلوا الإشعارات.</p>
+      <form id="form-broadcast" novalidate>
+        <label>تبعت لمين؟
+          <select id="broadcast-audience">
+            <option value="all">الكل</option>
+            <option value="customer">العملاء بس</option>
+            <option value="technician">الفنيين بس</option>
+          </select>
+        </label>
+        <label>العنوان
+          <input id="broadcast-title" type="text" maxlength="80" placeholder="مثال: صيانة مجانية الأسبوع ده">
+        </label>
+        <label>الرسالة
+          <textarea id="broadcast-body" rows="3" maxlength="300" placeholder="اكتب الرسالة اللي عايز توصلهم"></textarea>
+        </label>
+        <p id="broadcast-error" class="error"></p>
+        <button id="broadcast-submit" class="btn btn-primary" type="submit">ابعت</button>
+      </form>
+    </div>
     <div class="card notif-card">
       <div class="notif-head">
         <strong>الإشعارات</strong>
@@ -158,6 +186,18 @@
   </section>
 
 </main>
+
+<div id="notif-drawer" class="drawer hidden">
+  <div class="drawer-backdrop" data-action="close-notifs"></div>
+  <aside class="drawer-panel" role="dialog" aria-label="الإشعارات">
+    <div class="drawer-head">
+      <strong>الإشعارات</strong>
+      <button class="btn btn-ghost btn-sm" data-action="close-notifs" type="button">اقفل</button>
+    </div>
+    <div id="notif-list" class="notif-list"></div>
+    <button id="notif-mark-read" class="btn btn-quiet btn-sm" type="button">علّم الكل مقروء</button>
+  </aside>
+</div>
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 

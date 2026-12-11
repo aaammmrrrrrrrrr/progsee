@@ -370,3 +370,88 @@ code {
   color: var(--muted);
   margin: 0 0 .35rem;
 }
+
+/* =====================  v3 — جرس الإشعارات  ===================== */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+.bell {
+  position: relative;
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: .35rem .5rem;
+}
+.bell-icon { display: block; }
+.bell-count {
+  position: absolute;
+  top: -6px;
+  inset-inline-start: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.drawer { position: fixed; inset: 0; z-index: 60; }
+.drawer-backdrop { position: absolute; inset: 0; background: rgba(17, 24, 31, .45); }
+.drawer-panel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: min(420px, 92vw);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  padding: .9rem;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, .18);
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .6rem;
+}
+.drawer-head strong { font-size: 1.05rem; }
+.notif-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding-bottom: .5rem;
+}
+.notif-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .55rem .7rem;
+  background: #fff;
+}
+.notif-item.is-unread {
+  background: var(--brand-soft);
+  border-color: #cfe6e2;
+}
+.notif-item-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.notif-item-top strong { font-size: .95rem; }
+.notif-when { font-size: .74rem; color: var(--muted); white-space: nowrap; }
+.notif-body { margin: .2rem 0 0; font-size: .9rem; }
+.notif-empty { text-align: center; margin-top: 1.5rem; }
+#notif-mark-read { margin-top: .6rem; }
+
+#admin-card {
+  border-color: #f0d9a8;
+  background: linear-gradient(180deg, #fffaf0 0%, #ffffff 100%);
+}
