@@ -1379,6 +1379,32 @@ function wireEvents() {
 }
 
 // ---------------------------------------------------------------
+//  شريط الأخطاء — بيوريك أي غلط على الشاشة بدل ما يسكت
+// ---------------------------------------------------------------
+function showFatal(msg) {
+  try {
+    let el = document.getElementById('fatal-bar');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'fatal-bar';
+      document.body.prepend(el);
+    }
+    el.style.cssText = 'position:fixed;inset-inline:0;top:0;z-index:99999;background:#b91c1c;color:#fff;'
+      + 'padding:.7rem 1rem;font-family:monospace;font-size:.78rem;direction:ltr;text-align:left;'
+      + 'white-space:pre-wrap;max-height:45vh;overflow:auto';
+    el.textContent = String(msg).slice(0, 600);
+  } catch (e) {
+    // مفيش حاجة تانية نعملها.
+  }
+}
+
+window.addEventListener('error', (e) => showFatal('JS: ' + (e.message || e.error || 'خطأ')));
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason;
+  showFatal('Promise: ' + ((r && (r.message || r.hint || r.details || r.code)) || r));
+});
+
+// ---------------------------------------------------------------
 //  تشغيل
 // ---------------------------------------------------------------
 function start() {
