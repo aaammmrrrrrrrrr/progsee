@@ -81,6 +81,22 @@ function categoryLabel(id) {
   return found ? found.label : id;
 }
 
+// التخصصات بقت جاية من الداتابيز (service_categories): أول مستوى تحت
+// صيانة/تركيب. لو الداتابيز لسه ما اتحمّلتش، بنرجع للقايمة القديمة.
+function specialtyChoices() {
+  const cats = catalog.categories || [];
+  const rootIds = new Set(cats.filter((c) => !c.parent_id).map((c) => c.id));
+  const seen = new Map();
+  cats.forEach((c) => {
+    if (!c.parent_id || !rootIds.has(c.parent_id)) return;
+    // الـ id في الداتابيز شكله صيانة/دش، والطلب بيتخزن بآخر جزء بس (دش).
+    const slug = String(c.id).split('/').pop();
+    if (!seen.has(slug)) seen.set(slug, { slug, name: c.name });
+  });
+  if (seen.size) return Array.from(seen.values());
+  return CATEGORIES.map((c) => ({ slug: c.id, name: c.label }));
+}
+
 function fmtDate(iso) {
   if (!iso) return '';
   return new Intl.DateTimeFormat('ar-EG', {
@@ -722,7 +738,7 @@ function renderSpecialtiesForm() {
   $('#tech-specialties').innerHTML = choices.map((c) => (
     `<label class="chk"><input type="checkbox" value="${esc(c.slug)}"${mine.includes(c.slug) ? ' checked' : ''}> ${esc(c.name)}</label>`
   )).join('');
-  const names = mine.map((slug) => (choices.find((c) => c.slug === slug) || {}).name || categoryLabel(slug));
+  const names = mine.map((slug) => (choices.find((c) => c.slug === slug) || {}).name || slug);
   $('#tech-specialties-current').textContent = names.length ? names.join('، ') : 'مفيش تخصص محدد';
 }
 
@@ -1158,8 +1174,8 @@ function selectedSignupRole() {
 }
 
 function renderSignupSpecialties() {
-  $('#signup-specialties').innerHTML = CATEGORIES.map((c) => (
-    `<label class="chk"><input type="checkbox" value="${esc(c.id)}"> ${esc(c.label)}</label>`
+  $('#signup-specialties').innerHTML = specialtyChoices().map((c) => (
+    `<label class="chk"><input type="checkbox" value="${esc(c.slug)}"> ${esc(c.name)}</label>`
   )).join('');
 }
 
@@ -1318,6 +1334,7 @@ async function boot() {
   if (profile.is_admin) $('#admin-card').classList.remove('hidden');
   loadNotifications().catch(() => {});
   startNotifPolling();
+  clearFatal();
 }
 
 // ---------------------------------------------------------------
@@ -1398,6 +1415,11 @@ function showFatal(msg) {
   }
 }
 
+function clearFatal() {
+  const el = document.getElementById('fatal-bar');
+  if (el) el.remove();
+}
+
 window.addEventListener('error', (e) => showFatal('JS: ' + (e.message || e.error || 'خطأ')));
 window.addEventListener('unhandledrejection', (e) => {
   const r = e.reason;
@@ -1421,6 +1443,8 @@ function start() {
   supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   renderSignupSpecialties();
+  // نحمّل الكتالوج بدري عشان التخصصات في التسجيل تبقى هي اللي في الداتابيز.
+  loadCatalog().then(renderSignupSpecialties).catch(() => {});
   wireEvents();
   registerServiceWorker();
 
