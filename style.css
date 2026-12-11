@@ -522,3 +522,17 @@ code {
   gap: .6rem;
 }
 .other-input { margin-top: .35rem; }
+
+/* =====================  v11 — عدادات الفني  ===================== */
+.count-pill {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 .45rem;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: .8rem;
+  font-weight: 800;
+  text-align: center;
+  vertical-align: middle;
+}

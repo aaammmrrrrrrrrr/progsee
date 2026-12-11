@@ -542,17 +542,57 @@ async function submitOrder(event) {
 // ---------------------------------------------------------------
 //  الشاشة: فني
 // ---------------------------------------------------------------
+const FIELD_LABELS = {
+  customer_name: 'اسم العميل',
+  network_name: 'اسم الشبكة',
+  problem: 'المشكلة',
+  frequency: 'التردد',
+  details: 'تفاصيل',
+  materials: 'محتاج بضاعة',
+  size: 'الحجم',
+  brand: 'الماركة',
+  mount: 'التركيب على',
+  bracket: 'الحامل',
+  cameras_count: 'عدد الكاميرات',
+};
+
+function answersHtml(order) {
+  const a = order.answers || {};
+  const rows = Object.entries(a).filter(([k, v]) => v && k !== 'photo');
+  if (!rows.length) return '';
+  return `<ul class="meta">${rows.map(([k, v]) => (
+    `<li><b>${esc(FIELD_LABELS[k] || k)}:</b> ${esc(String(v))}</li>`
+  )).join('')}</ul>`;
+}
+
+function timeHtml(order) {
+  if (!order.time_from && !order.time_to) return '';
+  const f = (t) => String(t || '').slice(0, 5);
+  return `<li><b>الوقت:</b> من ${esc(f(order.time_from))} إلى ${esc(f(order.time_to))}</li>`;
+}
+
+function mapHtml(order) {
+  if (!order.lat || !order.lng) return '';
+  const url = `https://maps.google.com/?q=${order.lat},${order.lng}`;
+  return `<li><b>اللوكيشن:</b> <a href="${esc(url)}" target="_blank" rel="noopener">افتح على الخريطة</a></li>`;
+}
+
+function orderTitle(order) {
+  return order.service_name || categoryLabel(order.category);
+}
+
 function openOrderCard(order) {
   return `
   <article class="card">
     <div class="card-head">
-      <strong>${esc(categoryLabel(order.category))}</strong>
+      <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
-    <p class="desc">${esc(order.description)}</p>
+    ${answersHtml(order)}
     <ul class="meta">
       <li><b>العنوان:</b> ${esc(order.address)}</li>
-      ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+      ${timeHtml(order)}
+      ${mapHtml(order)}
       <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
     </ul>
     ${photosHtml(order)}
@@ -576,13 +616,14 @@ function jobCard(order, customer) {
   return `
   <article class="card">
     <div class="card-head">
-      <strong>${esc(categoryLabel(order.category))}</strong>
+      <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
-    <p class="desc">${esc(order.description)}</p>
+    ${answersHtml(order)}
     <ul class="meta">
       <li><b>العنوان:</b> ${esc(order.address)}</li>
-      ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+      ${timeHtml(order)}
+      ${mapHtml(order)}
       ${customer ? `<li><b>العميل:</b> ${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}</li>` : ''}
     </ul>
     ${photosHtml(order)}
@@ -595,13 +636,14 @@ async function loadOpenOrders() {
   const box = $('#tech-open-orders');
   const specialties = profile.specialties || [];
   if (!specialties.length) {
+    setCount('#count-open', 0);
     box.innerHTML = '<div class="empty">اختار تخصصك من فوق عشان تشوف الطلبات اللي تناسبك.</div>';
     return;
   }
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const { data, error } = await supabase
     .from('orders')
-    .select('id, category, description, address, preferred_at, created_at, status, order_photos(path)')
+    .select('id, category, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_photos(path)')
     .eq('status', 'open')
     .in('category', specialties)
     .order('created_at', { ascending: false })
@@ -613,6 +655,7 @@ async function loadOpenOrders() {
     return;
   }
   await collectPhotoUrls(data);
+  setCount('#count-open', data.length);
   if (!data.length) {
     box.innerHTML = '<div class="empty">مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.</div>';
     return;
@@ -620,39 +663,61 @@ async function loadOpenOrders() {
   box.innerHTML = data.map(openOrderCard).join('');
 }
 
-async function loadMyJobs() {
-  const box = $('#tech-my-jobs');
-  box.innerHTML = '<p class="muted">بيتحمل...</p>';
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, category, description, address, preferred_at, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)')
-    .eq('technician_id', profile.id)
-    .in('status', ['accepted', 'in_progress', 'done'])
-    .order('created_at', { ascending: false })
-    .limit(50);
+function setCount(id, n) {
+  const el = $(id);
+  if (el) el.textContent = String(n);
+}
 
-  if (error) {
-    box.innerHTML = '';
-    toast(mapError(error), 'error');
+async function loadMyJobs() {
+  const activeBox = $('#tech-active-orders');
+  const doneBox = $('#tech-done-orders');
+  activeBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  doneBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
+
+  const cols = 'id, category, service_name, answers, address, lat, lng, time_from, time_to, customer_name, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)';
+
+  const [active, done] = await Promise.all([
+    supabase.from('orders').select(cols).eq('technician_id', profile.id)
+      .in('status', ['accepted', 'in_progress']).order('created_at', { ascending: false }).limit(50),
+    supabase.from('orders').select(cols).eq('technician_id', profile.id)
+      .eq('status', 'done').order('created_at', { ascending: false }).limit(50),
+  ]);
+
+  const activeRows = active.data || [];
+  const doneRows = done.data || [];
+  setCount('#count-active', activeRows.length);
+  setCount('#count-done', doneRows.length);
+
+  if (active.error || done.error) {
+    activeBox.innerHTML = '';
+    doneBox.innerHTML = '';
+    toast(mapError(active.error || done.error), 'error');
     return;
   }
-  if (!data.length) {
-    box.innerHTML = '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
-    return;
-  }
-  await collectPhotoUrls(data);
-  const names = await loadProfileNames(data.map((o) => o.customer_id));
-  box.innerHTML = data.map((order) => jobCard(order, names[order.customer_id])).join('');
+
+  await collectPhotoUrls(activeRows.concat(doneRows));
+  const names = await loadProfileNames(activeRows.concat(doneRows).map((o) => o.customer_id));
+
+  activeBox.innerHTML = activeRows.length
+    ? activeRows.map((o) => jobCard(o, names[o.customer_id])).join('')
+    : '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
+  doneBox.innerHTML = doneRows.length
+    ? doneRows.map((o) => jobCard(o, names[o.customer_id])).join('')
+    : '<div class="empty">لسه مفيش طلبات مكتملة.</div>';
 }
 
 function renderSpecialtiesForm() {
   const mine = profile.specialties || [];
-  $('#tech-specialties').innerHTML = CATEGORIES.map((c) => (
-    `<label class="chk"><input type="checkbox" value="${esc(c.id)}"${mine.includes(c.id) ? ' checked' : ''}> ${esc(c.label)}</label>`
+  const choices = specialtyChoices();
+  if (!choices.length) {
+    $('#tech-specialties').innerHTML = '<p class="muted">بيتحمّل...</p>';
+    return;
+  }
+  $('#tech-specialties').innerHTML = choices.map((c) => (
+    `<label class="chk"><input type="checkbox" value="${esc(c.slug)}"${mine.includes(c.slug) ? ' checked' : ''}> ${esc(c.name)}</label>`
   )).join('');
-  $('#tech-specialties-current').textContent = mine.length
-    ? mine.map(categoryLabel).join('، ')
-    : 'مفيش تخصص محدد';
+  const names = mine.map((slug) => (choices.find((c) => c.slug === slug) || {}).name || categoryLabel(slug));
+  $('#tech-specialties-current').textContent = names.length ? names.join('، ') : 'مفيش تخصص محدد';
 }
 
 async function saveSpecialties(event) {
@@ -1232,6 +1297,7 @@ async function boot() {
   $('#user-role').textContent = profile.role === 'technician' ? 'فني' : 'عميل';
 
   if (profile.role === 'technician') {
+    await loadCatalog().catch(() => {});
     renderSpecialtiesForm();
     showView('technician-view');
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
