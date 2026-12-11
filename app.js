@@ -6,7 +6,13 @@
 //  جديد في v3: جرن إشعارات جوّه التطبيق (الجرس) + صفحة أدمن للإشعار الجماعي.
 // ===================================================================
 
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+// مكتبة سوبابيز بقت محلية (supabase.js) بدل الـ CDN،
+// عشان التطبيق يفتح حتى لو الشبكة بطيئة أو الـ CDN مقفول.
+const { createClient } = window.supabase;
+if (!createClient) {
+  document.body.innerHTML = '<p style="padding:2rem;font-family:sans-serif">مكتبة سوبابيز مش اتحمّلت. اتأكد إن ملف supabase.js موجود جنب index.html.</p>';
+  throw new Error('supabase.js missing');
+}
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 // ---------------------------------------------------------------
