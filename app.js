@@ -206,6 +206,49 @@ function timelineHtml(order) {
 // ---------------------------------------------------------------
 //  الشاشة: عميل
 // ---------------------------------------------------------------
+function ratingHtml(order) {
+  const mine = myRatings[order.id];
+  if (mine) {
+    return `<div class="rating-done">قيّمت الفني: ${'★'.repeat(mine.stars)}${'☆'.repeat(5 - mine.stars)}</div>`;
+  }
+  return `<div class="rating-box">
+    <span class="rating-q">قيّم الفني:</span>
+    <span class="rating-stars">
+      ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-rate="${n}" data-order="${esc(order.id)}" type="button" aria-label="${n}">★</button>`).join('')}
+    </span>
+  </div>`;
+}
+
+async function loadMyRatings(orders) {
+  const ids = orders.filter((o) => o.status === 'done').map((o) => o.id);
+  if (!ids.length) return;
+  const { data, error } = await supabase
+    .from('order_ratings')
+    .select('order_id,stars')
+    .in('order_id', ids);
+  if (error) return;
+  myRatings = Object.fromEntries((data || []).map((r) => [r.order_id, r]));
+}
+
+async function rateOrder(orderId, stars, button) {
+  const order = (customerOrders || []).find((o) => o.id === orderId);
+  if (!order || !order.technician_id) return;
+  button.disabled = true;
+  const { error } = await supabase.from('order_ratings').insert({
+    order_id: orderId,
+    customer_id: profile.id,
+    technician_id: order.technician_id,
+    stars,
+  });
+  if (error) {
+    toast(mapError(error), 'error');
+    button.disabled = false;
+    return;
+  }
+  toast('شكرًا على التقييم.');
+  await loadCustomerOrders();
+}
+
 function customerCard(order, names) {
   const technician = order.technician_id ? names[order.technician_id] : null;
   const canCancel = order.status === 'open' || order.status === 'accepted';
@@ -224,6 +267,7 @@ function customerCard(order, names) {
     </ul>
     ${photosHtml(order)}
     ${timelineHtml(order)}
+    ${order.status === 'done' && order.technician_id ? ratingHtml(order) : ''}
     ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
   </article>`;
 }
@@ -243,10 +287,12 @@ async function loadCustomerOrders() {
     return;
   }
   await collectPhotoUrls(data);
+  customerOrders = data;
   if (!data.length) {
     box.innerHTML = '<div class="empty">لسه مفيش طلبات. ابعت أول طلب من الفورم فوق.</div>';
     return;
   }
+  await loadMyRatings(data);
   const names = await loadProfileNames(data.map((o) => o.technician_id));
   box.innerHTML = data.map((order) => customerCard(order, names)).join('');
 }
@@ -283,6 +329,8 @@ function childrenOf(parentId) {
 }
 
 let deferredInstallPrompt = null;
+let customerOrders = [];
+let myRatings = {};
 
 function showHomePart(part) {
   $('#home-view').classList.toggle('hidden', part !== 'home');
@@ -1515,6 +1563,12 @@ function wireEvents() {
     const svcBtn = event.target.closest('[data-flow-service]');
     if (svcBtn) { openForm(svcBtn.dataset.flowService); return; }
 
+    const starBtn = event.target.closest('[data-rate]');
+    if (starBtn) {
+      rateOrder(starBtn.dataset.order, Number(starBtn.dataset.rate), starBtn);
+      return;
+    }
+
     const unbanBtn = event.target.closest('[data-unban]');
     if (unbanBtn) {
       adminUnban(unbanBtn.dataset.unban);
@@ -1945,9 +1999,10 @@ async function loadAdminTechnicians() {
   const list = $('#admin-tech-list');
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
 
-  const [profilesRes, ordersRes] = await Promise.all([
+  const [profilesRes, ordersRes, ratingsRes] = await Promise.all([
     supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500),
     supabase.from('orders').select('technician_id,status').limit(2000),
+    supabase.from('order_ratings').select('technician_id,stars').limit(5000),
   ]);
 
   if (profilesRes.error) {
@@ -1963,10 +2018,19 @@ async function loadAdminTechnicians() {
     else if (o.status === 'in_progress' || o.status === 'accepted') active[o.technician_id] = (active[o.technician_id] || 0) + 1;
   });
 
+  const rateSum = {};
+  const rateCount = {};
+  (ratingsRes.error ? [] : (ratingsRes.data || [])).forEach((r) => {
+    rateSum[r.technician_id] = (rateSum[r.technician_id] || 0) + r.stars;
+    rateCount[r.technician_id] = (rateCount[r.technician_id] || 0) + 1;
+  });
+
   adminTechRows = (profilesRes.data || []).map((t) => ({
     ...t,
     done: done[t.id] || 0,
     active: active[t.id] || 0,
+    rating: rateCount[t.id] ? rateSum[t.id] / rateCount[t.id] : null,
+    ratingCount: rateCount[t.id] || 0,
   }));
   renderAdminTechnicians();
 }
@@ -1979,9 +2043,11 @@ function renderAdminTechnicians() {
     return [t.full_name, t.phone, (t.specialties || []).join(' ')].filter(Boolean).join(' ').toLowerCase().includes(q);
   });
 
-  rows = rows.sort((a, b) => (adminTechSort === 'name'
-    ? String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar')
-    : b.done - a.done));
+  rows = rows.sort((a, b) => {
+    if (adminTechSort === 'name') return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
+    if (adminTechSort === 'rating') return (b.rating || 0) - (a.rating || 0);
+    return b.done - a.done;
+  });
 
   list.innerHTML = rows.length
     ? rows.map((t) => `
@@ -1992,6 +2058,7 @@ function renderAdminTechnicians() {
           ${t.phone ? `<a class="tech-phone" href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}
         </div>
         <div class="tech-stats">
+          ${t.rating !== null ? `<span class="tech-badge is-rate">★ ${t.rating.toFixed(1)} (${t.ratingCount})</span>` : '<span class="tech-badge is-none">مفيش تقييم</span>'}
           <span class="tech-badge">${t.done} خلصها</span>
           <span class="tech-badge is-active">${t.active} شغال عليها</span>
         </div>
