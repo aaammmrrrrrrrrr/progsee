@@ -397,7 +397,8 @@ function showHomePart(part) {
   // أي صفحة من الرئيسية بتقفل فلو الطلب لو كان مفتوح
   const flowEl = $('#order-flow');
   if (flowEl) flowEl.classList.add('hidden');
-  setBottomNav(part === 'home' || part === 'account' || part === 'orders');
+  // الشريط السفلي ظاهر دايماً ما عدا الصفحة الرئيسية
+  setBottomNav(part !== 'home');
   document.body.classList.toggle('on-home', part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
@@ -1703,14 +1704,13 @@ async function boot() {
     await loadCatalog().catch(() => {});
     renderSpecialtiesForm();
     showView('technician-view');
+    setBottomNav(true);
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
     askPushOnce().catch(() => {});
   } else {
     showView('customer-view');
     await loadCatalog().catch(() => {});
     await loadCustomerOrders();
-    document.body.classList.remove('on-home');
-    setBottomNav(true);
     startFlow();
     askPushOnce().catch(() => {});
   }
@@ -1887,7 +1887,7 @@ function wireEvents() {
       deferredInstallPrompt = null;
       return;
     }
-    toast('افتح القائمة في المتصفح واختار «إضافة إلى الشاشة الرئيسية».');
+    toast('قم بحذف النسخة القديمة لتثبيت النسخة الجديدة.');
   });
   const notifToggle = $('#account-notifs');
   if (notifToggle) notifToggle.addEventListener('click', () => {
