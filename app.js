@@ -399,7 +399,7 @@ const ICO = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const SPECIALTIES = [
   { label: 'كاميرات مراقبة', names: ['كاميرات مراقبة', 'كاميرات'], ico: ICO('<path d="M3 8h3l2-2h6l2 2h5v11H3z"/><circle cx="12" cy="13" r="3.2"/>') },
   { label: 'شاشة',           names: ['شاشة', 'شاشات'],              ico: ICO('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
-  { label: 'دش',             names: ['دش', 'دشوش'],                ico: ICO('<circle cx="15" cy="9" r="5"/><path d="M11.5 12.5 4 20M18 9h3M15 6V3"/>') },
+  { label: 'دش',             names: ['دش', 'دشوش', 'طبق دش'],       ico: ICO('<path d="M4 5a10 10 0 0 0 10 10Z"/><path d="M4 5 14 15"/><path d="m9 10 6-6"/><circle cx="17" cy="2.5" r="1.4"/><path d="M11 15v5M8.5 20h5"/>') },
   { label: 'سباكة',          names: ['سباكة'],                      ico: ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>') },
   { label: 'كهرباء',         names: ['كهرباء'],                     ico: ICO('<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>') },
   { label: 'ساوند سيستم',    names: ['ساوند سيستم', 'ساوند'],       ico: ICO('<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>') },
@@ -724,6 +724,47 @@ async function openForm(serviceId) {
   renderForm();
 }
 
+// ===== نموذج خاص بقسم الدش (الشبكات الهوائية) =====
+const DISH_BRANDS = ['TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'See', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'غير ذلك'];
+const DISH_PROBLEMS = ['إشارة سيالة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
+
+function isDishFlow() {
+  const cat = catalog.categories.find((c) => String(c.id) === String(flow.specialty)) || {};
+  const lbl = flow.specLabel || cat.name || '';
+  return normAr(lbl).includes(normAr('دش'));
+}
+
+function dishChips(key, list) {
+  return `<div class="chip-row dish-chips" data-chip-group="${key}">` +
+    list.map((v) => `<button type="button" class="chip" data-chip="${esc(v)}">${esc(v)}</button>`).join('') +
+    '</div>';
+}
+
+function dishFormHtml() {
+  return `
+    <label class="field"><span class="field-label">اسم العميل</span>
+      <input type="text" data-field="customer_name" placeholder="اسمك">
+      <small class="muted">الاسم محفوظ في ملفك الشخصي</small>
+    </label>
+
+    <p class="block-title">نوع الشبكة الهوائية</p>
+    ${dishChips('network_name', DISH_BRANDS)}
+
+    <p class="block-title">المشكلة في إيه؟</p>
+    ${dishChips('problem', DISH_PROBLEMS)}
+
+    <label class="field"><span class="field-label">ترددك كام</span>
+      <input type="text" inputmode="numeric" data-field="frequency" placeholder="مثال: 12700">
+    </label>
+    <label class="field"><span class="field-label">اكتب أي تفاصيل تفيد الفني</span>
+      <textarea data-field="details" rows="3" placeholder="مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح"></textarea>
+    </label>
+    <label class="field file-field"><span class="field-label">صورة للمشكلة</span>
+      <input type="file" accept="image/*" multiple data-field="dish_photo" class="file-input">
+      <span class="file-note" data-photo-note="1">اختياري — بتساعد الفني يبقى مستعد</span>
+    </label>`;
+}
+
 function fieldHtml(field) {
   const key = field.field_key;
   const req = field.is_required ? ' required' : '';
@@ -761,9 +802,11 @@ function renderForm() {
   const govOptions = catalog.governorates
     .map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
 
+  const fieldsHtml = isDishFlow() ? dishFormHtml() : fields.map(fieldHtml).join('');
+
   $('#flow-body').innerHTML = `
     <form id="flow-form" class="card" novalidate>
-      ${fields.map(fieldHtml).join('')}
+      ${fieldsHtml}
 
       <div class="place-block">
         <p class="block-title">المكان</p>
@@ -804,6 +847,14 @@ function wireFlowForm() {
       const other = document.querySelector(`#flow-form [data-other-for="${sel.dataset.field}"]`);
       if (!other) return;
       other.classList.toggle('hidden', sel.value !== 'غير ذلك');
+    });
+  });
+
+  document.querySelectorAll('#flow-form [data-chip-group]').forEach((group) => {
+    group.addEventListener('click', (event) => {
+      const btn = event.target.closest('.chip');
+      if (!btn) return;
+      group.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-on', c === btn));
     });
   });
 
@@ -862,6 +913,21 @@ function collectAnswers() {
     }
     if (f.is_required && !value) firstError = firstError || `اكتب ${f.label}.`;
     if (value) answers[f.field_key] = value;
+  }
+
+  if (isDishFlow()) {
+    ['network_name', 'problem'].forEach((key) => {
+      const on = document.querySelector(`#flow-form [data-chip-group="${key}"] .chip.is-on`);
+      if (on) answers[key] = on.dataset.chip;
+    });
+    const freqEl = document.querySelector('#flow-form [data-field="frequency"]');
+    if (freqEl && freqEl.value.trim()) answers.frequency = freqEl.value.trim();
+    const detEl = document.querySelector('#flow-form [data-field="details"]');
+    if (detEl && detEl.value.trim()) answers.details = detEl.value.trim();
+    const dishPhoto = document.querySelector('#flow-form [data-field="dish_photo"]');
+    if (dishPhoto) photos = Array.from(dishPhoto.files || []);
+    if (!answers.network_name) firstError = firstError || 'اختار نوع الشبكة الهوائية.';
+    if (!answers.problem) firstError = firstError || 'اختار المشكلة.';
   }
 
   return { answers, photos, firstError };
