@@ -220,25 +220,33 @@ function openAuth(mode) {
   window.scrollTo({ top: 0 });
 }
 
-// كروت الرئيسية بتقول «أنا عميل / أنا فني» لو انت داخل بالفعل
-async function refreshHomeCards() {
-  if (!clientCustomer || !clientTech) return;
+// بنقرا الجلسة المحفوظة على الجهاز على طول، من غير أي انتظار
+function hasStoredSession(mode) {
   try {
-    const [cust, tech] = await Promise.all([
-      clientCustomer.auth.getSession(),
-      clientTech.auth.getSession(),
-    ]);
-    const custCard = document.getElementById('btn-start-order');
-    if (custCard) {
-      const label = custCard.querySelector('strong');
-      if (label) label.textContent = cust.data.session ? 'أنا عميل' : 'تسجيل الدخول ك.عميل';
-    }
-    const techCard = document.querySelector('[data-home="tech"]');
-    if (techCard) {
-      const label = techCard.querySelector('strong');
-      if (label) label.textContent = tech.data.session ? 'أنا فني' : 'تسجيل الدخول ك.فني';
-    }
-  } catch (error) { /* مش مشكلة */ }
+    const raw = localStorage.getItem(authStorageKey(mode));
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!parsed) return false;
+    if (parsed.access_token) return true;
+    const inner = parsed.currentSession || parsed.session;
+    return !!(inner && inner.access_token);
+  } catch (error) {
+    return false;
+  }
+}
+
+// كروت الرئيسية بتقول «أنا عميل / أنا فني» لو انت داخل بالفعل — فوراً من غير انتظار
+function refreshHomeCards() {
+  const custCard = document.getElementById('btn-start-order');
+  if (custCard) {
+    const label = custCard.querySelector('strong');
+    if (label) label.textContent = hasStoredSession('customer') ? 'أنا عميل' : 'تسجيل الدخول ك.عميل';
+  }
+  const techCard = document.querySelector('[data-home="tech"]');
+  if (techCard) {
+    const label = techCard.querySelector('strong');
+    if (label) label.textContent = hasStoredSession('technician') ? 'أنا فني' : 'تسجيل الدخول ك.فني';
+  }
 }
 
 function goHome() {
@@ -454,7 +462,14 @@ async function loadAreas() {
   return res;
 }
 
-async function loadCatalog() {
+let catalogLoadedAt = 0;
+
+async function loadCatalog(force) {
+  // الكتالوج بيتحمل مرة واحدة وبيفضل في الذاكرة (بنحدّثه كل ١٠ دقايق)
+  if (!force && catalog.categories.length && Date.now() - catalogLoadedAt < 600000) {
+    renderSpecGrid();
+    return;
+  }
   const [cats, govs, areas] = await Promise.all([
     supabase.from('service_categories').select('id,parent_id,name,kind,icon,sort_order').eq('is_active', true).order('sort_order'),
     supabase.from('governorates').select('id,name').order('sort_order'),
@@ -463,6 +478,7 @@ async function loadCatalog() {
   catalog.categories = cats.data || [];
   catalog.governorates = govs.data || [];
   catalog.areas = areas.data || [];
+  catalogLoadedAt = Date.now();
   renderSpecGrid();
 }
 
@@ -2427,6 +2443,7 @@ async function signOut(options) {
     const key = authStorageKey(currentMode());
     localStorage.removeItem(key);
     localStorage.removeItem(`${key}-code-verifier`);
+    localStorage.removeItem(profileCacheKey());
   } catch (error) { /* مش مشكلة */ }
 
   profile = null;
@@ -2462,6 +2479,39 @@ async function adoptLegacySession() {
   }
 }
 
+// نسخة محفوظة من البروفايل عشان الشاشة تفتح على طول من غير انتظار
+function profileCacheKey() {
+  return `fixit-profile-${currentMode()}`;
+}
+
+function readCachedProfile() {
+  try {
+    const raw = localStorage.getItem(profileCacheKey());
+    return raw ? JSON.parse(raw) : null;
+  } catch (error) { return null; }
+}
+
+function writeCachedProfile(data) {
+  try { localStorage.setItem(profileCacheKey(), JSON.stringify(data)); } catch (error) { /* مش مشكلة */ }
+}
+
+function paintHeader() {
+  if (!profile) return;
+  $('#user-name').textContent = profile.full_name || '';
+  $('#user-role').textContent = profile.is_admin ? 'مدير' : (currentMode() === 'technician' ? 'فني' : 'عميل');
+  if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
+}
+
+function showFirstScreen() {
+  if (currentMode() === 'technician') {
+    showView('technician-view');
+    renderSpecialtiesForm();
+  } else {
+    showView('customer-view');
+    showHomePart('home');
+  }
+}
+
 async function boot() {
   useModeClient(currentMode());
   let { data: { session } } = await supabase.auth.getSession();
@@ -2478,20 +2528,32 @@ async function boot() {
     return;
   }
 
+  // نفتح الشاشة فوراً من آخر نسخة محفوظة، وبعدين نحدّث البيانات
+  if (!profile) {
+    const cached = readCachedProfile();
+    if (cached && cached.id === session.user.id) {
+      profile = cached;
+      paintHeader();
+      showFirstScreen();
+    }
+  }
+
   const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   if (error) {
     toast(mapError(error), 'error');
-    goHome();
+    if (!profile) goHome();
     return;
   }
   if (!data) {
     await supabase.auth.signOut();
+    profile = null;
     toast('الحساب مش مكتمل. اعمل حساب جديد.', 'error');
     goHome();
     return;
   }
 
   profile = data;
+  writeCachedProfile(data);
 
   // أي حساب لسه مكمّلش اسمه بيرجع لخطوة الاسم
   if (!String(profile.full_name || '').trim()) {
@@ -2499,24 +2561,22 @@ async function boot() {
     return;
   }
 
-  $('#user-name').textContent = profile.full_name;
-  $('#user-role').textContent = profile.is_admin ? 'مدير' : (currentMode() === 'technician' ? 'فني' : 'عميل');
+  paintHeader();
 
   if (currentMode() === 'technician') {
-    await loadCatalog().catch(() => {});
-    renderSpecialtiesForm();
     showView('technician-view');
-    await Promise.all([loadOpenOrders(), loadMyJobs()]);
+    renderSpecialtiesForm();
+    loadCatalog().catch(() => {});
+    Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
     askPushOnce().catch(() => {});
   } else {
     showView('customer-view');
-    await loadCatalog().catch(() => {});
-    await loadCustomerOrders();
     showHomePart('home');
+    loadCatalog().catch(() => {});
+    loadCustomerOrders().catch(() => {});
     askPushOnce().catch(() => {});
   }
 
-  if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
   loadNotifications().catch(() => {});
   startNotifPolling();
   refreshHomeCards();
