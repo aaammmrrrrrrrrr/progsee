@@ -888,6 +888,12 @@ function isUnderRoot(cat, rootId) {
   return false;
 }
 
+// السطر الصغير تحت العنوان
+function setFlowSub(text) {
+  const el = $('#flow-sub');
+  if (el) { el.textContent = text || ''; el.classList.toggle('hidden', !text); }
+}
+
 function renderFlow() {
   const body = $('#flow-body');
   const title = $('#flow-title');
@@ -895,12 +901,14 @@ function renderFlow() {
   // اتخصص اتحدد (من شبكة الرئيسية) وناقص نوع الطلب: صيانة ولا تركيب
   if ((flow.specialty || flow.specLabel) && !flow.root) {
     title.textContent = 'صيانة ولا تركيب؟';
+    setFlowSub('');
     body.innerHTML = rootPickerHtml();
     return;
   }
 
   if (!flow.root) {
     title.textContent = 'عايز إيه؟';
+    setFlowSub('');
     body.innerHTML = rootPickerHtml();
     return;
   }
@@ -923,6 +931,7 @@ function renderFlow() {
       return;
     }
     title.textContent = 'اختار القسم';
+    setFlowSub('');
     body.innerHTML = items.length
       ? `<div class="pick-grid">${items.map((c) => `
           <button class="pick-card" type="button" data-flow-specialty="${esc(c.id)}">
@@ -937,6 +946,7 @@ function renderFlow() {
     const items = childrenOf(flow.specialty);
     if (!items.length) { openForm(flow.specialty); return; }
     title.textContent = 'اختار الخدمة';
+    setFlowSub('');
     body.innerHTML = `<div class="pick-grid">${items.map((c) => `
       <button class="pick-card" type="button" data-flow-service="${esc(c.id)}">
         <span class="pick-icon">${esc(c.icon || '🔧')}</span>
@@ -1048,32 +1058,99 @@ ${networkBlock}${freqBlock}${problemBlock}
     </div>`;
 }
 
-function fieldHtml(field) {
+// أسماء أوضح لبعض الخانات — زي الأبلكيشن القديم
+const FIELD_LABEL_OVERRIDE = {
+  size: 'حجم الشاشة (بوصة)',
+  brand: 'ماركة الشاشة',
+  mount: 'الشاشة هتتركب على؟',
+  bracket: 'الحامل',
+};
+
+// «شاشة» → «الشاشة» في عناوين الكروت
+function withAl(name) {
+  const n = String(name || '').trim();
+  if (!n || n.startsWith('ال') || n.includes(' ')) return n;
+  return 'ال' + n;
+}
+
+function fieldTitle(field) {
+  return FIELD_LABEL_OVERRIDE[field.field_key] || field.label || '';
+}
+
+// خانة اختيار من كام اختيار → شرائح زي القديم
+// نص الخانة اللي بتظهر لما يدوس «غير ذلك»
+const OTHER_PLACEHOLDER = {
+  size: 'اكتب حجم الشاشة',
+  brand: 'اكتب نوع الشاشة',
+  problem: 'اكتب المشكلة',
+  network_name: 'اكتب اسم الشبكة',
+  mount: 'اكتبها',
+  bracket: 'اكتبها',
+};
+
+function otherPlaceholder(field) {
+  return OTHER_PLACEHOLDER[field.field_key] || `اكتب ${fieldTitle(field)}`;
+}
+
+function chipFieldHtml(field, two) {
+  const key = field.field_key;
+  const opts = Array.isArray(field.options) ? field.options : [];
+  return `
+    <p class="block-title">${esc(fieldTitle(field))}${field.is_required ? ' *' : ''}</p>
+    <div class="chip-row dish-chips${two ? ' chip-row-two' : ''}" data-chip-group="${esc(key)}">
+      ${opts.map((o) => `<button type="button" class="chip" data-chip="${esc(o)}">${esc(o)}</button>`).join('')}
+    </div>
+    ${opts.includes('غير ذلك') ? `<input type="text" class="hidden other-input" data-dish-other="${esc(key)}" placeholder="${esc(otherPlaceholder(field))}">` : ''}`;
+}
+
+function plainFieldHtml(field) {
   const key = field.field_key;
   const req = field.is_required ? ' required' : '';
   const ph = field.placeholder ? ` placeholder="${esc(field.placeholder)}"` : '';
-  const label = `<span class="field-label">${esc(field.label)}${field.is_required ? ' *' : ''}</span>`;
+  const label = `<p class="block-title">${esc(fieldTitle(field))}${field.is_required ? ' *' : ''}</p>`;
 
   if (field.field_type === 'textarea') {
-    return `<label class="field">${label}<textarea data-field="${esc(key)}" rows="3"${ph}${req}></textarea></label>`;
-  }
-  if (field.field_type === 'select') {
-    const opts = Array.isArray(field.options) ? field.options : [];
-    return `<label class="field">${label}
-      <select data-field="${esc(key)}" data-select="1"${req}>
-        <option value="">اختار</option>
-        ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}
-      </select>
-      <input type="text" data-other-for="${esc(key)}" class="hidden other-input" placeholder="اكتبها بنفسك">
-    </label>`;
+    return `${label}<textarea data-field="${esc(key)}" rows="3"${ph}${req}></textarea>`;
   }
   if (field.field_type === 'photo') {
-    return `<label class="field file-field">${label}
+    return `${label}<label class="field file-field">
       <input type="file" accept="image/*" multiple data-field="${esc(key)}" class="file-input">
       <span class="file-note" data-photo-note="1">مفيش صور مختارة</span>
     </label>`;
   }
-  return `<label class="field">${label}<input type="text" data-field="${esc(key)}"${ph}${req}></label>`;
+  return `${label}<input type="text" data-field="${esc(key)}"${ph}${req}>`;
+}
+
+// خانات بتظهر بعد اختيار معين (الحامل بعد «حائط»)
+const CHIP_DEPENDS = { bracket: { on: 'mount', when: 'حائط' } };
+
+// الكروت: اسم العميل / تفاصيل القسم / سؤالين بس (زي ترابيزة ولا حائط)
+function buildFieldCards(fields, service) {
+  const nameField = fields.find((f) => f.field_key === 'customer_name');
+  const twoOpt = fields.filter((f) => f.field_type === 'select' && Array.isArray(f.options) && f.options.length === 2);
+  const rest = fields.filter((f) => f !== nameField && !twoOpt.includes(f));
+
+  let html = '';
+  if (nameField) {
+    html += `<div class="card name-card">
+      <p class="block-title">${esc(nameField.label || 'اسم العميل')}${nameField.is_required ? ' *' : ''}</p>
+      <input type="text" data-field="customer_name" placeholder="اكتب اسم العميل"${nameField.is_required ? ' required' : ''}>
+    </div>`;
+  }
+  if (rest.length) {
+    html += `<div class="card detail-card">
+      <p class="card-head-title">${ICO('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/>')}<span>تفاصيل ${esc(withAl((service && service.name) || 'الطلب'))}</span></p>
+      ${rest.map((f) => (f.field_type === 'select' ? chipFieldHtml(f, false) : plainFieldHtml(f))).join('')}
+    </div>`;
+  }
+  twoOpt.forEach((f) => {
+    // الحامل بيظهر بس لو اختار «حائط»
+    const dep = CHIP_DEPENDS[f.field_key];
+    const attrs = dep ? ` data-needs="${esc(dep.on)}:${esc(dep.when)}"` : '';
+    const cls = dep ? ' hidden' : '';
+    html += `<div class="card one-card${cls}"${attrs}>${chipFieldHtml(f, true)}</div>`;
+  });
+  return html;
 }
 
 // ساعات الحضور من ٨ الصبح لحد ٢ بعد منتصف الليل
@@ -1230,27 +1307,32 @@ function renderForm() {
   const installMode = isInstallFlow();
   // العنوان بيتكوّن من نفس الطريق: النوع + دش + التخصص
   const dishTitle = `${installMode ? 'تركيب' : 'صيانة'} دش ${satMode ? 'قمر صناعي' : 'شبكة هوائي'}`;
+  const specName = (service && service.name) || '';
   $('#flow-title').textContent = dishMode
     ? dishTitle
-    : (service ? service.name : 'تفاصيل الطلب');
+    : `طلب ${installMode ? 'تركيب' : 'صيانة'} ${specName}`.trim();
+  setFlowSub(dishMode ? '' : 'املا التفاصيل وفني هيسلم المهمة');
 
   const govOptions = catalog.governorates
     .map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
 
   dishPhotoFiles = [];
-  const fieldsHtml = dishMode ? dishFormHtml(satMode, installMode) : fields.map(fieldHtml).join('');
+  const fieldsHtml = dishMode
+    ? `<div class="card form-card">${dishFormHtml(satMode, installMode)}</div>`
+    : buildFieldCards(fields, service);
 
   $('#flow-body').innerHTML = `
-    <form id="flow-form" class="card" novalidate>
+    <form id="flow-form" novalidate>
       ${fieldsHtml}
 
-      <div class="place-block">
-        <p class="block-title">المكان</p>
+      <div class="card place-block">
+        <p class="card-head-title">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}<span>المكان</span></p>
         <div class="place-box">
         <div id="geo-idle" class="geo-row">
-          <button id="btn-geo" class="pick-wide" type="button">
-            <span class="pick-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
-            <span class="pick-text">ابعت لوكيشن</span>
+          <button id="btn-geo" class="geo-card" type="button">
+            <span class="geo-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
+            <span class="geo-main"><b>أرسل اللوكيشن</b><small>تحديد موقعك تلقائياً على الخريطة</small></span>
+            <span class="geo-pill">تحديد</span>
           </button>
         </div>
 
@@ -1263,29 +1345,25 @@ function renderForm() {
 
         <p id="geo-coords" class="geo-coords hidden">تم تحديد موقعك بدقة <span id="geo-latlng"></span> <a href="#" id="geo-map">خرطية</a></p>
 
-        <label class="field"><span class="field-label">المحافظة</span>
-          <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
-        </label>
-        <label class="field"><span class="field-label">المنطقة / المدينة</span>
-          <select id="order-area"><option value="">اختار المحافظة الأول</option></select>
-        </label>
-        <label class="field"><span class="field-label">العنوان بالتفصيل</span>
-          <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
-        </label>
-        <p class="block-title time-title">الميعاد</p>
+        <p class="block-title">المحافظة</p>
+        <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
+
+        <p class="block-title">المنطقة / المدينة</p>
+        <select id="order-area"><option value="">اختار المحافظة الأول</option></select>
+
+        <p class="block-title">العنوان بالتفصيل</p>
+        <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
+
+        <p class="block-title time-note-title">بيكون موجود في المكان</p>
         <div class="time-row">
-          <label class="field"><span class="field-label">من الساعة</span>
-            <button type="button" class="time-pick" id="order-from"><span data-time-label>اختار</span></button>
-          </label>
-          <label class="field"><span class="field-label">إلى الساعة</span>
-            <button type="button" class="time-pick" id="order-to"><span data-time-label>اختار من الساعة الأول</span></button>
-          </label>
+          <button type="button" class="time-pick" id="order-from"><span data-time-label>من الساعة</span></button>
+          <button type="button" class="time-pick" id="order-to"><span data-time-label>إلى الساعة</span></button>
         </div>
         </div>
       </div>
 
       <p id="order-error" class="error"></p>
-      <button id="order-submit" class="btn btn-primary" type="submit">اتمام الطلب</button>
+      <button id="order-submit" class="btn btn-go" type="submit">إتمام الطلب</button>
     </form>`;
 
   // اسم العميل بيتكتب لوحده من البروفايل
@@ -1295,6 +1373,21 @@ function renderForm() {
   }
 
   wireFlowForm();
+}
+
+// يظهر/يخفي الكروت اللي بتعتمد على اختيار تاني
+function applyChipDepends(groupKey, value) {
+  document.querySelectorAll('#flow-form [data-needs]').forEach((card) => {
+    const [on, when] = String(card.dataset.needs || '').split(':');
+    if (on !== groupKey) return;
+    const show = String(value || '') === String(when || '');
+    card.classList.toggle('hidden', !show);
+    if (!show) {
+      // نلغي الاختيار اللي جواه لو اتخفي
+      card.querySelectorAll('.chip.is-on').forEach((c) => c.classList.remove('is-on'));
+      card.querySelectorAll('[data-dish-other]').forEach((i) => { i.value = ''; i.classList.add('hidden'); });
+    }
+  });
 }
 
 function wireFlowForm() {
@@ -1311,6 +1404,7 @@ function wireFlowForm() {
       const btn = event.target.closest('.chip');
       if (!btn) return;
       group.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-on', c === btn));
+      applyChipDepends(group.dataset.chipGroup, btn.dataset.chip);
       const other = document.querySelector(`#flow-form [data-dish-other="${group.dataset.chipGroup}"]`);
       if (other) {
         const isOther = btn.dataset.chip === 'غير ذلك';
@@ -1340,19 +1434,19 @@ function wireFlowForm() {
   if (fromBtn && toBtn) {
     fromBtn.dataset.value = fromBtn.dataset.value || hourValue(PICK_HOURS[0]);
     toBtn.dataset.value = toBtn.dataset.value || hourValue(PICK_HOURS[PICK_HOURS.length - 1]);
-    setTimeLabel(fromBtn, hourLabel(PICK_HOURS[0]));
-    setTimeLabel(toBtn, hourLabel(PICK_HOURS[PICK_HOURS.length - 1]));
+    setTimeLabel(fromBtn, `من الساعة ${hourLabel(PICK_HOURS[0])}`);
+    setTimeLabel(toBtn, `إلى الساعة ${hourLabel(PICK_HOURS[PICK_HOURS.length - 1])}`);
     fromBtn.addEventListener('click', () => {
       openHourSheet('من الساعة', PICK_HOURS, fromBtn.dataset.value, (h) => {
         fromBtn.dataset.value = hourValue(h);
-        setTimeLabel(fromBtn, hourLabel(h));
+        setTimeLabel(fromBtn, `من الساعة ${hourLabel(h)}`);
         saveFormMemory({ from: hourValue(h) });
         const start = PICK_HOURS.indexOf(h);
         const keep = toBtn.dataset.value;
         const stillOk = keep && PICK_HOURS.indexOf(Number(keep.split(':')[0])) >= start;
         if (!stillOk) {
           toBtn.dataset.value = '';
-          setTimeLabel(toBtn, 'اختار');
+          setTimeLabel(toBtn, 'إلى الساعة');
         }
       });
     });
@@ -1361,7 +1455,7 @@ function wireFlowForm() {
       const list = start >= 0 ? PICK_HOURS.slice(start) : PICK_HOURS;
       openHourSheet('إلى الساعة', list, toBtn.dataset.value, (h) => {
         toBtn.dataset.value = hourValue(h);
-        setTimeLabel(toBtn, hourLabel(h));
+        setTimeLabel(toBtn, `إلى الساعة ${hourLabel(h)}`);
         saveFormMemory({ to: hourValue(h) });
       });
     });
@@ -1533,6 +1627,23 @@ function collectAnswers() {
   let photos = [];
 
   for (const f of fields) {
+    // الخانات اللي بقت شرائح
+    if (f.field_type === 'select' && !isDishFlow()) {
+      const on = document.querySelector(`#flow-form [data-chip-group="${f.field_key}"] .chip.is-on`);
+      if (!on) {
+        if (f.is_required) firstError = firstError || `اختار ${fieldTitle(f)}.`;
+        continue;
+      }
+      let val = on.dataset.chip;
+      if (val === 'غير ذلك') {
+        const other = document.querySelector(`#flow-form [data-dish-other="${f.field_key}"]`);
+        const typed = other ? String(other.value || '').trim() : '';
+        if (!typed) { firstError = firstError || `اكتب ${fieldTitle(f)}.`; continue; }
+        val = typed;
+      }
+      answers[f.field_key] = val;
+      continue;
+    }
     const el = document.querySelector(`#flow-form [data-field="${f.field_key}"]`);
     if (!el) continue;
     if (f.field_type === 'photo') {
