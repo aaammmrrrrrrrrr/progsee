@@ -1,7 +1,7 @@
 /* =====================  فيكس إت — style.css  ===================== */
 
 :root {
-  --bg: #eef4fc;
+  --bg: #dbe5f4;
   --card: #ffffff;
   --text: #05152f;
   --muted: #5c7899;
@@ -1212,7 +1212,153 @@ html.dark .account-row { background: rgba(255, 255, 255, .05); border-color: #0c
 
 /* ---------- البانر أعلى الشاشة ---------- */
 #brand-hero { display: none; }
-body.on-home #brand-hero,
-body.is-auth #brand-hero { display: block; }
-body.is-auth .wrap { padding-top: 0; }
-body.is-auth #brand-hero { margin-bottom: 1.1rem; }
+body.on-home #brand-hero { display: block; }
+body.is-auth .wrap { padding-top: 0; padding-bottom: 0; }
+
+/* ---------- خانات أصغر ---------- */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="tel"],
+input[type="datetime-local"],
+input[type="file"],
+select,
+textarea {
+  padding: .5rem .65rem;
+  font-size: .95rem;
+  margin-top: .2rem;
+  border-radius: 9px;
+}
+form label,
+form .field-label {
+  font-size: .85rem;
+  margin-bottom: .55rem;
+}
+.tab { padding: .5rem .5rem; font-size: .95rem; }
+body.is-auth .brand { padding: .2rem 0 .3rem; }
+body.is-auth .brand h1 { margin: 0 0 .15rem; }
+body.is-auth .brand p { margin: 0; }
+body.is-auth .brand h1 { font-size: 1.45rem; }
+body.is-auth .brand p { font-size: .85rem; }
+body.is-auth .card { padding: .85rem; }
+
+html.dark form label,
+html.dark form .field-label { color: #cfe0fb; }
+
+/* شاشة الدخول في نص الشاشة */
+body.is-auth #auth-view {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body.is-auth .auth-head { justify-content: center; margin-bottom: .45rem; }
+body.is-auth .auth-head strong {
+  font-size: .78rem;
+  font-weight: 700;
+  color: #0369a1;
+  background: rgba(3, 105, 161, .1);
+  border: 1px solid rgba(3, 105, 161, .25);
+  padding: .16rem .8rem;
+  border-radius: 999px;
+}
+html.dark body.is-auth .auth-head strong {
+  color: #7dd3fc;
+  background: rgba(125, 211, 252, .12);
+  border-color: rgba(125, 211, 252, .3);
+}
+
+/* ---------- الشريط السفلي في وضع النهار ---------- */
+html:not(.dark) .bottom-nav::before {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f8ff 70%, #eaf2ff 100%);
+}
+html:not(.dark) .bottom-nav { filter: drop-shadow(0 -8px 16px rgba(4, 24, 64, .10)); }
+html:not(.dark) .bottom-nav .nav-btn { color: #3a6296; }
+html:not(.dark) .bottom-nav .nav-btn.is-active { color: var(--brand); }
+html:not(.dark) .bottom-nav .nav-btn .nav-ico { box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 -2px 0 rgba(0,0,0,.10) inset, 0 8px 16px -8px var(--brand); }
+/* ---------- شريط علوي أبيض لحد الخط ---------- */
+body:not(.on-home) #topbar:not(.hidden) {
+  height: 114px;
+  background: #ffffff;
+  border-bottom: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+html.dark body:not(.on-home) #topbar:not(.hidden) { background: #001c52; }
+body:not(.on-home) #topbar:not(.hidden)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 50%, var(--brand) 100%);
+}
+body:not(.on-home) #topbar:not(.hidden) .topbar-inner {
+  position: relative;
+  z-index: 2;
+  padding-top: .35rem;
+  padding-bottom: .3rem;
+}
+html:not(.dark) body:not(.on-home) #topbar:not(.hidden) .topbar-name { color: var(--text); }
+html:not(.dark) body:not(.on-home) #topbar:not(.hidden) .topbar-role { color: var(--muted); }
+html:not(.dark) body:not(.on-home) #topbar:not(.hidden) .btn-ghost {
+  color: var(--brand);
+  background: #fff;
+  border-color: var(--line);
+  box-shadow: 0 2px 6px -3px rgba(4, 24, 64, .25);
+}
+body:not(.on-home) #topbar:not(.hidden) .topbar-user {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+}
+body:not(.on-home) #topbar:not(.hidden) .topbar-name { font-size: .95rem; line-height: 1.3; }
+body:not(.on-home) #topbar:not(.hidden) .topbar-role { font-size: .74rem; line-height: 1.3; }
+
+/* ---------- شريط أبيض أعلى الشاشة لحد الخط ---------- */
+body.is-auth::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: 114px;
+  z-index: 5;
+  pointer-events: none;
+  background: #ffffff;
+}
+html.dark body.is-auth::before { background: #001c52; }
+body.is-auth::after {
+  content: "";
+  position: fixed;
+  top: 114px;
+  inset-inline: 0;
+  height: 3px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 50%, var(--brand) 100%);
+}
+
+/* ---------- صفحة الدخول ---------- */
+#auth-view .card { padding: 1rem; }
+.btn-auth {
+  border-radius: 999px;
+  padding: .85rem 1rem;
+  margin-top: .55rem;
+}
+.btn-green { background: #16a34a; color: #fff; }
+.btn-green:active { background: #128a3f; }
+.auth-back {
+  display: block;
+  width: 100%;
+  margin-top: .6rem;
+  background: none;
+  border: 0;
+  color: var(--brand);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 600;
+  cursor: pointer;
+}

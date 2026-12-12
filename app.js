@@ -158,6 +158,35 @@ function showView(name) {
   document.body.classList.toggle('on-home', name === 'customer-view');
   if (name !== 'customer-view') document.body.classList.remove('on-home');
   document.body.classList.toggle('is-auth', name === 'auth-view');
+  const signoutBtn = $('#btn-signout');
+  if (signoutBtn) signoutBtn.classList.toggle('hidden', !profile);
+  if (name === 'auth-view') {
+    $('#bottom-nav').classList.remove('hidden');
+    document.body.classList.add('has-nav');
+  }
+}
+
+let authMode = 'customer';
+
+function openAuth(mode) {
+  authMode = mode === 'technician' ? 'technician' : 'customer';
+  const tech = authMode === 'technician';
+  const radio = document.querySelector(`input[name="signup-role"][value="${tech ? 'technician' : 'customer'}"]`);
+  if (radio) radio.checked = true;
+  const box = $('#signup-specialties-box');
+  if (box) box.classList.toggle('hidden', !tech);
+  const title = $('#auth-title');
+  if (title) title.textContent = tech ? 'دخول كفني' : 'دخول كعميل';
+  document.body.classList.toggle('tech-auth', tech);
+  switchTab('signin');
+  showView('auth-view');
+  window.scrollTo({ top: 0 });
+}
+
+function goHome() {
+  showView('customer-view');
+  showHomePart('home');
+  window.scrollTo({ top: 0 });
 }
 
 function statusBadge(status) {
@@ -1338,8 +1367,10 @@ async function sendBroadcast(event) {
 // ---------------------------------------------------------------
 function switchTab(name) {
   const isSignin = name === 'signin';
-  $('#tab-signin').classList.toggle('active', isSignin);
-  $('#tab-signup').classList.toggle('active', !isSignin);
+  const tabIn = $('#tab-signin');
+  const tabUp = $('#tab-signup');
+  if (tabIn) tabIn.classList.toggle('active', isSignin);
+  if (tabUp) tabUp.classList.toggle('active', !isSignin);
   $('#pane-signin').classList.toggle('hidden', !isSignin);
   $('#pane-signup').classList.toggle('hidden', isSignin);
 }
@@ -1355,25 +1386,35 @@ function renderSignupSpecialties() {
   )).join('');
 }
 
+function phoneToEmail(raw) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  return digits ? `${digits}@fixit.local` : '';
+}
+
 async function signIn(event) {
   event.preventDefault();
   const errorBox = $('#signin-error');
   const submit = $('#signin-submit');
   errorBox.textContent = '';
 
-  const email = $('#signin-email').value.trim();
+  const idRaw = $('#signin-phone').value.trim();
   const password = $('#signin-password').value;
 
-  if (!email || !password) {
-    errorBox.textContent = 'اكتب الإيميل وكلمة السر.';
+  if (!idRaw || !password) {
+    errorBox.textContent = 'اكتب رقم التليفون وكلمة السر.';
     return;
   }
+  if (!idRaw.includes('@') && !/^[0-9]{8,15}$/.test(idRaw.replace(/[^0-9]/g, ''))) {
+    errorBox.textContent = 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.';
+    return;
+  }
+  const email = idRaw.includes('@') ? idRaw : phoneToEmail(idRaw);
 
   submit.disabled = true;
   submit.textContent = 'بيدخل...';
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   submit.disabled = false;
-  submit.textContent = 'دخول';
+  submit.textContent = 'تسجيل دخول';
 
   if (error) {
     errorBox.textContent = mapError(error);
@@ -1398,8 +1439,8 @@ async function signUp(event) {
     errorBox.textContent = 'اكتب اسمك.';
     return;
   }
-  if (!email) {
-    errorBox.textContent = 'اكتب الإيميل.';
+  if (!email && !phoneRaw) {
+    errorBox.textContent = 'اكتب الإيميل أو رقم التليفون.';
     return;
   }
   if (password.length < 6) {
@@ -1422,10 +1463,11 @@ async function signUp(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيعمل الحساب...';
+  const identifier = phone ? phoneToEmail(phone) : email;
   const { data, error } = await supabase.auth.signUp({
-    email,
+    email: identifier,
     password,
-    options: { data: { full_name: fullName, phone, role, specialties } },
+    options: { data: { full_name: fullName, phone, role, specialties, email } },
   });
   submit.disabled = false;
   submit.textContent = 'اعمل الحساب';
@@ -1463,7 +1505,7 @@ async function signOut() {
   $('#bell-count').classList.add('hidden');
   $('#admin-card').classList.add('hidden');
   closeNotifs();
-  showView('auth-view');
+  goHome();
 }
 
 // ---------------------------------------------------------------
@@ -1473,20 +1515,20 @@ async function boot() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
     profile = null;
-    showView('auth-view');
+    goHome();
     return;
   }
 
   const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   if (error) {
     toast(mapError(error), 'error');
-    showView('auth-view');
+    goHome();
     return;
   }
   if (!data) {
     await supabase.auth.signOut();
     toast('الحساب مش مكتمل. اعمل حساب جديد.', 'error');
-    showView('auth-view');
+    goHome();
     return;
   }
 
@@ -1517,8 +1559,10 @@ async function boot() {
 //  الأحداث
 // ---------------------------------------------------------------
 function wireEvents() {
-  $('#tab-signin').addEventListener('click', () => switchTab('signin'));
-  $('#tab-signup').addEventListener('click', () => switchTab('signup'));
+  const goSignup = $('#go-signup');
+  if (goSignup) goSignup.addEventListener('click', () => switchTab('signup'));
+  const backToSignin = $('#signup-back');
+  if (backToSignin) backToSignin.addEventListener('click', () => switchTab('signin'));
   $('#form-signin').addEventListener('submit', signIn);
   $('#form-signup').addEventListener('submit', signUp);
   $('#btn-signout').addEventListener('click', signOut);
@@ -1579,9 +1623,21 @@ function wireEvents() {
     btn.addEventListener('click', () => setAdminRange(btn.dataset.range));
   });
   $('#form-specialties').addEventListener('submit', saveSpecialties);
-  $('#btn-start-order').addEventListener('click', startFlow);
+  $('#btn-start-order').addEventListener('click', () => {
+    if (!profile) { openAuth('customer'); return; }
+    startFlow();
+  });
   document.querySelectorAll('[data-home]').forEach((btn) => {
-    btn.addEventListener('click', () => showHomePart(btn.dataset.home));
+    btn.addEventListener('click', () => {
+      const part = btn.dataset.home;
+      if (part === 'tech') {
+        if (profile && profile.role === 'technician') { showView('technician-view'); return; }
+        openAuth('technician');
+        return;
+      }
+      if (part === 'report' && !profile) { openAuth('customer'); return; }
+      showHomePart(part);
+    });
   });
   document.querySelectorAll('[data-home-back]').forEach((btn) => {
     btn.addEventListener('click', () => showHomePart('home'));
@@ -1590,11 +1646,15 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
-        if (window.history.length > 1) window.history.back();
-        else showHomePart('home');
+        goHome();
         return;
       }
       document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      if (!profile) {
+        if (target === 'account') { openAuth('customer'); return; }
+        goHome();
+        return;
+      }
       showHomePart(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -2652,7 +2712,7 @@ function start() {
     if (event === 'SIGNED_OUT') {
       profile = null;
       photoUrls.clear();
-      showView('auth-view');
+      goHome();
     }
   });
 

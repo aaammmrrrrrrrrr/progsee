@@ -59,27 +59,18 @@
     </div>
   </section>
 
-  <section id="auth-view">
-    <div class="brand">
-      <h1>فيكس إت</h1>
-      <p class="muted">صيانة عندك في البيت — العميل يطلب، والفني يوصل.</p>
-    </div>
-
-    <div class="tabs">
-      <button id="tab-signin" class="tab active" type="button">دخول</button>
-      <button id="tab-signup" class="tab" type="button">حساب جديد</button>
-    </div>
-
+  <section id="auth-view" class="hidden">
     <div id="pane-signin" class="card">
       <form id="form-signin" novalidate>
-        <label>الإيميل
-          <input id="signin-email" type="email" autocomplete="email" inputmode="email">
+        <label>رقم التليفون
+          <input id="signin-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
         </label>
         <label>كلمة السر
           <input id="signin-password" type="password" autocomplete="current-password">
         </label>
         <p id="signin-error" class="error"></p>
-        <button id="signin-submit" class="btn btn-primary" type="submit">دخول</button>
+        <button id="signin-submit" class="btn btn-primary btn-auth" type="submit">تسجيل دخول</button>
+        <button id="go-signup" class="btn btn-green btn-auth" type="button">إنشاء حساب</button>
       </form>
     </div>
 
@@ -98,7 +89,7 @@
           <input id="signup-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
         </label>
 
-        <fieldset class="roles">
+        <fieldset class="roles hidden">
           <legend>انت مين؟</legend>
           <label class="chk"><input type="radio" name="signup-role" value="customer" checked> عميل عايز صيانة</label>
           <label class="chk"><input type="radio" name="signup-role" value="technician"> فني</label>
@@ -110,7 +101,8 @@
         </div>
 
         <p id="signup-error" class="error"></p>
-        <button id="signup-submit" class="btn btn-primary" type="submit">اعمل الحساب</button>
+        <button id="signup-submit" class="btn btn-green btn-auth" type="submit">إنشاء حساب</button>
+        <button id="signup-back" class="auth-back" type="button">عندك حساب؟ تسجيل دخول</button>
       </form>
     </div>
   </section>
@@ -149,7 +141,6 @@
 
     <div id="tips-view" class="hidden">
       <div class="flow-head">
-        <button class="btn btn-ghost btn-sm" data-home-back="1" type="button">رجوع</button>
         <strong>نصائح مهمة</strong>
       </div>
       <div class="card">
@@ -180,7 +171,6 @@
 
     <div id="report-view" class="hidden">
       <div class="flow-head">
-        <button class="btn btn-ghost btn-sm" data-home-back="1" type="button">رجوع</button>
         <strong>الإبلاغ عن مشكلة</strong>
       </div>
       <div class="card">
