@@ -2707,6 +2707,15 @@ function start() {
     deferredInstallPrompt = event;
   });
 
+  // الشريط العلوي يفضل ظاهر وبياخد خلفية لما تنزل في الصفحة
+  const topbarEl = document.getElementById('topbar');
+  const syncTopbar = () => {
+    if (!topbarEl) return;
+    topbarEl.classList.toggle('scrolled', window.scrollY > 40);
+  };
+  window.addEventListener('scroll', syncTopbar, { passive: true });
+  syncTopbar();
+
   initTheme();
   renderSignupSpecialties();
   // نحمّل الكتالوج بدري عشان التخصصات في التسجيل تبقى هي اللي في الداتابيز.
