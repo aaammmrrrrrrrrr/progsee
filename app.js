@@ -30,10 +30,10 @@ const CATEGORIES = [
 ];
 
 const STATUS_LABELS = {
-  open: 'مفتوح',
+  open: 'بانتظار التنفيذ',
   accepted: 'اتقبل',
-  in_progress: 'جاري الشغل',
-  done: 'خلص',
+  in_progress: 'قيد التنفيذ',
+  done: 'تم التنفيذ',
   cancelled: 'ملغي',
 };
 
@@ -160,10 +160,15 @@ function showView(name) {
   document.body.classList.toggle('is-auth', name === 'auth-view');
   const signoutBtn = $('#btn-signout');
   if (signoutBtn) signoutBtn.classList.toggle('hidden', !profile);
-  if (name === 'auth-view') {
+  if (name === 'auth-view' || name === 'technician-view' || name === 'admin-view') {
     $('#bottom-nav').classList.remove('hidden');
     document.body.classList.add('has-nav');
   }
+}
+
+function isTechScreen() {
+  const v = $('#technician-view');
+  return !!(v && !v.classList.contains('hidden'));
 }
 
 let authMode = 'customer';
@@ -325,7 +330,7 @@ async function loadCustomerOrders() {
   await collectPhotoUrls(data);
   customerOrders = data;
   if (!data.length) {
-    box.innerHTML = '<div class="empty">لسه مفيش طلبات. ابعت أول طلب من الفورم فوق.</div>';
+    box.innerHTML = '';
     return;
   }
   await loadMyRatings(data);
@@ -335,7 +340,7 @@ async function loadCustomerOrders() {
   const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
   box.innerHTML = shown.length
     ? shown.map((order) => customerCard(order, names)).join('')
-    : '<div class="empty">مفيش طلبات في القسم ده.</div>';
+    : '';
 }
 
 let customerOrderNames = {};
@@ -357,6 +362,9 @@ function updateDashCounts(list) {
   set('dash-count-open', count((o) => matchesOrdersFilter(o, 'open')));
   set('dash-count-active', count((o) => matchesOrdersFilter(o, 'active')));
   set('dash-count-done', count((o) => matchesOrdersFilter(o, 'done')));
+  set('cust-count-open', count((o) => matchesOrdersFilter(o, 'open')));
+  set('cust-count-active', count((o) => matchesOrdersFilter(o, 'active')));
+  set('cust-count-done', count((o) => matchesOrdersFilter(o, 'done')));
 }
 
 // ---------------------------------------------------------------
@@ -520,9 +528,11 @@ function showHomePart(part) {
   if (part === 'account') fillAccount();
   if (part === 'report') loadSupportThread();
   if (part === 'orders') {
-    const titles = { open: 'تحت التنفيذ', active: 'قيد التنفيذ', done: 'تم التنفيذ' };
     const titleEl = $('#orders-title');
-    if (titleEl) titleEl.textContent = titles[ordersFilter] || 'طلباتي';
+    if (titleEl) titleEl.textContent = 'طلباتي';
+    document.querySelectorAll('[data-cust-tab]').forEach((row) => {
+      row.classList.toggle('is-on', row.dataset.custTab === ordersFilter);
+    });
     const allBtn = $('#orders-all');
     if (allBtn) allBtn.classList.toggle('hidden', !ordersFilter);
     loadCustomerOrders();
@@ -1510,7 +1520,7 @@ async function loadMyJobs() {
     : '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
   doneBox.innerHTML = doneRows.length
     ? doneRows.map((o) => jobCard(o, names[o.customer_id])).join('')
-    : '<div class="empty">لسه مفيش طلبات مكتملة.</div>';
+    : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
 }
 
 function renderSpecialtiesForm() {
@@ -2428,6 +2438,14 @@ function wireEvents() {
     });
   });
 
+  document.querySelectorAll('[data-cust-tab]').forEach((row) => {
+    row.addEventListener('click', () => {
+      ordersFilter = row.dataset.custTab || '';
+      showHomePart('orders');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
   const ordersAll = $('#orders-all');
   if (ordersAll) ordersAll.addEventListener('click', () => {
     ordersFilter = '';
@@ -2486,6 +2504,18 @@ function wireEvents() {
         return;
       }
       document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      if (isTechScreen()) {
+        if (target === 'home') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (target === 'account') {
+          showView('customer-view');
+          showHomePart('account');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
       if (!profile) {
         if (target === 'account') { openAuth('customer'); return; }
         goHome();

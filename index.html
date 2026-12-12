@@ -133,7 +133,7 @@
 
       <button class="dash-row dash-big" data-dash-orders="" type="button">
         <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
-        <span class="dash-text"><strong>طلباتي</strong><small>متابعة طلباتك اللي تحت التنفيذ واللي خلصت</small></span>
+        <span class="dash-text"><strong>طلباتي</strong><small>متابعة طلباتك اللي بانتظار التنفيذ واللي تم تنفيذها</small></span>
         <span class="home-chev">‹</span>
       </button>
     </div>
@@ -177,9 +177,29 @@
         <strong id="orders-title">طلباتي</strong>
         <span class="card-actions">
           <button class="btn btn-quiet btn-sm hidden" id="orders-all" type="button">الكل</button>
-          <button class="btn btn-primary btn-sm" id="orders-new" type="button">اطلب فني</button>
         </span>
       </div>
+
+      <div class="card cust-orders-card">
+        <div id="cust-orders-menu">
+          <button class="tech-order-row" data-cust-tab="open" type="button">
+            <span class="tech-order-name">بانتظار التنفيذ</span>
+            <span id="cust-count-open" class="count-pill">0</span>
+            <span class="home-chev">‹</span>
+          </button>
+          <button class="tech-order-row" data-cust-tab="active" type="button">
+            <span class="tech-order-name">قيد التنفيذ</span>
+            <span id="cust-count-active" class="count-pill">0</span>
+            <span class="home-chev">‹</span>
+          </button>
+          <button class="tech-order-row" data-cust-tab="done" type="button">
+            <span class="tech-order-name">تم التنفيذ</span>
+            <span id="cust-count-done" class="count-pill">0</span>
+            <span class="home-chev">‹</span>
+          </button>
+        </div>
+      </div>
+
       <div id="customer-orders"></div>
     </div>
 
@@ -277,12 +297,12 @@
 
       <div id="tech-orders-menu">
         <button class="tech-order-row" data-tech-tab="open" type="button">
-          <span class="tech-order-name">تحت التنفيذ</span>
+          <span class="tech-order-name">بانتظار التنفيذ</span>
           <span id="count-open" class="count-pill">0</span>
           <span class="home-chev">‹</span>
         </button>
         <button class="tech-order-row" data-tech-tab="active" type="button">
-          <span class="tech-order-name">جاري التنفيذ</span>
+          <span class="tech-order-name">قيد التنفيذ</span>
           <span id="count-active" class="count-pill">0</span>
           <span class="home-chev">‹</span>
         </button>
@@ -311,9 +331,9 @@
 
     <div class="card chart-card">
       <div class="chart-legend">
-        <span class="lg lg-wait"><i></i> بانتظار العرض <b id="lg-wait">0</b></span>
+        <span class="lg lg-wait"><i></i> بانتظار التنفيذ <b id="lg-wait">0</b></span>
         <span class="lg lg-active"><i></i> قيد التنفيذ <b id="lg-active">0</b></span>
-        <span class="lg lg-done"><i></i> مكتملة <b id="lg-done">0</b></span>
+        <span class="lg lg-done"><i></i> تم التنفيذ <b id="lg-done">0</b></span>
       </div>
       <div id="admin-chart" class="chart-box"></div>
       <div class="chart-tabs">
@@ -386,9 +406,9 @@
         <input id="admin-orders-search" type="search" placeholder="ابحث باسم العميل أو رقم الطلب..." autocomplete="off">
         <div class="chip-row" id="admin-orders-filters">
           <button class="chip is-on" data-filter="all" type="button">الكل</button>
-          <button class="chip" data-filter="wait" type="button">بانتظار العرض</button>
+          <button class="chip" data-filter="wait" type="button">بانتظار التنفيذ</button>
           <button class="chip" data-filter="active" type="button">قيد التنفيذ</button>
-          <button class="chip" data-filter="done" type="button">مكتملة</button>
+          <button class="chip" data-filter="done" type="button">تم التنفيذ</button>
           <button class="chip" data-filter="cancelled" type="button">ملغية</button>
         </div>
       </div>
