@@ -773,9 +773,9 @@ code {
   position: relative;
   width: 100vw;
   margin-inline: calc(50% - 50vw);
-  margin-top: -1rem;
+  margin-top: 0;
   margin-bottom: .95rem;
-  background-color: #081426;
+  background-color: transparent;
   line-height: 0;
 }
 .hero-bg {
@@ -816,6 +816,28 @@ code {
   color: #f7c948;
   text-shadow: 0 2px 14px rgba(0,8,30,.6);
 }
+
+
+/* ===== البانر أول الشاشة والأيقونات فوقه ===== */
+body.on-home .wrap { padding-top: 0; }
+body.on-home #topbar {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+  z-index: 20;
+}
+body.on-home #topbar .topbar-name { color: #fff; }
+body.on-home #topbar .topbar-role { color: rgba(255,255,255,.72); }
+body.on-home #topbar .btn-ghost {
+  color: #fff;
+  background: rgba(255,255,255,.12);
+  border-color: rgba(255,255,255,.45);
+  backdrop-filter: blur(6px);
+}
+body.on-home #topbar .bell-count { background: #ef4444; color: #fff; }
 
 .home-cards { display: flex; flex-direction: column; gap: .7rem; margin-bottom: 1.6rem; }
 .home-card {

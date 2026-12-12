@@ -155,6 +155,8 @@ function showView(name) {
   });
   const loggedIn = name === 'customer-view' || name === 'technician-view' || name === 'admin-view';
   $('#topbar').classList.toggle('hidden', !loggedIn);
+  document.body.classList.toggle('on-home', name === 'customer-view');
+  if (name !== 'customer-view') document.body.classList.remove('on-home');
 }
 
 function statusBadge(status) {
@@ -342,12 +344,12 @@ function applyTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
   const btn = $('#btn-theme');
   if (btn) btn.innerHTML = dark ? SUN_SVG : MOON_SVG;
-  try { localStorage.setItem('fixit-theme', dark ? 'dark' : 'light'); } catch (e) { /* مش مشكلة */ }
+  try { localStorage.setItem('fixit-theme-v2', dark ? 'dark' : 'light'); } catch (e) { /* مش مشكلة */ }
 }
 
 function initTheme() {
   let saved = null;
-  try { saved = localStorage.getItem('fixit-theme'); } catch (e) { saved = null; }
+  try { saved = localStorage.getItem('fixit-theme-v2'); } catch (e) { saved = null; }
   applyTheme(saved ? saved === 'dark' : true);
 }
 
@@ -360,6 +362,7 @@ function setBottomNav(visible) {
 
 function showHomePart(part) {
   setBottomNav(part === 'home');
+  document.body.classList.toggle('on-home', part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
   $('#report-view').classList.toggle('hidden', part !== 'report');
