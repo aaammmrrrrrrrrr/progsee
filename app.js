@@ -682,7 +682,20 @@ function setBottomNav(visible) {
   if (!nav) return;
   nav.classList.toggle('hidden', !visible);
   document.body.classList.toggle('has-nav', visible);
+  padForNav();
 }
+
+// مساحة تحت آخر الصفحة قد ارتفاع الشريط السفلي بالظبط — عشان الزرار مايتغطاش
+function padForNav() {
+  const nav = $('#bottom-nav');
+  const wrap = document.querySelector('.wrap');
+  if (!nav || !wrap) return;
+  const h = nav.classList.contains('hidden') ? 0 : Math.ceil(nav.getBoundingClientRect().height);
+  wrap.style.paddingBottom = h ? `${h + 24}px` : '';
+}
+
+window.addEventListener('resize', padForNav);
+window.addEventListener('orientationchange', padForNav);
 
 function showHomePart(part) {
   // أي صفحة من الرئيسية بتقفل فلو الطلب لو كان مفتوح
@@ -1088,6 +1101,13 @@ const OTHER_PLACEHOLDER = {
   bracket: 'اكتبها',
 };
 
+// تصحيح كتابة بعض الاختيارات (القيمة نفسها بتفضل زي ما هي)
+const OPTION_TEXT_FIX = {};
+
+function optionText(value) {
+  return OPTION_TEXT_FIX[String(value || '').trim()] || value;
+}
+
 function otherPlaceholder(field) {
   return OTHER_PLACEHOLDER[field.field_key] || `اكتب ${fieldTitle(field)}`;
 }
@@ -1098,7 +1118,7 @@ function chipFieldHtml(field, two) {
   return `
     <p class="block-title">${esc(fieldTitle(field))}${field.is_required ? ' *' : ''}</p>
     <div class="chip-row dish-chips${two ? ' chip-row-two' : ''}" data-chip-group="${esc(key)}">
-      ${opts.map((o) => `<button type="button" class="chip" data-chip="${esc(o)}">${esc(o)}</button>`).join('')}
+      ${opts.map((o) => `<button type="button" class="chip" data-chip="${esc(o)}">${esc(optionText(o))}</button>`).join('')}
     </div>
     ${opts.includes('غير ذلك') ? `<input type="text" class="hidden other-input" data-dish-other="${esc(key)}" placeholder="${esc(otherPlaceholder(field))}">` : ''}`;
 }
@@ -1298,6 +1318,20 @@ function openHourSheet(title, hours, current, onPick) {
   if (on) on.scrollIntoView({ block: 'center' });
 }
 
+// خريطة صغيرة جوه خانة اللوكيشن
+function mapEmbedSrc(lat, lng) {
+  const la = Number(lat) || 30.0444;   // القاهرة افتراضياً
+  const ln = Number(lng) || 31.2357;
+  const d = 0.008;
+  const bbox = [ln - d * 1.8, la - d, ln + d * 1.8, la + d].map((v) => v.toFixed(5)).join('%2C');
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${la.toFixed(5)}%2C${ln.toFixed(5)}`;
+}
+
+function paintMapFrame(lat, lng) {
+  const frame = document.getElementById('geo-map-frame');
+  if (frame) frame.src = mapEmbedSrc(lat, lng);
+}
+
 function renderForm() {
   const serviceId = flow.service || flow.specialty;
   const fields = catalog.fields[serviceId] || [];
@@ -1329,10 +1363,9 @@ function renderForm() {
         <p class="card-head-title">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}<span>المكان</span></p>
         <div class="place-box">
         <div id="geo-idle" class="geo-row">
-          <button id="btn-geo" class="geo-card" type="button">
-            <span class="geo-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
-            <span class="geo-main"><b>أرسل اللوكيشن</b><small>تحديد موقعك تلقائياً على الخريطة</small></span>
-            <span class="geo-pill">تحديد</span>
+          <button id="btn-geo" class="pick-wide" type="button">
+            <span class="pick-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
+            <span class="pick-text">ابعت لوكيشن</span>
           </button>
         </div>
 
@@ -1343,7 +1376,7 @@ function renderForm() {
           <button type="button" class="mini-x" id="geo-clear">✕</button>
         </div>
 
-        <p id="geo-coords" class="geo-coords hidden">تم تحديد موقعك بدقة <span id="geo-latlng"></span> <a href="#" id="geo-map">خرطية</a></p>
+        <p id="geo-coords" class="geo-coords hidden">تم تحديد موقعك بدقة <span id="geo-latlng"></span> <a href="#" id="geo-map">خريطة</a></p>
 
         <p class="block-title">المحافظة</p>
         <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
@@ -1496,6 +1529,7 @@ function wireFlowForm() {
       geoLatLng.textContent = `(${draftCoords.lat.toFixed(6)},${draftCoords.lng.toFixed(6)})`;
     }
     if (geoNote) geoNote.textContent = has ? '' : 'مفيش لوكيشن';
+    if (has) paintMapFrame(draftCoords.lat, draftCoords.lng);
   }
 
   function askLocation() {
@@ -1515,7 +1549,13 @@ function wireFlowForm() {
     );
   }
 
-  if (geoBtn) geoBtn.addEventListener('click', askLocation);
+  if (geoBtn) {
+    geoBtn.addEventListener('click', askLocation);
+    geoBtn.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); askLocation(); }
+    });
+  }
+
   const geoChange = $('#geo-change');
   if (geoChange) geoChange.addEventListener('click', askLocation);
   const geoClear = $('#geo-clear');
