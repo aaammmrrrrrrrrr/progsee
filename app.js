@@ -2699,9 +2699,8 @@ function wireEvents() {
       if (target === 'back') {
         const techViewEl = $('#technician-view');
         if (techViewEl && !techViewEl.classList.contains('hidden')) {
-          showView('customer-view');
-          showHomePart('dash');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          // رجوع من شاشة الفني تخرجك بره لأول شاشة، مش لقايمة طلبات العميل
+          goHome();
           return;
         }
         const flowEl = $('#order-flow');
