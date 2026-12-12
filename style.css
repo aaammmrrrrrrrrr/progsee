@@ -2654,3 +2654,22 @@ html.dark .mini-btn {
   border: 1px solid #1f3a5e;
   border-radius: 999px;
 }
+
+/* المربع الخفيف حوالين المكان والميعاد */
+.place-box {
+  margin-top: .2rem;
+  padding: .85rem .8rem .9rem;
+  border: 1px solid rgba(255, 255, 255, .10);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .015);
+}
+.place-box .geo-row { margin-bottom: .9rem; }
+.place-box .field:last-child, .place-box .time-row { margin-bottom: 0; }
+html:not(.dark) .place-box { border-color: rgba(9, 40, 90, .12); background: rgba(9, 40, 90, .015); }
+
+/* عنوان الميعاد فوق الساعات */
+.time-title { margin: 1rem 0 .1rem; }
+.place-box .time-title:first-child { margin-top: 0; }
+
+/* =====================  v133 — البانر مبيظهرش في شاشة الطلب  ===================== */
+body:has(#order-flow:not(.hidden)) #brand-hero { display: none !important; }

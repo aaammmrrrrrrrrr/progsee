@@ -747,7 +747,7 @@ function dishFormHtml() {
       <input type="text" data-field="customer_name" placeholder="اسمك">
     </label>
 
-    <p class="block-title">نوع الشبكة الهوائية</p>
+    <p class="block-title">اسم الشبكة</p>
     ${dishChips('network_name', DISH_BRANDS)}
     <input type="text" class="hidden other-input dish-other" data-dish-other="network_name" placeholder="اكتب اسم الشبكة">
 
@@ -762,11 +762,11 @@ function dishFormHtml() {
       <textarea data-field="details" rows="3" placeholder="مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح"></textarea>
     </label>
     <div class="photo-block">
-      <span class="field-label">صورة للمشكلة</span>
+      <span class="field-label">صورة المشكلة</span>
 
       <button type="button" class="pick-wide" id="dish-photo-pick">
         <span class="pick-ico">${ICO('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>')}</span>
-        <span class="pick-text">صورة المشكلة</span>
+        <span class="pick-text">ابعت صورة</span>
       </button>
 
       <div id="dish-photo-done" class="ok-row hidden">
@@ -813,10 +813,9 @@ function fieldHtml(field) {
 const PICK_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2];
 
 function hourLabel(h) {
-  const half = h < 12 ? 'ص' : 'م';
   let h12 = h % 12;
   if (h12 === 0) h12 = 12;
-  return `${h12} ${half}`;
+  return `${h12} ${hourIcon(h)}`;
 }
 
 function hourValue(h) {
@@ -849,7 +848,7 @@ function crossesMidnight(from, to) {
 
 function setTimeLabel(btn, text) {
   const el = btn.querySelector('[data-time-label]');
-  if (el) el.textContent = text;
+  if (el) el.innerHTML = text;
 }
 
 // شيت إضافة صورة للمشكلة زي الأبلكيشن القديم
@@ -959,7 +958,8 @@ function renderForm() {
   const serviceId = flow.service || flow.specialty;
   const fields = catalog.fields[serviceId] || [];
   const service = catalog.categories.find((c) => c.id === serviceId);
-  $('#flow-title').textContent = service ? service.name : 'تفاصيل الطلب';
+  const dishMode = isDishFlow();
+  $('#flow-title').textContent = dishMode ? 'صيانة دش شبكات هوائية' : (service ? service.name : 'تفاصيل الطلب');
 
   const govOptions = catalog.governorates
     .map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
@@ -973,10 +973,11 @@ function renderForm() {
 
       <div class="place-block">
         <p class="block-title">المكان</p>
+        <div class="place-box">
         <div id="geo-idle" class="geo-row">
           <button id="btn-geo" class="pick-wide" type="button">
             <span class="pick-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
-            <span class="pick-text">حدد لوكيشن</span>
+            <span class="pick-text">ابعت لوكيشن</span>
           </button>
         </div>
 
@@ -998,6 +999,7 @@ function renderForm() {
         <label class="field"><span class="field-label">العنوان بالتفصيل</span>
           <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
         </label>
+        <p class="block-title time-title">الميعاد</p>
         <div class="time-row">
           <label class="field"><span class="field-label">من الساعة</span>
             <button type="button" class="time-pick" id="order-from"><span data-time-label>اختار</span></button>
@@ -1005,6 +1007,7 @@ function renderForm() {
           <label class="field"><span class="field-label">إلى الساعة</span>
             <button type="button" class="time-pick" id="order-to"><span data-time-label>اختار من الساعة الأول</span></button>
           </label>
+        </div>
         </div>
       </div>
 
@@ -1062,8 +1065,10 @@ function wireFlowForm() {
   const fromBtn = $('#order-from');
   const toBtn = $('#order-to');
   if (fromBtn && toBtn) {
-    fromBtn.dataset.value = fromBtn.dataset.value || '';
-    toBtn.dataset.value = toBtn.dataset.value || '';
+    fromBtn.dataset.value = fromBtn.dataset.value || hourValue(PICK_HOURS[0]);
+    toBtn.dataset.value = toBtn.dataset.value || hourValue(PICK_HOURS[PICK_HOURS.length - 1]);
+    setTimeLabel(fromBtn, hourLabel(PICK_HOURS[0]));
+    setTimeLabel(toBtn, hourLabel(PICK_HOURS[PICK_HOURS.length - 1]));
     fromBtn.addEventListener('click', () => {
       openHourSheet('من الساعة', PICK_HOURS, fromBtn.dataset.value, (h) => {
         fromBtn.dataset.value = hourValue(h);
@@ -1095,6 +1100,15 @@ function wireFlowForm() {
       ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
       : '<option value="">مفيش مناطق</option>';
   });
+
+  // القاهرة اختيار جاهز، والعميل يقدر يغيرها
+  if (!gov.value) {
+    const cairo = catalog.governorates.find((g) => normAr(g.name).includes(normAr('القاهرة')));
+    if (cairo) {
+      gov.value = String(cairo.id);
+      gov.dispatchEvent(new Event('change'));
+    }
+  }
 
   const geoNote = $('#geo-note');
   const geoIdle = $('#geo-idle');
@@ -1238,7 +1252,7 @@ function collectAnswers() {
     const detEl = document.querySelector('#flow-form [data-field="details"]');
     if (detEl && detEl.value.trim()) answers.details = detEl.value.trim();
     photos = dishPhotoFiles.slice(0, MAX_PHOTOS);
-    if (!answers.network_name) firstError = firstError || 'اختار نوع الشبكة الهوائية.';
+    if (!answers.network_name) firstError = firstError || 'اختار اسم الشبكة.';
     if (!answers.problem) firstError = firstError || 'اختار المشكلة.';
   }
 
