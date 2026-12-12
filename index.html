@@ -77,33 +77,47 @@
 
     <div id="pane-signup" class="card hidden">
       <form id="form-signup" novalidate>
-        <label>الاسم
-          <input id="signup-name" type="text" autocomplete="name">
-        </label>
-        <label>الإيميل
-          <input id="signup-email" type="email" autocomplete="email" inputmode="email">
-        </label>
-        <label>كلمة السر (6 حروف على الأقل)
-          <input id="signup-password" type="password" autocomplete="new-password">
-        </label>
-        <label>رقم الموبايل (اختياري)
-          <input id="signup-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
-        </label>
-
         <fieldset class="roles hidden">
           <legend>انت مين؟</legend>
           <label class="chk"><input type="radio" name="signup-role" value="customer" checked> عميل عايز صيانة</label>
           <label class="chk"><input type="radio" name="signup-role" value="technician"> فني</label>
         </fieldset>
 
-        <div id="signup-specialties-box" class="hidden">
-          <p class="field-label">تخصصك (اختار حاجة أو أكتر)</p>
-          <div id="signup-specialties" class="chips"></div>
-        </div>
+        <label>رقم التليفون
+          <input id="signup-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+        </label>
+        <label>كلمة السر (6 حروف على الأقل)
+          <input id="signup-password" type="password" autocomplete="new-password">
+        </label>
 
         <p id="signup-error" class="error"></p>
         <button id="signup-submit" class="btn btn-green btn-auth" type="submit">إنشاء حساب</button>
         <button id="signup-back" class="auth-back" type="button">عندك حساب؟ تسجيل دخول</button>
+      </form>
+    </div>
+
+    <div id="pane-profile" class="card hidden">
+      <form id="form-profile" novalidate>
+        <p id="profile-title" class="block-title">اكتب اسمك</p>
+
+        <label class="field"><span class="field-label">الاسم</span>
+          <input id="profile-name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العيلة">
+        </label>
+
+        <div id="profile-tech-box" class="hidden">
+          <p class="field-label">تخصصك (اختار حاجة أو أكتر)</p>
+          <div id="profile-specialties" class="chips"></div>
+
+          <label class="field"><span class="field-label">المحافظة</span>
+            <select id="profile-gov"><option value="">اختار المحافظة</option></select>
+          </label>
+          <label class="field"><span class="field-label">المنطقة</span>
+            <select id="profile-area"><option value="">اختار المحافظة الأول</option></select>
+          </label>
+        </div>
+
+        <p id="profile-error" class="error"></p>
+        <button id="profile-submit" class="btn btn-green btn-auth" type="submit">تم</button>
       </form>
     </div>
   </section>

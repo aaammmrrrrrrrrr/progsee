@@ -609,6 +609,12 @@ function renderForm() {
       <button id="order-submit" class="btn btn-primary" type="submit">اتمام الطلب</button>
     </form>`;
 
+  // اسم العميل بيتكتب لوحده من البروفايل
+  const nameInput = document.querySelector('#flow-form [data-field="customer_name"]');
+  if (nameInput && !nameInput.value && profile && profile.full_name) {
+    nameInput.value = profile.full_name;
+  }
+
   wireFlowForm();
 }
 
@@ -1369,12 +1375,17 @@ async function sendBroadcast(event) {
 // ---------------------------------------------------------------
 function switchTab(name) {
   const isSignin = name === 'signin';
+  const isSignup = name === 'signup';
+  const isProfile = name === 'profile';
   const tabIn = $('#tab-signin');
   const tabUp = $('#tab-signup');
   if (tabIn) tabIn.classList.toggle('active', isSignin);
-  if (tabUp) tabUp.classList.toggle('active', !isSignin);
+  if (tabUp) tabUp.classList.toggle('active', isSignup || isProfile);
   $('#pane-signin').classList.toggle('hidden', !isSignin);
-  $('#pane-signup').classList.toggle('hidden', isSignin);
+  const paneUp = $('#pane-signup');
+  if (paneUp) paneUp.classList.toggle('hidden', !isSignup);
+  const paneProfile = $('#pane-profile');
+  if (paneProfile) paneProfile.classList.toggle('hidden', !isProfile);
 }
 
 function selectedSignupRole() {
@@ -1383,9 +1394,13 @@ function selectedSignupRole() {
 }
 
 function renderSignupSpecialties() {
-  $('#signup-specialties').innerHTML = specialtyChoices().map((c) => (
+  const html = specialtyChoices().map((c) => (
     `<label class="chk"><input type="checkbox" value="${esc(c.slug)}"> ${esc(c.name)}</label>`
   )).join('');
+  ['#signup-specialties', '#profile-specialties'].forEach((sel) => {
+    const box = $(sel);
+    if (box) box.innerHTML = html;
+  });
 }
 
 function phoneToEmail(raw) {
@@ -1425,64 +1440,161 @@ async function signIn(event) {
   await boot();
 }
 
+let pendingRole = 'customer';
+
 async function signUp(event) {
   event.preventDefault();
   const errorBox = $('#signup-error');
   const submit = $('#signup-submit');
   errorBox.textContent = '';
 
-  const fullName = $('#signup-name').value.trim();
-  const email = $('#signup-email').value.trim();
-  const password = $('#signup-password').value;
   const phoneRaw = $('#signup-phone').value.trim();
+  const password = $('#signup-password').value;
   const role = selectedSignupRole();
 
-  if (fullName.length < 2) {
-    errorBox.textContent = 'اكتب اسمك.';
+  const phone = phoneRaw.replace(/[\s-]/g, '');
+  if (!phone) {
+    errorBox.textContent = 'اكتب رقم التليفون.';
     return;
   }
-  if (!email && !phoneRaw) {
-    errorBox.textContent = 'اكتب الإيميل أو رقم التليفون.';
+  if (!/^\+?[0-9]{8,15}$/.test(phone)) {
+    errorBox.textContent = 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.';
     return;
   }
   if (password.length < 6) {
     errorBox.textContent = 'كلمة السر 6 حروف على الأقل.';
     return;
   }
-  const phone = phoneRaw ? phoneRaw.replace(/[\s-]/g, '') : null;
-  if (phone && !/^\+?[0-9]{8,15}$/.test(phone)) {
-    errorBox.textContent = 'رقم الموبايل مش مظبوط. اكتبه زي 01012345678.';
-    return;
-  }
-
-  const specialties = role === 'technician'
-    ? Array.from(document.querySelectorAll('#signup-specialties input:checked')).map((i) => i.value)
-    : [];
-  if (role === 'technician' && !specialties.length) {
-    errorBox.textContent = 'اختار تخصص واحد على الأقل للفني.';
-    return;
-  }
 
   submit.disabled = true;
   submit.textContent = 'بيعمل الحساب...';
-  const identifier = phone ? phoneToEmail(phone) : email;
   const { data, error } = await supabase.auth.signUp({
-    email: identifier,
+    email: phoneToEmail(phone),
     password,
-    options: { data: { full_name: fullName, phone, role, specialties, email } },
+    options: { data: { phone, role, full_name: '', specialties: [] } },
   });
   submit.disabled = false;
-  submit.textContent = 'اعمل الحساب';
+  submit.textContent = 'إنشاء حساب';
 
   if (error) {
     errorBox.textContent = mapError(error);
     return;
   }
   if (!data.session) {
-    toast('اتعمل الحساب. افتح إيميلك، اضغط على رابط التأكيد، وبعدها سجل دخول.');
+    errorBox.textContent = 'الحساب اتعمل بس محتاج تأكيد. جرب تسجيل الدخول بنفس الرقم.';
     switchTab('signin');
     return;
   }
+
+  // الحساب اتعمل، نكمّل البيانات (الاسم وأي حاجة للفني).
+  await showProfileStep(role);
+}
+
+async function showProfileStep(role) {
+  pendingRole = role === 'technician' ? 'technician' : 'customer';
+  const tech = pendingRole === 'technician';
+
+  $('#profile-name').value = '';
+  $('#profile-error').textContent = '';
+  $('#profile-title').textContent = tech ? 'كمّل بياناتك كفني' : 'اكتب اسمك';
+  $('#profile-tech-box').classList.toggle('hidden', !tech);
+
+  if (tech) {
+    await loadCatalog().catch(() => {});
+    renderSignupSpecialties();
+    fillProfileGovernorates();
+  }
+
+  showView('auth-view');
+  switchTab('profile');
+  window.scrollTo({ top: 0 });
+}
+
+function fillProfileGovernorates() {
+  const gov = $('#profile-gov');
+  if (!gov) return;
+  gov.innerHTML = '<option value="">اختار المحافظة</option>'
+    + catalog.governorates.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  const area = $('#profile-area');
+  if (area) area.innerHTML = '<option value="">اختار المحافظة الأول</option>';
+}
+
+function fillProfileAreas(govId) {
+  const area = $('#profile-area');
+  if (!area) return;
+  const list = catalog.areas.filter((a) => String(a.governorate_id) === String(govId) && a.is_open !== false);
+  area.innerHTML = list.length
+    ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
+    : '<option value="">مفيش مناطق</option>';
+}
+
+async function saveProfile(event) {
+  event.preventDefault();
+  const errorBox = $('#profile-error');
+  const submit = $('#profile-submit');
+  errorBox.textContent = '';
+
+  const name = $('#profile-name').value.trim().replace(/\s+/g, ' ');
+  if (name.length < 3) {
+    errorBox.textContent = 'اكتب اسمك.';
+    return;
+  }
+
+  const tech = pendingRole === 'technician';
+  let specialties = [];
+  let govId = '';
+  let areaId = '';
+
+  if (tech) {
+    specialties = Array.from(document.querySelectorAll('#profile-specialties input:checked')).map((i) => i.value);
+    govId = $('#profile-gov').value;
+    areaId = $('#profile-area').value;
+    if (!specialties.length) {
+      errorBox.textContent = 'اختار تخصص واحد على الأقل.';
+      return;
+    }
+    if (!govId) {
+      errorBox.textContent = 'اختار المحافظة.';
+      return;
+    }
+    if (!areaId) {
+      errorBox.textContent = 'اختار المنطقة.';
+      return;
+    }
+  }
+
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    errorBox.textContent = 'محتاج تسجل دخول تاني.';
+    switchTab('signin');
+    return;
+  }
+
+  const payload = { full_name: name };
+  if (tech) {
+    payload.specialties = specialties;
+    payload.governorate_id = Number(govId);
+    payload.area_id = Number(areaId);
+  }
+
+  submit.disabled = true;
+  submit.textContent = 'بيحفظ...';
+  let { error } = await supabase.from('profiles').update(payload).eq('id', session.user.id);
+  if (error && /governorate_id|area_id|specialties/.test(String(error.message || ''))) {
+    // لو الأعمدة الجديدة لسه مش متضافة في الداتابيز
+    const fallback = { full_name: name };
+    if (tech && Array.isArray(payload.specialties)) fallback.specialties = specialties;
+    const retry = await supabase.from('profiles').update(fallback).eq('id', session.user.id);
+    error = retry.error;
+  }
+  submit.disabled = false;
+  submit.textContent = 'تم';
+
+  if (error) {
+    errorBox.textContent = mapError(error);
+    return;
+  }
+
   await boot();
 }
 
@@ -1535,6 +1647,13 @@ async function boot() {
   }
 
   profile = data;
+
+  // أي حساب لسه مكمّلش اسمه بيرجع لخطوة الاسم
+  if (!String(profile.full_name || '').trim()) {
+    await showProfileStep(profile.role);
+    return;
+  }
+
   $('#user-name').textContent = profile.full_name;
   $('#user-role').textContent = profile.is_admin ? 'مدير' : (profile.role === 'technician' ? 'فني' : 'عميل');
 
@@ -1567,6 +1686,10 @@ function wireEvents() {
   if (backToSignin) backToSignin.addEventListener('click', () => switchTab('signin'));
   $('#form-signin').addEventListener('submit', signIn);
   $('#form-signup').addEventListener('submit', signUp);
+  const formProfile = $('#form-profile');
+  if (formProfile) formProfile.addEventListener('submit', saveProfile);
+  const profileGov = $('#profile-gov');
+  if (profileGov) profileGov.addEventListener('change', () => fillProfileAreas(profileGov.value));
   $('#btn-signout').addEventListener('click', signOut);
   $('#btn-theme').addEventListener('click', () => {
     applyTheme(!document.documentElement.classList.contains('dark'));
