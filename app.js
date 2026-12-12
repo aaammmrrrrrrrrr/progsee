@@ -367,6 +367,7 @@ const flow = { root: null, specialty: null, service: null, specLabel: null, spec
 let draftValues = {};
 let draftPhotos = [];
 let draftCoords = null;
+let dishPhotoFiles = [];
 
 async function loadAreas() {
   // is_open بييجي مع v19. لو الملف لسه ما اتشغّلش بنرجع للاستعلام القديم.
@@ -744,14 +745,15 @@ function dishFormHtml() {
   return `
     <label class="field"><span class="field-label">اسم العميل</span>
       <input type="text" data-field="customer_name" placeholder="اسمك">
-      <small class="muted">الاسم محفوظ في ملفك الشخصي</small>
     </label>
 
     <p class="block-title">نوع الشبكة الهوائية</p>
     ${dishChips('network_name', DISH_BRANDS)}
+    <input type="text" class="hidden other-input dish-other" data-dish-other="network_name" placeholder="اكتب اسم الشبكة">
 
     <p class="block-title">المشكلة في إيه؟</p>
     ${dishChips('problem', DISH_PROBLEMS)}
+    <input type="text" class="hidden other-input dish-other" data-dish-other="problem" placeholder="اكتب المشكلة">
 
     <label class="field"><span class="field-label">ترددك كام</span>
       <input type="text" inputmode="numeric" data-field="frequency" placeholder="مثال: 12700">
@@ -759,10 +761,30 @@ function dishFormHtml() {
     <label class="field"><span class="field-label">اكتب أي تفاصيل تفيد الفني</span>
       <textarea data-field="details" rows="3" placeholder="مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح"></textarea>
     </label>
-    <label class="field file-field"><span class="field-label">صورة للمشكلة</span>
-      <input type="file" accept="image/*" multiple data-field="dish_photo" class="file-input">
-      <span class="file-note" data-photo-note="1">اختياري — بتساعد الفني يبقى مستعد</span>
-    </label>`;
+    <div class="photo-block">
+      <span class="field-label">صورة للمشكلة <small class="muted">(اختياري)</small></span>
+
+      <div id="dish-photo-pick" class="photo-pick">
+        <button type="button" class="photo-row" data-photo-src="camera">
+          <span class="photo-ico">${ICO('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>')}</span>
+          <span class="photo-hint">الكاميرا</span>
+        </button>
+        <button type="button" class="photo-row" data-photo-src="gallery">
+          <span class="photo-ico">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>')}</span>
+          <span class="photo-hint">اختر من الصور</span>
+        </button>
+      </div>
+
+      <div id="dish-photo-done" class="ok-row hidden">
+        <img id="dish-photo-thumb" class="ok-thumb" alt="">
+        <span class="ok-text"><b>تم إرفاق صورة المشكلة ✓</b><small>اضغط على تغيير لتغيير الصورة</small></span>
+        <button type="button" class="ok-pill" id="dish-photo-change">تغيير</button>
+        <button type="button" class="mini-x" id="dish-photo-clear">✕</button>
+      </div>
+
+      <input type="file" accept="image/*" capture="environment" id="dish-photo-cam" class="hidden">
+      <input type="file" accept="image/*" multiple id="dish-photo-gal" class="hidden">
+    </div>`;
 }
 
 function fieldHtml(field) {
@@ -793,6 +815,70 @@ function fieldHtml(field) {
   return `<label class="field">${label}<input type="text" data-field="${esc(key)}"${ph}${req}></label>`;
 }
 
+// ساعات الحضور من ٨ الصبح لحد ٢ بعد منتصف الليل
+const PICK_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2];
+
+function hourLabel(h) {
+  const half = h < 12 ? 'ص' : 'م';
+  let h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return `${h12} ${half}`;
+}
+
+function hourValue(h) {
+  return String(h).padStart(2, '0') + ':00';
+}
+
+// الشمس للنهار والقمر لليل زي الأبلكيشن القديم
+const ICO_SUN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#f2b02e" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="#f2b02e" stroke="none"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/></svg>';
+const ICO_MOON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="#f2b02e"><path d="M20 14.5A8.6 8.6 0 0 1 9.5 4a8.6 8.6 0 1 0 10.5 10.5Z"/></svg>';
+
+function hourIcon(h) {
+  return h >= 8 && h <= 17 ? ICO_SUN : ICO_MOON;
+}
+
+function setTimeLabel(btn, text) {
+  const el = btn.querySelector('[data-time-label]');
+  if (el) el.textContent = text;
+}
+
+// شيت اختيار الساعة زي القديم
+function openHourSheet(title, hours, current, onPick) {
+  const old = document.getElementById('time-sheet');
+  if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'time-sheet';
+  wrap.className = 'time-sheet';
+  wrap.innerHTML = `
+    <div class="time-sheet-bar">
+      <span class="time-sheet-title">${esc(title)}</span>
+      <button type="button" class="time-sheet-cancel" id="time-sheet-cancel">إلغاء</button>
+    </div>
+    <div class="time-sheet-list">
+      ${hours.map((h) => `
+        <button type="button" class="time-opt${hourValue(h) === current ? ' is-on' : ''}" data-h="${h}">
+          <span class="time-opt-text">${esc(title)} ${hourLabel(h).split(' ')[0]} <span class="time-opt-ico">${hourIcon(h)}</span></span>
+          <span class="time-opt-radio"></span>
+        </button>`).join('')}
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('sheet-open');
+  const close = () => {
+    wrap.remove();
+    document.body.classList.remove('sheet-open');
+  };
+  wrap.querySelector('#time-sheet-cancel').addEventListener('click', close);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  wrap.querySelectorAll('.time-opt').forEach((b) => {
+    b.addEventListener('click', () => {
+      onPick(Number(b.dataset.h));
+      close();
+    });
+  });
+  const on = wrap.querySelector('.time-opt.is-on');
+  if (on) on.scrollIntoView({ block: 'center' });
+}
+
 function renderForm() {
   const serviceId = flow.service || flow.specialty;
   const fields = catalog.fields[serviceId] || [];
@@ -802,6 +888,7 @@ function renderForm() {
   const govOptions = catalog.governorates
     .map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
 
+  dishPhotoFiles = [];
   const fieldsHtml = isDishFlow() ? dishFormHtml() : fields.map(fieldHtml).join('');
 
   $('#flow-body').innerHTML = `
@@ -810,8 +897,19 @@ function renderForm() {
 
       <div class="place-block">
         <p class="block-title">المكان</p>
-        <button id="btn-geo" class="btn btn-quiet btn-sm" type="button">حدد لوكيشن</button>
-        <span id="geo-note" class="geo-note">مفيش لوكيشن</span>
+        <div id="geo-idle" class="geo-row">
+          <button id="btn-geo" class="btn btn-quiet btn-sm" type="button">حدد لوكيشن</button>
+          <span id="geo-note" class="geo-note">مفيش لوكيشن</span>
+        </div>
+
+        <div id="geo-done" class="ok-row hidden">
+          <span class="ok-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
+          <span class="ok-text"><b>تم تحديد اللوكيشن ✓</b><small>اضغط على تحديث لتحديث موقعك</small></span>
+          <button type="button" class="ok-pill" id="geo-change">تحديث</button>
+          <button type="button" class="mini-x" id="geo-clear">✕</button>
+        </div>
+
+        <p id="geo-coords" class="geo-coords hidden">تم تحديد موقعك بدقة <span id="geo-latlng"></span> <a href="#" id="geo-map">خرطية</a></p>
 
         <label class="field"><span class="field-label">المحافظة</span>
           <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
@@ -823,8 +921,12 @@ function renderForm() {
           <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
         </label>
         <div class="time-row">
-          <label class="field"><span class="field-label">من الساعة</span><input id="order-from" type="time"></label>
-          <label class="field"><span class="field-label">إلى الساعة</span><input id="order-to" type="time"></label>
+          <label class="field"><span class="field-label">من الساعة</span>
+            <button type="button" class="time-pick" id="order-from"><span data-time-label>اختار</span></button>
+          </label>
+          <label class="field"><span class="field-label">إلى الساعة</span>
+            <button type="button" class="time-pick" id="order-to"><span data-time-label>اختار من الساعة الأول</span></button>
+          </label>
         </div>
       </div>
 
@@ -855,6 +957,19 @@ function wireFlowForm() {
       const btn = event.target.closest('.chip');
       if (!btn) return;
       group.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-on', c === btn));
+      const other = document.querySelector(`#flow-form [data-dish-other="${group.dataset.chipGroup}"]`);
+      if (other) {
+        const isOther = btn.dataset.chip === 'غير ذلك';
+        if (isOther) {
+          // الخانة بتظهر تحت الشريحة نفسها مش تحت الشرائح كلها
+          if (other.previousElementSibling !== btn) btn.insertAdjacentElement('afterend', other);
+          other.classList.remove('hidden');
+          other.focus({ preventScroll: true });
+          other.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        } else {
+          other.classList.add('hidden');
+        }
+      }
     });
   });
 
@@ -866,6 +981,34 @@ function wireFlowForm() {
     });
   });
 
+  const fromBtn = $('#order-from');
+  const toBtn = $('#order-to');
+  if (fromBtn && toBtn) {
+    fromBtn.dataset.value = fromBtn.dataset.value || '';
+    toBtn.dataset.value = toBtn.dataset.value || '';
+    fromBtn.addEventListener('click', () => {
+      openHourSheet('من الساعة', PICK_HOURS, fromBtn.dataset.value, (h) => {
+        fromBtn.dataset.value = hourValue(h);
+        setTimeLabel(fromBtn, hourLabel(h));
+        const start = PICK_HOURS.indexOf(h);
+        const keep = toBtn.dataset.value;
+        const stillOk = keep && PICK_HOURS.indexOf(Number(keep.split(':')[0])) >= start;
+        if (!stillOk) {
+          toBtn.dataset.value = '';
+          setTimeLabel(toBtn, 'اختار');
+        }
+      });
+    });
+    toBtn.addEventListener('click', () => {
+      const start = PICK_HOURS.indexOf(Number(String(fromBtn.dataset.value || '').split(':')[0]));
+      const list = start >= 0 ? PICK_HOURS.slice(start) : PICK_HOURS;
+      openHourSheet('إلى الساعة', list, toBtn.dataset.value, (h) => {
+        toBtn.dataset.value = hourValue(h);
+        setTimeLabel(toBtn, hourLabel(h));
+      });
+    });
+  }
+
   const gov = $('#order-gov');
   const area = $('#order-area');
   gov.addEventListener('change', () => {
@@ -875,18 +1018,107 @@ function wireFlowForm() {
       : '<option value="">مفيش مناطق</option>';
   });
 
-  $('#btn-geo').addEventListener('click', () => {
-    const note = $('#geo-note');
-    if (!navigator.geolocation) { note.textContent = 'المتصفح مش بيدعم اللوكيشن'; return; }
-    note.textContent = 'بنجيب اللوكيشن...';
+  const geoNote = $('#geo-note');
+  const geoIdle = $('#geo-idle');
+  const geoDone = $('#geo-done');
+  const geoCoords = $('#geo-coords');
+  const geoLatLng = $('#geo-latlng');
+  const geoMap = $('#geo-map');
+  const geoBtn = $('#btn-geo');
+
+  function paintGeo() {
+    const has = !!draftCoords;
+    if (geoIdle) geoIdle.classList.toggle('hidden', has);
+    if (geoDone) geoDone.classList.toggle('hidden', !has);
+    if (geoCoords) geoCoords.classList.toggle('hidden', !has);
+    if (has && geoLatLng) {
+      geoLatLng.textContent = `(${draftCoords.lat.toFixed(6)},${draftCoords.lng.toFixed(6)})`;
+    }
+    if (geoNote) geoNote.textContent = has ? '' : 'مفيش لوكيشن';
+  }
+
+  function askLocation() {
+    if (!navigator.geolocation) { if (geoNote) geoNote.textContent = 'المتصفح مش بيدعم اللوكيشن'; return; }
+    if (geoNote) geoNote.textContent = 'بنجيب اللوكيشن...';
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         draftCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        note.textContent = 'تم تحديد اللوكيشن ✓';
+        paintGeo();
       },
-      () => { note.textContent = 'معرفناش نجيب اللوكيشن'; },
+      () => {
+        if (geoNote) geoNote.textContent = 'معرفناش نجيب اللوكيشن';
+        if (geoBtn) geoBtn.classList.remove('hidden');
+      },
       { enableHighAccuracy: true, timeout: 12000 },
     );
+  }
+
+  if (geoBtn) geoBtn.addEventListener('click', askLocation);
+  const geoChange = $('#geo-change');
+  if (geoChange) geoChange.addEventListener('click', askLocation);
+  const geoClear = $('#geo-clear');
+  if (geoClear) geoClear.addEventListener('click', () => {
+    draftCoords = null;
+    paintGeo();
+  });
+  if (geoMap) geoMap.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (!draftCoords) return;
+    window.open(`https://www.google.com/maps?q=${draftCoords.lat},${draftCoords.lng}`, '_blank');
+  });
+  paintGeo();
+
+  // التردد: أرقام بس
+  const freqInput = document.querySelector('#flow-form [data-field="frequency"]');
+  if (freqInput) {
+    freqInput.setAttribute('inputmode', 'numeric');
+    freqInput.addEventListener('input', () => {
+      const clean = freqInput.value.replace(/[^0-9]/g, '');
+      if (clean !== freqInput.value) freqInput.value = clean;
+    });
+  }
+
+  // صورة المشكلة: كاميرا أو من الصور، مع تغيير وإلغاء
+  const photoPick = $('#dish-photo-pick');
+  const photoDone = $('#dish-photo-done');
+  const photoThumb = $('#dish-photo-thumb');
+  const camInput = $('#dish-photo-cam');
+  const galInput = $('#dish-photo-gal');
+
+  function showPhoto(files) {
+    dishPhotoFiles = Array.from(files || []).slice(0, MAX_PHOTOS);
+    if (!dishPhotoFiles.length) {
+      dishPhotoFiles = [];
+      if (photoPick) photoPick.classList.remove('hidden');
+      if (photoDone) photoDone.classList.add('hidden');
+      return;
+    }
+    if (photoThumb) photoThumb.src = URL.createObjectURL(dishPhotoFiles[0]);
+    if (photoPick) photoPick.classList.add('hidden');
+    if (photoDone) photoDone.classList.remove('hidden');
+  }
+
+  if (photoPick) {
+    photoPick.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-photo-src]');
+      if (!btn) return;
+      const target = btn.dataset.photoSrc === 'camera' ? camInput : galInput;
+      if (target) target.click();
+    });
+  }
+  [camInput, galInput].forEach((input) => {
+    if (input) input.addEventListener('change', () => showPhoto(input.files));
+  });
+  const photoClear = $('#dish-photo-clear');
+  if (photoClear) photoClear.addEventListener('click', () => {
+    if (camInput) camInput.value = '';
+    if (galInput) galInput.value = '';
+    showPhoto([]);
+  });
+  const photoChange = $('#dish-photo-change');
+  if (photoChange) photoChange.addEventListener('click', () => {
+    if (photoPick) photoPick.classList.remove('hidden');
+    if (photoDone) photoDone.classList.add('hidden');
   });
 
   $('#flow-form').addEventListener('submit', submitOrder);
@@ -918,14 +1150,19 @@ function collectAnswers() {
   if (isDishFlow()) {
     ['network_name', 'problem'].forEach((key) => {
       const on = document.querySelector(`#flow-form [data-chip-group="${key}"] .chip.is-on`);
-      if (on) answers[key] = on.dataset.chip;
+      if (!on) return;
+      const other = document.querySelector(`#flow-form [data-dish-other="${key}"]`);
+      const typed = other ? String(other.value || '').trim() : '';
+      answers[key] = on.dataset.chip === 'غير ذلك' ? (typed || 'غير ذلك') : on.dataset.chip;
+      if (on.dataset.chip === 'غير ذلك' && !typed) {
+        firstError = firstError || (key === 'network_name' ? 'اكتب اسم الشبكة.' : 'اكتب المشكلة.');
+      }
     });
     const freqEl = document.querySelector('#flow-form [data-field="frequency"]');
     if (freqEl && freqEl.value.trim()) answers.frequency = freqEl.value.trim();
     const detEl = document.querySelector('#flow-form [data-field="details"]');
     if (detEl && detEl.value.trim()) answers.details = detEl.value.trim();
-    const dishPhoto = document.querySelector('#flow-form [data-field="dish_photo"]');
-    if (dishPhoto) photos = Array.from(dishPhoto.files || []);
+    photos = dishPhotoFiles.slice(0, MAX_PHOTOS);
     if (!answers.network_name) firstError = firstError || 'اختار نوع الشبكة الهوائية.';
     if (!answers.problem) firstError = firstError || 'اختار المشكلة.';
   }
@@ -989,8 +1226,8 @@ async function submitOrder(event) {
       area_id: Number(areaId),
       lat: draftCoords ? draftCoords.lat : null,
       lng: draftCoords ? draftCoords.lng : null,
-      time_from: $('#order-from').value || null,
-      time_to: $('#order-to').value || null,
+      time_from: ($('#order-from').dataset.value || null),
+      time_to: ($('#order-to').dataset.value || null),
       customer_name: answers.customer_name || null,
     })
     .select('id')

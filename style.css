@@ -2183,3 +2183,299 @@ html.dark .file-note {
   border-color: #17376e;
   color: #a8c4e6;
 }
+.photo-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .7rem;
+  border: 1px dashed var(--line, #e5e7eb);
+  border-radius: 12px;
+  background: #fbfcfc;
+  cursor: pointer;
+}
+.photo-pill {
+  flex: 0 0 auto;
+  padding: .35rem .9rem;
+  border-radius: 999px;
+  background: var(--brand, #0a4fd0);
+  color: #fff;
+  font-weight: 700;
+  font-size: .82rem;
+}
+.photo-hint {
+  flex: 1 1 auto;
+  font-size: .82rem;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.photo-ico { flex: 0 0 auto; color: var(--brand, #0a4fd0); display: inline-flex; }
+.photo-ico svg { width: 22px; height: 22px; }
+html.dark .photo-row { background: #0b2350; border-color: #17376e; }
+html.dark .photo-pill { background: #2fdcf0; color: #04121f; }
+html.dark .photo-hint { color: #a8c4e6; }
+html.dark .photo-ico { color: #2fdcf0; }
+.dish-other { margin: -.4rem 0 1rem; }
+
+/* ===== شرائح 3D ===== */
+.dish-chips .chip {
+  background: linear-gradient(180deg, #ffffff, #e8eefa);
+  border: 1px solid #d7e1f1;
+  color: #14213d;
+  box-shadow: 0 2px 3px rgba(9, 40, 90, .14), inset 0 1px 0 #fff;
+  transition: transform .08s ease, box-shadow .12s ease;
+}
+.dish-chips .chip:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 5px rgba(9, 40, 90, .2);
+}
+.dish-chips .chip.is-on {
+  background: linear-gradient(180deg, #3f8cf0, #0a4fd0);
+  border-color: #0a4fd0;
+  color: #fff;
+  box-shadow: 0 3px 9px rgba(10, 79, 208, .38), inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+html.dark .dish-chips .chip {
+  background: linear-gradient(180deg, #13305f, #0a1e3f);
+  border-color: #1c3d70;
+  color: #dbe9ff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+html.dark .dish-chips .chip.is-on {
+  background: linear-gradient(180deg, #5ceafa, #10b6cd);
+  border-color: #2fdcf0;
+  color: #04121f;
+  box-shadow: 0 3px 10px rgba(47, 220, 240, .32), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+
+/* ===== صورة المشكلة ===== */
+.photo-pick { display: flex; gap: .6rem; margin-top: .4rem; }
+.photo-pick .photo-row {
+  flex: 1 1 0;
+  justify-content: center;
+  padding: .75rem .6rem;
+  background: linear-gradient(180deg, #ffffff, #eaf0fa);
+  border: 1px solid #d7e1f1;
+  box-shadow: 0 2px 4px rgba(9, 40, 90, .14), inset 0 1px 0 #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: .88rem;
+  color: #14213d;
+}
+.photo-pick .photo-row:active { transform: translateY(1px); box-shadow: inset 0 2px 5px rgba(9, 40, 90, .18); }
+html.dark .photo-pick .photo-row {
+  background: linear-gradient(180deg, #13305f, #0a1e3f);
+  border-color: #1c3d70;
+  color: #dbe9ff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.photo-done { display: flex; align-items: center; gap: .7rem; margin-top: .45rem; }
+.photo-thumb {
+  width: 68px; height: 68px; border-radius: 14px; object-fit: cover;
+  border: 1px solid var(--line, #e5e7eb);
+  box-shadow: 0 2px 6px rgba(9, 40, 90, .18);
+}
+.mini-actions { display: inline-flex; align-items: center; gap: .5rem; }
+.mini-btn {
+  padding: .42rem .9rem;
+  border-radius: 999px;
+  border: 1px solid var(--brand, #0a4fd0);
+  background: #fff;
+  color: var(--brand, #0a4fd0);
+  font: inherit; font-weight: 700; font-size: .82rem;
+  box-shadow: 0 2px 4px rgba(10, 79, 208, .16), inset 0 1px 0 #fff;
+}
+.mini-btn:active { transform: translateY(1px); }
+.mini-x {
+  width: 34px; height: 34px; padding: 0;
+  border-radius: 50%;
+  border-color: #f0c9c9;
+  background: #fff5f5;
+  color: #c02626;
+  font-size: .95rem; line-height: 1;
+}
+html.dark .mini-btn {
+  background: #0b2350; border-color: #2fdcf0; color: #2fdcf0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+html.dark .mini-x { background: #3a0f16; border-color: #6b1f2b; color: #ff9aa8; }
+.geo-row { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.geo-map { margin-top: .55rem; width: auto; }
+
+/* عمق أقوى للشرائح */
+.dish-chips .chip {
+  background: linear-gradient(180deg, #ffffff 0%, #f3f7fd 48%, #e1e9f6 100%);
+  box-shadow: 0 3px 5px rgba(9, 40, 90, .18), inset 0 1px 0 #fff, inset 0 -2px 3px rgba(9, 40, 90, .07);
+}
+.dish-chips .chip.is-on {
+  background: linear-gradient(180deg, #4a95f5 0%, #0a4fd0 100%);
+  box-shadow: 0 4px 10px rgba(10, 79, 208, .42), inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 4px rgba(0, 0, 0, .18);
+}
+html.dark .dish-chips .chip {
+  background: linear-gradient(180deg, #17386c 0%, #0c2149 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .09), inset 0 -2px 4px rgba(0, 0, 0, .35);
+}
+html.dark .dish-chips .chip.is-on {
+  background: linear-gradient(180deg, #6beeff 0%, #10b6cd 100%);
+  box-shadow: 0 4px 12px rgba(47, 220, 240, .35), inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 4px rgba(0, 0, 0, .12);
+}
+
+/* ===== صفوف الحالة (تم الاختيار) ===== */
+.ok-row {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .55rem .6rem;
+  border-radius: 14px;
+  border: 1px solid #bfe6cd;
+  background: linear-gradient(180deg, #f0fbf4, #e3f6ea);
+  box-shadow: 0 2px 5px rgba(16, 90, 50, .1), inset 0 1px 0 #fff;
+  margin-top: .45rem;
+}
+.ok-thumb {
+  width: 46px; height: 46px; border-radius: 10px; object-fit: cover;
+  border: 1px solid #bfe6cd; flex: 0 0 auto;
+}
+.ok-ico { flex: 0 0 auto; color: #16a34a; display: inline-flex; }
+.ok-ico svg { width: 26px; height: 26px; }
+.ok-text { flex: 1 1 auto; display: flex; flex-direction: column; line-height: 1.3; text-align: start; }
+.ok-text b { font-size: .84rem; color: #14532d; }
+.ok-text small { font-size: .72rem; color: #4b7a5e; font-weight: 400; }
+.ok-pill {
+  flex: 0 0 auto;
+  padding: .34rem .8rem;
+  border-radius: 999px;
+  border: 1px solid #8fd0a8;
+  background: linear-gradient(180deg, #eafaf0, #d3f0de);
+  color: #14532d;
+  font: inherit; font-weight: 800; font-size: .76rem;
+  box-shadow: 0 2px 4px rgba(16, 90, 50, .14), inset 0 1px 0 #fff;
+}
+.ok-pill:active { transform: translateY(1px); }
+.ok-row .mini-x {
+  width: 34px; height: 34px; padding: 0; flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid #fecdd3;
+  background: #ffe4e6;
+  color: #f43f5e;
+  font-size: .95rem; line-height: 1;
+  box-shadow: 0 2px 4px rgba(244, 63, 94, .16), inset 0 1px 0 #fff;
+}
+.geo-coords { margin: .5rem 0 0; font-size: .78rem; color: #16a34a; font-weight: 700; }
+.geo-coords #geo-latlng { color: #4b7a5e; font-weight: 600; direction: ltr; display: inline-block; }
+.geo-coords a { color: #0a4fd0; text-decoration: underline; }
+
+html.dark .ok-row {
+  background: linear-gradient(180deg, #123528, #0d2a20);
+  border-color: #245c43;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+html.dark .ok-thumb { border-color: #245c43; }
+html.dark .ok-ico { color: #4ade80; }
+html.dark .ok-text b { color: #9ff0c2; }
+html.dark .ok-text small { color: #6fa98a; }
+html.dark .ok-pill {
+  background: linear-gradient(180deg, #1b4a36, #123526);
+  border-color: #2f7d59;
+  color: #a7f3c9;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+html.dark .ok-row .mini-x {
+  background: #3a1020; border-color: #6b1f3a; color: #ff9ab3;
+}
+html.dark .geo-coords { color: #4ade80; }
+html.dark .geo-coords #geo-latlng { color: #6fa98a; }
+html.dark .geo-coords a { color: #2fdcf0; }
+.dish-chips .dish-other {
+  flex: 0 0 100%;
+  margin: .1rem 0 .35rem;
+  width: 100%;
+}
+
+/* =====================  v123 — شيت اختيار الساعة  ===================== */
+.time-pick {
+  width: 100%;
+  margin-top: .3rem;
+  padding: .7rem .75rem;
+  font: inherit;
+  font-weight: 400;
+  text-align: start;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+html.dark .time-pick { background: #17242c; }
+.time-pick:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
+
+body.sheet-open { overflow: hidden; }
+
+.time-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: #2f2f2f;
+  color: #f2f2f2;
+}
+
+.time-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .85rem 1rem;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.time-sheet-title { font-size: .95rem; font-weight: 600; color: #bdbdbd; }
+.time-sheet-cancel {
+  font: inherit;
+  font-size: .85rem;
+  color: #f2f2f2;
+  background: rgba(255,255,255,.08);
+  border: 0;
+  border-radius: 999px;
+  padding: .35rem .9rem;
+  cursor: pointer;
+}
+
+.time-sheet-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.time-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: .95rem 1rem;
+  font: inherit;
+  font-size: 1rem;
+  color: #f2f2f2;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+  cursor: pointer;
+}
+.time-opt:active { background: rgba(255,255,255,.06); }
+.time-opt-text { flex: 1; }
+.time-opt-ico { margin-inline-start: .3rem; }
+.time-opt-radio {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(255,255,255,.4);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.time-opt.is-on .time-opt-radio { border-color: #3d7bff; }
+.time-opt.is-on .time-opt-radio::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #3d7bff;
+}
