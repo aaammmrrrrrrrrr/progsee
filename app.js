@@ -1177,6 +1177,26 @@ const FIELD_OVERRIDES = {
     },
     details: { placeholder: 'مثال عملت صيانة قبل كده والمشكلة متكررة' },
   },
+  'maintenance/cameras': {
+    problem: {
+      label: 'المشكلة في إيه؟',
+      options: [
+        'الكاميرات فاصلة',
+        'الجهاز مش بيسجّل',
+        'الصورة مش واضحة أو بالليل مش باينة',
+        'مش عارف أتفرج من الموبايل',
+        'كاميرا مفيهاش صورة',
+        'الهارد مليان أو بايظ',
+        'غير ذلك',
+      ],
+    },
+    details: { placeholder: 'مثال: نوع الـ DVR ونوع الكاميرات خارجي ولا داخلي وحجم الهارد' },
+  },
+};
+
+// خانات مش عايزينها في قسم معين
+const FIELD_DROP = {
+  'maintenance/cameras': ['materials'],
 };
 
 function fieldFor(field) {
@@ -1186,7 +1206,20 @@ function fieldFor(field) {
 }
 
 // الكروت: اسم العميل / تفاصيل القسم / سؤالين بس (زي ترابيزة ولا حائط)
-function buildFieldCards(fields, service) {
+function buildFieldCards(rawFields, service) {
+  const serviceKey = (service && service.id) || '';
+  const drop = FIELD_DROP[serviceKey] || [];
+  const fields = rawFields.filter((f) => !drop.includes(f.field_key));
+  // خانات ضفناها من الكود ومش في الداتابيز
+  const ovScope = FIELD_OVERRIDES[serviceKey] || {};
+  Object.keys(ovScope).forEach((key) => {
+    const ov = ovScope[key];
+    if (!ov || !Array.isArray(ov.options)) return;
+    if (fields.some((f) => f.field_key === key)) return;
+    const extra = { field_key: key, field_type: 'select', label: ov.label || key, options: ov.options, is_required: false };
+    const at = fields.findIndex((f) => f.field_key === 'details');
+    if (at >= 0) fields.splice(at, 0, extra); else fields.push(extra);
+  });
   const nameField = fields.find((f) => f.field_key === 'customer_name');
   const twoOpt = fields.filter((f) => f.field_type === 'select' && Array.isArray(f.options) && f.options.length === 2);
   const rest = fields.filter((f) => f !== nameField && !twoOpt.includes(f));
@@ -1785,6 +1818,18 @@ function collectAnswers() {
     if (f.is_required && !value) firstError = firstError || `اكتب ${f.label}.`;
     if (value) answers[f.field_key] = value;
   }
+
+  // خانات الشرائح اللي ضفناها من الكود
+  const ovScope = FIELD_OVERRIDES[serviceId] || {};
+  Object.keys(ovScope).forEach((key) => {
+    if (fields.some((f) => f.field_key === key)) return;
+    const on = document.querySelector(`#flow-form [data-chip-group="${key}"] .chip.is-on`);
+    if (!on) return;
+    const other = document.querySelector(`#flow-form [data-dish-other="${key}"]`);
+    const typed = other ? String(other.value || '').trim() : '';
+    if (on.dataset.chip === 'غير ذلك') { if (typed) answers[key] = typed; }
+    else answers[key] = on.dataset.chip;
+  });
 
   if (isDishFlow()) {
     ['network_name', 'problem'].forEach((key) => {
