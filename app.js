@@ -173,6 +173,20 @@ function isTechScreen() {
 
 let authMode = 'customer';
 
+// الوضع اللي دخل بيه المستخدم: عميل ولا فني
+let sessionMode = null;
+try { sessionMode = localStorage.getItem('fixit-mode'); } catch (e) { sessionMode = null; }
+
+function setSessionMode(mode) {
+  sessionMode = mode === 'technician' ? 'technician' : 'customer';
+  try { localStorage.setItem('fixit-mode', sessionMode); } catch (e) { /* مش مشكلة */ }
+}
+
+function currentMode() {
+  if (sessionMode === 'technician' || sessionMode === 'customer') return sessionMode;
+  return profile && profile.role === 'technician' ? 'technician' : 'customer';
+}
+
 function openAuth(mode) {
   authMode = mode === 'technician' ? 'technician' : 'customer';
   const tech = authMode === 'technician';
@@ -566,12 +580,13 @@ function fillAccount() {
   const name = (profile.full_name || '').trim();
   put('account-name', name);
   put('account-phone', profile.phone);
-  put('account-kind', profile.is_admin ? 'مدير' : (profile.role === 'technician' ? 'فني' : 'عميل'));
-  put('account-role', profile.is_admin ? 'مدير النظام' : (profile.role === 'technician' ? 'فني صيانة' : 'عميل'));
+  const techMode = currentMode() === 'technician';
+  put('account-kind', profile.is_admin ? 'مدير' : (techMode ? 'فني' : 'عميل'));
+  put('account-role', profile.is_admin ? 'مدير النظام' : (techMode ? 'فني صيانة' : 'عميل'));
   renderPushState().catch(() => {});
   const spCard = document.getElementById('specialties-card');
   if (spCard) {
-    const isTech = profile.role === 'technician';
+    const isTech = techMode;
     spCard.classList.toggle('hidden', !isTech);
     if (isTech) renderSpecialtiesForm();
   }
@@ -1915,13 +1930,13 @@ let notifications = [];
 let notifPoll = null;
 
 function myRoleChip() {
-  const tech = profile && profile.role === 'technician';
+  const tech = currentMode() === 'technician';
   return `<span class="role-chip ${tech ? 'is-tech' : 'is-cust'}">${tech ? 'فني' : 'عميل'}</span>`;
 }
 
 function notifItemHtml(row) {
   const unread = !row.read_at;
-  const tech = profile && profile.role === 'technician';
+  const tech = currentMode() === 'technician';
   return `
     <div class="notif-item ${unread ? 'is-unread' : ''} ${tech ? 'is-tech' : 'is-cust'}">
       <div class="notif-item-top">
@@ -1938,8 +1953,8 @@ function renderNotifs() {
   if (chip) {
     if (profile) {
       chip.classList.remove('hidden');
-      chip.className = `role-chip ${profile.role === 'technician' ? 'is-tech' : 'is-cust'}`;
-      chip.textContent = profile.role === 'technician' ? 'فني' : 'عميل';
+      chip.className = `role-chip ${currentMode() === 'technician' ? 'is-tech' : 'is-cust'}`;
+      chip.textContent = currentMode() === 'technician' ? 'فني' : 'عميل';
     } else {
       chip.classList.add('hidden');
     }
@@ -2127,36 +2142,42 @@ async function signIn(event) {
   submit.disabled = true;
   submit.textContent = 'بيدخل...';
   let lastError = null;
-  let wrongRole = false;
+  let fallbackEmail = null;
   for (const email of emails) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) { lastError = error; continue; }
     const { data: { session } } = await supabase.auth.getSession();
     const { data: prof } = await supabase
       .from('profiles').select('role').eq('id', session.user.id).maybeSingle();
-    const isTech = prof && prof.role === 'technician';
-    const ok = mode === 'technician' ? isTech : !isTech;
-    if (ok) {
+    const isTech = !!(prof && prof.role === 'technician');
+    const matches = prof ? (mode === 'technician' ? isTech : !isTech) : false;
+    if (matches) {
       submit.disabled = false;
       submit.textContent = 'تسجيل دخول';
+      setSessionMode(mode);
       await boot();
       return;
     }
-    wrongRole = true;
+    // الحساب موجود بس بالنوع التاني: بنحتفظ بيه كبديل ونكمل ندور
+    if (!fallbackEmail) fallbackEmail = email;
     await supabase.auth.signOut();
   }
+
+  // مفيش حساب بالنوع المطلوب، بس فيه حساب بنفس الرقم: بندخل بيه بالوضع اللي اختاره
+  if (fallbackEmail) {
+    const { error } = await supabase.auth.signInWithPassword({ email: fallbackEmail, password });
+    if (!error) {
+      submit.disabled = false;
+      submit.textContent = 'تسجيل دخول';
+      setSessionMode(mode);
+      await boot();
+      return;
+    }
+  }
+
   submit.disabled = false;
   submit.textContent = 'تسجيل دخول';
-
-  if (wrongRole) {
-    errorBox.textContent = mode === 'technician'
-      ? 'الرقم ده مسجل كعميل. اعمل حساب فني جديد بنفس الرقم.'
-      : 'الرقم ده مسجل كفني. اعمل حساب عميل جديد بنفس الرقم.';
-    return;
-  }
-  if (lastError) {
-    errorBox.textContent = mapError(lastError);
-  }
+  if (lastError) errorBox.textContent = mapError(lastError);
 }
 
 let pendingRole = 'customer';
@@ -2332,11 +2353,13 @@ function raceTimeout(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
 
-async function signOut() {
+async function signOut(options) {
+  const noReload = !!(options && options.noReload);
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
+    if (noReload) { goHome(); return; }
     try {
       window.location.replace(window.location.pathname + '?out=' + Date.now());
     } catch (error) {
@@ -2344,7 +2367,7 @@ async function signOut() {
     }
   };
   // شبكة أمان: الخروج لازم يحصل في كل الأحوال
-  setTimeout(finish, 5000);
+  if (!noReload) setTimeout(finish, 5000);
 
   // نشيل اشتراك الإشعارات بتاع الحساب ده قبل الخروج
   try {
@@ -2366,6 +2389,8 @@ async function signOut() {
     };
     drop(localStorage);
     drop(sessionStorage);
+    localStorage.removeItem('fixit-mode');
+    sessionMode = null;
   } catch (error) { /* مش مشكلة */ }
 
   profile = null;
@@ -2411,14 +2436,12 @@ async function boot() {
   }
 
   $('#user-name').textContent = profile.full_name;
-  $('#user-role').textContent = profile.is_admin ? 'مدير' : (profile.role === 'technician' ? 'فني' : 'عميل');
+  $('#user-role').textContent = profile.is_admin ? 'مدير' : (currentMode() === 'technician' ? 'فني' : 'عميل');
 
-  if (profile.role === 'technician') {
+  if (currentMode() === 'technician') {
     await loadCatalog().catch(() => {});
     renderSpecialtiesForm();
-    // بيفتح على صفحة البداية (أنا عميل / أنا فني / نصائح / الإبلاغ / تثبيت)
-    showView('customer-view');
-    showHomePart('home');
+    showView('technician-view');
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
     askPushOnce().catch(() => {});
   } else {
@@ -2449,7 +2472,7 @@ function wireEvents() {
   if (formProfile) formProfile.addEventListener('submit', saveProfile);
   const profileGov = $('#profile-gov');
   if (profileGov) profileGov.addEventListener('change', () => fillProfileAreas(profileGov.value));
-  $('#btn-signout').addEventListener('click', signOut);
+  $('#btn-signout').addEventListener('click', () => signOut());
   $('#btn-theme').addEventListener('click', () => {
     applyTheme(!document.documentElement.classList.contains('dark'));
   });
@@ -2511,8 +2534,15 @@ function wireEvents() {
     btn.addEventListener('click', () => setAdminRange(btn.dataset.range));
   });
   $('#form-specialties').addEventListener('submit', saveSpecialties);
-  $('#btn-start-order').addEventListener('click', () => {
+  $('#btn-start-order').addEventListener('click', async () => {
     if (!profile) { openAuth('customer'); return; }
+    if (currentMode() === 'technician') {
+      setSessionMode('customer');
+      showView('customer-view');
+      showHomePart('dash');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     showView('customer-view');
     showHomePart('dash');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2606,10 +2636,16 @@ function wireEvents() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   document.querySelectorAll('[data-home]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const part = btn.dataset.home;
       if (part === 'tech') {
-        if (profile && profile.role === 'technician') { showView('technician-view'); return; }
+        if (profile) {
+          setSessionMode('technician');
+          showView('technician-view');
+          Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
         openAuth('technician');
         return;
       }
