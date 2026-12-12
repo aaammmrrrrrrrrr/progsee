@@ -394,15 +394,18 @@ function setBottomNav(visible) {
 }
 
 function showHomePart(part) {
-  setBottomNav(part === 'home' || part === 'account');
+  setBottomNav(part === 'home' || part === 'account' || part === 'orders');
   document.body.classList.toggle('on-home', part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
   $('#report-view').classList.toggle('hidden', part !== 'report');
+  const ordersView = $('#orders-view');
+  if (ordersView) ordersView.classList.toggle('hidden', part !== 'orders');
   const accountView = $('#account-view');
   if (accountView) accountView.classList.toggle('hidden', part !== 'account');
   if (part === 'account') fillAccount();
   if (part === 'report') loadSupportThread();
+  if (part === 'orders') loadCustomerOrders();
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -417,6 +420,13 @@ function fillAccount() {
   put('account-phone', profile.phone);
   put('account-kind', profile.is_admin ? 'مدير' : (profile.role === 'technician' ? 'فني' : 'عميل'));
   put('account-role', profile.is_admin ? 'مدير النظام' : (profile.role === 'technician' ? 'فني صيانة' : 'عميل'));
+  renderPushState().catch(() => {});
+  const spCard = document.getElementById('specialties-card');
+  if (spCard) {
+    const isTech = profile.role === 'technician';
+    spCard.classList.toggle('hidden', !isTech);
+    if (isTech) renderSpecialtiesForm();
+  }
   const avatar = document.getElementById('account-avatar');
   if (avatar) avatar.textContent = name ? name.charAt(0) : '؟';
 }
@@ -1141,67 +1151,94 @@ function pushHint() {
 }
 
 async function renderPushState() {
-  const stateBox = $('#notif-state');
-  if (!stateBox) return;
-  const enableBtn = $('#notif-enable');
-  const disableBtn = $('#notif-disable');
-  const hintBox = $('#notif-hint');
+  const toggle = $('#account-notifs');
+  if (!toggle) return;
 
   const supported = PUSH_SUPPORT.usable;
   const permission = PUSH_SUPPORT.hasApi ? Notification.permission : 'default';
   const subscription = supported && permission === 'granted' ? await currentPushSubscription() : null;
   const on = Boolean(subscription) && permission === 'granted';
 
-  stateBox.textContent = on ? 'مفعّلة' : 'مقفولة';
-  stateBox.classList.toggle('is-on', on);
-  stateBox.classList.toggle('is-off', !on);
-  hintBox.textContent = on
-    ? 'هيوصلك تنبيه على الموبايل أول ما ينزل طلب في تخصصك.'
-    : pushHint();
-  enableBtn.classList.toggle('hidden', on || !supported || permission === 'denied');
-  disableBtn.classList.toggle('hidden', !on);
+  toggle.textContent = on ? 'مفعّل' : 'مقفول';
+  toggle.classList.toggle('is-on', on);
+  toggle.dataset.on = on ? '1' : '0';
+}
+
+// أول ما التطبيق يفتح بيسأل على الإشعارات، والمستخدم يختار يقبل أو يرفض.
+let pushAsked = false;
+async function askPushOnce() {
+  if (pushAsked) return;
+  pushAsked = true;
+  if (!profile || !PUSH_SUPPORT.usable) return;
+  if (!('Notification' in window)) return;
+  if (Notification.permission !== 'default') {
+    await syncPushOnBoot().catch(() => {});
+    renderPushState().catch(() => {});
+    return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === 'granted') {
+      await subscribePush(true);
+    }
+  } catch (error) {
+    // المستخدم رفض أو المتصفح مش سامح — الزرار في حسابي بيفضل شغال.
+  }
+  renderPushState().catch(() => {});
+}
+
+async function subscribePush(silent = false) {
+  if (!profile) return false;
+  if (!PUSH_SUPPORT.usable) {
+    if (!silent) toast(pushHint(), 'error');
+    return false;
+  }
+  const publicKey = await getVapidPublicKey();
+  if (!publicKey) {
+    if (!silent) toast('الإشعارات لسه مش متظبطة على السيرفر. جرّب تاني بعد شوية.', 'error');
+    return false;
+  }
+  const registration = await readyRegistration();
+  if (!registration) {
+    if (!silent) toast('الإشعارات مش جاهزة على المتصفح ده. اعمل تحديث للصفحة وجرب تاني.', 'error');
+    return false;
+  }
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    });
+  }
+  const saved = await savePushSubscription(subscription, silent);
+  await renderPushState();
+  if (saved && !silent) toast('الإشعارات اتفعلت.');
+  return Boolean(saved);
 }
 
 async function enablePush() {
-  if (!profile || profile.role !== 'technician') return;
+  if (!profile) return;
   if (!PUSH_SUPPORT.usable) {
     toast(pushHint(), 'error');
     await renderPushState();
     return;
   }
-  const button = $('#notif-enable');
-  button.disabled = true;
+  const toggle = $('#account-notifs');
+  if (toggle) toggle.disabled = true;
   try {
-    const permission = await Notification.requestPermission();
+    const permission = Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission();
     if (permission !== 'granted') {
       await renderPushState();
       toast('الإشعارات لسه مقفولة. لازم تسمح للمتصفح الأول.', 'error');
       return;
     }
-    const publicKey = await getVapidPublicKey();
-    if (!publicKey) {
-      toast('الإشعارات لسه مش متظبطة على السيرفر. جرّب تاني بعد شوية.', 'error');
-      return;
-    }
-    const registration = await readyRegistration();
-    if (!registration) {
-      toast('الإشعارات مش جاهزة على المتصفح ده. اعمل تحديث للصفحة وجرب تاني.', 'error');
-      return;
-    }
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-    }
-    const saved = await savePushSubscription(subscription);
-    await renderPushState();
-    if (saved) toast('الإشعارات اتفعلت. هتوصلك أول ما يجي طلب في تخصصك.');
+    await subscribePush();
   } catch (error) {
     toast('مش قادر أفعّل الإشعارات على المتصفح ده.', 'error');
   } finally {
-    button.disabled = false;
+    if (toggle) toggle.disabled = false;
   }
 }
 
@@ -1222,7 +1259,7 @@ async function disablePush() {
 // بيتنادى مع كل دخول: لو الإشعارات مسموحة، بيتأكد إن الاشتراك متسجل
 // (بيمسك حالة تغيّر الاشتراك من المتصفح من غير ما يزعج المستخدم).
 async function syncPushOnBoot() {
-  if (!profile || profile.role !== 'technician') return;
+  if (!profile) return;
   if (!PUSH_SUPPORT.usable || Notification.permission !== 'granted') return;
   try {
     const publicKey = await getVapidPublicKey();
@@ -1662,12 +1699,15 @@ async function boot() {
     renderSpecialtiesForm();
     showView('technician-view');
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
-    renderPushState().catch(() => {});
-    syncPushOnBoot().then(() => renderPushState()).catch(() => {});
+    askPushOnce().catch(() => {});
   } else {
     showView('customer-view');
     await loadCatalog().catch(() => {});
     await loadCustomerOrders();
+    document.body.classList.remove('on-home');
+    setBottomNav(true);
+    startFlow();
+    askPushOnce().catch(() => {});
   }
 
   if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
@@ -1756,6 +1796,45 @@ function wireEvents() {
     if (!profile) { openAuth('customer'); return; }
     startFlow();
   });
+  // اللوجو يفتح حسابي (الرئيسية مابقاش فيها شريط سفلي)
+  const logoBtn = document.querySelector('.topbar-logo');
+  if (logoBtn) logoBtn.addEventListener('click', () => {
+    if (!profile) return;
+    showView('customer-view');
+    showHomePart('account');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  const techMenu = $('#tech-orders-menu');
+  const techBack = $('#tech-orders-back');
+  const techLists = { open: 'tech-open-orders', active: 'tech-active-orders', done: 'tech-done-orders' };
+  document.querySelectorAll('[data-tech-tab]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const key = row.dataset.techTab;
+      if (techMenu) techMenu.classList.add('hidden');
+      if (techBack) techBack.classList.remove('hidden');
+      Object.entries(techLists).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', k !== key);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+  if (techBack) techBack.addEventListener('click', () => {
+    techBack.classList.add('hidden');
+    if (techMenu) techMenu.classList.remove('hidden');
+    Object.values(techLists).forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  const ordersNew = $('#orders-new');
+  if (ordersNew) ordersNew.addEventListener('click', () => {
+    if (!profile) { openAuth('customer'); return; }
+    startFlow();
+  });
   document.querySelectorAll('[data-home]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const part = btn.dataset.home;
@@ -1801,8 +1880,11 @@ function wireEvents() {
     toast('افتح القائمة في المتصفح واختار «إضافة إلى الشاشة الرئيسية».');
   });
   $('#flow-back').addEventListener('click', flowBack);
-  $('#notif-enable').addEventListener('click', enablePush);
-  $('#notif-disable').addEventListener('click', disablePush);
+  const notifToggle = $('#account-notifs');
+  if (notifToggle) notifToggle.addEventListener('click', () => {
+    if (notifToggle.dataset.on === '1') disablePush();
+    else enablePush();
+  });
   $('#btn-bell').addEventListener('click', openNotifs);
   $('#notif-mark-read').addEventListener('click', markAllNotifsRead);
   $('#form-broadcast').addEventListener('submit', sendBroadcast);

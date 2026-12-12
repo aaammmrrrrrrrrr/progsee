@@ -154,6 +154,14 @@
       </div>
     </div>
 
+    <div id="orders-view" class="hidden">
+      <div class="flow-head">
+        <strong>طلباتي</strong>
+        <button class="btn btn-primary btn-sm" id="orders-new" type="button">اطلب فني</button>
+      </div>
+      <div id="customer-orders"></div>
+    </div>
+
     <div id="tips-view" class="hidden">
       <div class="flow-head">
         <strong>نصائح مهمة</strong>
@@ -223,49 +231,54 @@
           <div class="account-row"><span>الموبايل</span><b id="account-phone">—</b></div>
           <div class="account-row"><span>نوع الحساب</span><b id="account-kind">—</b></div>
           <div class="account-row"><span>الوضع الليلي</span><button id="account-theme" class="btn btn-sm account-theme-btn" type="button">مفعّل</button></div>
+          <div class="account-row"><span>الإشعارات</span><button id="account-notifs" class="btn btn-sm account-theme-btn" type="button">مقفول</button></div>
         </div>
       </div>
+      <details class="card hidden" id="specialties-card">
+        <summary>التخصصات</summary>
+        <p class="muted" id="tech-specialties-current"></p>
+        <form id="form-specialties">
+          <div id="tech-specialties" class="chips"></div>
+          <button id="tech-specialties-save" class="btn btn-primary btn-sm" type="submit">حفظ التخصصات</button>
+        </form>
+      </details>
+
       <button class="btn btn-primary account-out" id="account-logout" type="button">تسجيل الخروج</button>
     </div>
 </section>
 
   <section id="technician-view" class="hidden">
 
-    <div class="card notif-card">
-      <div class="notif-head">
-        <strong>الإشعارات</strong>
-        <span id="notif-state" class="notif-state is-off">مقفولة</span>
+    <div class="card tech-orders-card">
+      <div class="tech-orders-head">
+        <strong>الطلبات</strong>
+        <button class="btn btn-quiet btn-sm" data-action="refresh" type="button">تحديث</button>
       </div>
-      <p id="notif-hint" class="notif-hint">فعّل الإشعارات عشان تعرف بالطلبات الجديدة من غير ما تفضل تفتح التطبيق.</p>
-      <div class="card-actions">
-        <button id="notif-enable" class="btn btn-primary btn-sm" type="button">فعّل الإشعارات</button>
-        <button id="notif-disable" class="btn btn-ghost btn-sm hidden" type="button">اقفل الإشعارات</button>
+
+      <div id="tech-orders-menu">
+        <button class="tech-order-row" data-tech-tab="open" type="button">
+          <span class="tech-order-name">تحت التنفيذ</span>
+          <span id="count-open" class="count-pill">0</span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="tech-order-row" data-tech-tab="active" type="button">
+          <span class="tech-order-name">جاري التنفيذ</span>
+          <span id="count-active" class="count-pill">0</span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="tech-order-row" data-tech-tab="done" type="button">
+          <span class="tech-order-name">تم التنفيذ</span>
+          <span id="count-done" class="count-pill">0</span>
+          <span class="home-chev">‹</span>
+        </button>
       </div>
-    </div>
 
-    <details class="card" id="specialties-card">
-      <summary>تخصصاتي: <span id="tech-specialties-current"></span></summary>
-      <form id="form-specialties">
-        <div id="tech-specialties" class="chips"></div>
-        <button id="tech-specialties-save" class="btn btn-primary btn-sm" type="submit">حفظ التخصصات</button>
-      </form>
-    </details>
+      <button id="tech-orders-back" class="auth-back hidden" type="button">رجوع للقائمة</button>
 
-    <div class="section-head">
-      <h2>طلبات متاحة <span id="count-open" class="count-pill">0</span></h2>
-      <button class="btn btn-quiet btn-sm" data-action="refresh" type="button">تحديث</button>
+      <div id="tech-open-orders" class="hidden"></div>
+      <div id="tech-active-orders" class="hidden"></div>
+      <div id="tech-done-orders" class="hidden"></div>
     </div>
-    <div id="tech-open-orders"></div>
-
-    <div class="section-head">
-      <h2>طلبات قيد التنفيذ <span id="count-active" class="count-pill">0</span></h2>
-    </div>
-    <div id="tech-active-orders"></div>
-
-    <div class="section-head">
-      <h2>طلبات مكتملة <span id="count-done" class="count-pill">0</span></h2>
-    </div>
-    <div id="tech-done-orders"></div>
   </section>
 
   <section id="admin-view" class="hidden">
