@@ -792,7 +792,7 @@ code {
 }
 .hero-copy {
   position: absolute;
-  top: 46%;
+  top: 55%;
   transform: translateY(-50%);
   right: 1.1rem;
   left: auto;
@@ -1299,7 +1299,9 @@ body:not(.on-home) #topbar:not(.hidden)::after {
 body:not(.on-home) #topbar:not(.hidden) .topbar-inner {
   position: relative;
   z-index: 2;
-  padding-top: .35rem;
+  height: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
   padding-bottom: .3rem;
 }
 html:not(.dark) body:not(.on-home) #topbar:not(.hidden) .topbar-name { color: var(--text); }
@@ -1361,4 +1363,94 @@ body.is-auth::after {
   font-size: .9rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* ---------- لوجو التطبيق في الشريط العلوي ---------- */
+.topbar-logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  align-self: center;
+  object-fit: cover;
+  box-shadow: 0 2px 8px -3px rgba(0, 0, 0, .55);
+}
+body.on-home #topbar .topbar-user { align-items: center; }
+body.on-home #topbar .topbar-inner { padding-top: 2.8rem; }
+
+/* الاسم والدور اتشالوا من الشريط العلوي، واللوجو واخد مكانهم */
+#topbar .topbar-name, #topbar .topbar-role { display: none; }
+#topbar .topbar-logo { width: 52px; height: 52px; }
+
+/* نزول بسيط لمحتوى الشريط العلوي */
+body:not(.on-home) #topbar .topbar-inner { transform: translateY(16px); }
+
+/* ===== جرس الإشعارات: دايره غامقه والجرس فاتح ===== */
+#topbar .bell {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #0e1d36;
+  border: 1.5px solid rgba(255, 255, 255, .16);
+  color: #f5ecc0;
+  box-shadow: none;
+}
+#topbar .bell .bell-icon { width: 22px; height: 22px; }
+
+/* ===== الشريط العلوي: الجرس بس، قصاد اللوجو على الشمال ===== */
+#topbar #btn-theme,
+#topbar #btn-signout { display: none !important; }
+#topbar .topbar-actions {
+  position: absolute;
+  left: .9rem;
+  right: auto;
+  top: 48px;
+  gap: 0;
+}
+body.on-home #topbar { min-height: 0; }
+/* الصفحات الداخلية: الشريط متزحزح 16px لتحت، فالجرس بيتعاد ضبطه */
+body:not(.on-home) #topbar:not(.hidden) .topbar-actions { top: 32px; }
+
+/* ===== جرس الإشعارات: دايره 3D والجرس فاتح ===== */
+#topbar .bell {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, #24466f 0%, #10203a 55%, #071122 100%);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #f7edc2;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, .30),
+    inset 0 -3px 7px rgba(0, 0, 0, .70),
+    0 7px 14px -5px rgba(0, 0, 0, .75),
+    0 2px 3px rgba(0, 0, 0, .45);
+}
+#topbar .bell .bell-icon {
+  width: 23px;
+  height: 23px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .55)) drop-shadow(0 0 6px rgba(247, 237, 194, .25));
+}
+#topbar .bell:active { transform: translateY(1px); }
+
+/* ===== زر الوضع الليلي في حسابي ===== */
+.account-theme-btn {
+  background: #fff;
+  color: var(--brand);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: .2rem .8rem;
+  font-weight: 700;
+  font-size: .8rem;
+  min-width: 64px;
+}
+html.dark .account-theme-btn {
+  background: rgba(255, 255, 255, .08);
+  color: #cfe0ff;
+  border-color: rgba(255, 255, 255, .22);
 }

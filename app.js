@@ -375,6 +375,8 @@ function applyTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
   const btn = $('#btn-theme');
   if (btn) btn.innerHTML = dark ? SUN_SVG : MOON_SVG;
+  const accBtn = $('#account-theme');
+  if (accBtn) accBtn.textContent = dark ? 'مفعّل' : 'مقفول';
   try { localStorage.setItem('fixit-theme-v2', dark ? 'dark' : 'light'); } catch (e) { /* مش مشكلة */ }
 }
 
@@ -1567,6 +1569,10 @@ function wireEvents() {
   $('#form-signup').addEventListener('submit', signUp);
   $('#btn-signout').addEventListener('click', signOut);
   $('#btn-theme').addEventListener('click', () => {
+    applyTheme(!document.documentElement.classList.contains('dark'));
+  });
+  const accTheme = $('#account-theme');
+  if (accTheme) accTheme.addEventListener('click', () => {
     applyTheme(!document.documentElement.classList.contains('dark'));
   });
   $('#btn-admin-panel').addEventListener('click', () => {
