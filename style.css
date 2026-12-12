@@ -2859,12 +2859,13 @@ html.dark .map-frame { filter: invert(.9) hue-rotate(185deg) saturate(1.15) brig
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: #001848;
+  background: #001964;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: opacity .45s ease;
 }
+
 #app-splash img {
   width: 100%;
   height: 100%;
