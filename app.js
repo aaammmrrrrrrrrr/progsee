@@ -581,6 +581,11 @@ async function submitOrder(event) {
   const description = `${service.name || 'طلب'} — ${summary}`.slice(0, 1900);
   const address = `${govName} - ${areaName} - ${addressText}`.slice(0, 290);
 
+  if (await isPhoneBanned(profile.phone)) {
+    errorBox.textContent = 'الرقم ده محظور. كلم الإدارة.';
+    return;
+  }
+
   submit.disabled = true;
   submit.textContent = 'بيبعت...';
 
@@ -1425,6 +1430,13 @@ function wireEvents() {
   $('#btn-admin-areas-back').addEventListener('click', closeAdminAreas);
   $('#btn-admin-messages-back').addEventListener('click', closeAdminMessages);
   $('#btn-admin-tech-back').addEventListener('click', closeAdminTechnicians);
+  $('#btn-admin-cust-back').addEventListener('click', closeAdminCustomers);
+  $('#btn-admin-banned-back').addEventListener('click', closeAdminBanned);
+  $('#btn-banned-add').addEventListener('click', adminBanNumber);
+  $('#admin-cust-search').addEventListener('input', (e) => {
+    adminCustSearch = e.target.value;
+    renderAdminCustomers();
+  });
   $('#admin-tech-search').addEventListener('input', (e) => {
     adminTechSearch = e.target.value;
     renderAdminTechnicians();
@@ -1503,6 +1515,12 @@ function wireEvents() {
     const svcBtn = event.target.closest('[data-flow-service]');
     if (svcBtn) { openForm(svcBtn.dataset.flowService); return; }
 
+    const unbanBtn = event.target.closest('[data-unban]');
+    if (unbanBtn) {
+      adminUnban(unbanBtn.dataset.unban);
+      return;
+    }
+
     const replyBtn = event.target.closest('[data-reply-send]');
     if (replyBtn) {
       adminSendReply(replyBtn.dataset.replySend, replyBtn);
@@ -1545,6 +1563,10 @@ function wireEvents() {
         openAdminMessages();
       } else if (adminBtn.dataset.admin === 'technicians') {
         openAdminTechnicians();
+      } else if (adminBtn.dataset.admin === 'customers') {
+        openAdminCustomers();
+      } else if (adminBtn.dataset.admin === 'banned') {
+        openAdminBanned();
       } else {
         toast('الشاشة دي جاية في الخطوة اللي بعدها.');
       }
@@ -1613,8 +1635,12 @@ async function loadAdminDashboard() {
   adminOrders = ordersRes.data || [];
   adminProfiles = profilesRes.error ? [] : (profilesRes.data || []);
 
-  const supportRes = await supabase.from('support_messages').select('id').limit(1000);
+  const [supportRes, bannedRes] = await Promise.all([
+    supabase.from('support_messages').select('id').limit(1000),
+    supabase.from('banned_numbers').select('id').limit(1000),
+  ]);
   adminSupport = supportRes.error ? [] : (supportRes.data || []);
+  bannedRows = bannedRes.error ? [] : (bannedRes.data || []);
 
   renderAdminCards();
   renderAdminChart();
@@ -1626,6 +1652,7 @@ function adminCount(key) {
   if (key === 'technicians') return adminProfiles.filter((p) => p.role === 'technician').length;
   if (key === 'areas') return catalog.areas.length;
   if (key === 'messages') return adminSupport.length || null;
+  if (key === 'banned') return bannedRows.length;
   return null;
 }
 
@@ -1746,6 +1773,155 @@ function renderAdminChart() {
       <span>${esc(buckets[Math.floor((n - 1) / 2)].label)}</span>
       <span>${esc(buckets[n - 1].label)}</span>
     </div>`;
+}
+
+let adminCustRows = [];
+let adminCustSearch = '';
+let bannedRows = [];
+
+function hideAdminScreens() {
+  ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages', 'admin-technicians', 'admin-customers', 'admin-banned']
+    .forEach((id) => $(`#${id}`).classList.add('hidden'));
+}
+
+async function openAdminCustomers() {
+  hideAdminScreens();
+  $('#admin-customers').classList.remove('hidden');
+  await loadAdminCustomers();
+}
+
+function closeAdminCustomers() {
+  $('#admin-customers').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+async function loadAdminCustomers() {
+  const list = $('#admin-cust-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+  const [profilesRes, ordersRes] = await Promise.all([
+    supabase.from('profiles').select('id,full_name,phone,role,created_at').neq('role', 'technician').limit(1000),
+    supabase.from('orders').select('customer_id,status').limit(2000),
+  ]);
+  if (profilesRes.error) {
+    list.innerHTML = `<p class="error">${esc(mapError(profilesRes.error))}</p>`;
+    return;
+  }
+  const counts = {};
+  (ordersRes.data || []).forEach((o) => {
+    if (!o.customer_id) return;
+    counts[o.customer_id] = counts[o.customer_id] || { total: 0, done: 0 };
+    counts[o.customer_id].total += 1;
+    if (o.status === 'done') counts[o.customer_id].done += 1;
+  });
+  adminCustRows = (profilesRes.data || []).map((c) => ({
+    ...c,
+    total: (counts[c.id] || {}).total || 0,
+    done: (counts[c.id] || {}).done || 0,
+  }));
+  renderAdminCustomers();
+}
+
+function renderAdminCustomers() {
+  const list = $('#admin-cust-list');
+  const q = adminCustSearch.trim().toLowerCase();
+  const rows = adminCustRows
+    .filter((c) => (!q ? true : [c.full_name, c.phone].filter(Boolean).join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => b.total - a.total);
+
+  list.innerHTML = rows.length
+    ? rows.map((c) => `
+      <div class="area-row tech-row">
+        <div class="tech-main">
+          <strong>${esc(c.full_name || 'بدون اسم')}</strong>
+          ${c.phone ? `<a class="tech-phone" href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : '<small>مفيش رقم</small>'}
+        </div>
+        <div class="tech-stats">
+          <span class="tech-badge">${c.total} طلب</span>
+          <span class="tech-badge is-active">${c.done} خلص</span>
+        </div>
+      </div>`).join('')
+    : '<div class="empty">مفيش عملاء بالبحث ده.</div>';
+}
+
+async function openAdminBanned() {
+  hideAdminScreens();
+  $('#admin-banned').classList.remove('hidden');
+  await loadBanned();
+}
+
+function closeAdminBanned() {
+  $('#admin-banned').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+async function loadBanned() {
+  const list = $('#banned-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+  const { data, error } = await supabase
+    .from('banned_numbers')
+    .select('id,phone,reason,created_at')
+    .order('created_at', { ascending: false })
+    .limit(300);
+  if (error) {
+    list.innerHTML = `<p class="error">${esc(mapError(error))}</p>`;
+    return;
+  }
+  bannedRows = data || [];
+  list.innerHTML = bannedRows.length
+    ? bannedRows.map((b) => `
+      <div class="area-row">
+        <span class="area-name">${esc(b.phone)}</span>
+        <small class="muted">${esc(b.reason || '')}</small>
+        <button class="area-edit" data-unban="${b.id}" type="button">فك الحظر</button>
+      </div>`).join('')
+    : '<div class="empty">مفيش أرقام محظورة.</div>';
+}
+
+async function adminBanNumber() {
+  const errorBox = $('#banned-error');
+  const phoneInput = $('#banned-phone');
+  const reasonInput = $('#banned-reason');
+  errorBox.textContent = '';
+  const phone = phoneInput.value.replace(/[\s-]/g, '').trim();
+  if (!/^\+?[0-9]{8,15}$/.test(phone)) {
+    errorBox.textContent = 'الرقم مش مظبوط. اكتبه زي 01012345678.';
+    return;
+  }
+  const { error } = await supabase.from('banned_numbers').insert({
+    phone,
+    reason: reasonInput.value.trim() || null,
+    created_by: profile.id,
+  });
+  if (error) {
+    errorBox.textContent = mapError(error);
+    return;
+  }
+  phoneInput.value = '';
+  reasonInput.value = '';
+  toast('الرقم اتحظر.');
+  await loadBanned();
+}
+
+async function adminUnban(id) {
+  const { error } = await supabase.from('banned_numbers').delete().eq('id', id);
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  toast('اتفك الحظر.');
+  await loadBanned();
+}
+
+async function isPhoneBanned(phone) {
+  if (!phone) return false;
+  const clean = String(phone).replace(/[\s-]/g, '');
+  const { data, error } = await supabase
+    .from('banned_numbers')
+    .select('id')
+    .or(`phone.eq.${clean},phone.eq.${clean.replace(/^\+/, '')}`)
+    .limit(1);
+  if (error) return false;
+  return (data || []).length > 0;
 }
 
 let adminTechRows = [];

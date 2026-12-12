@@ -357,6 +357,36 @@
       <div id="admin-area-list"></div>
     </div>
 
+    <div id="admin-customers" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-cust-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>العملاء</strong>
+      </div>
+      <div class="card">
+        <input id="admin-cust-search" type="search" placeholder="ابحث بالاسم أو الهاتف..." autocomplete="off">
+      </div>
+      <div id="admin-cust-list"></div>
+    </div>
+
+    <div id="admin-banned" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-banned-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>المحظورين</strong>
+      </div>
+      <div class="card">
+        <p class="muted">الرقم اللي هنا مش هيقدر يعمل طلب من التطبيق.</p>
+        <label>رقم الموبايل
+          <input id="banned-phone" type="tel" placeholder="01012345678" autocomplete="off">
+        </label>
+        <label>السبب (اختياري)
+          <input id="banned-reason" type="text" placeholder="مثال: طلبات وهمية" autocomplete="off">
+        </label>
+        <p id="banned-error" class="error"></p>
+        <button id="btn-banned-add" class="btn btn-primary" type="button">حظر الرقم</button>
+      </div>
+      <div id="banned-list"></div>
+    </div>
+
     <div id="admin-technicians" class="hidden">
       <div class="flow-head">
         <button id="btn-admin-tech-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
