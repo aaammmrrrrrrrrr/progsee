@@ -1868,8 +1868,8 @@ async function boot() {
   if (profile.role === 'technician') {
     await loadCatalog().catch(() => {});
     renderSpecialtiesForm();
-    showView('technician-view');
-    setBottomNav(true);
+    // بيفتح على الصفحة الرئيسية مش على صفحة الطلبات
+    goHome();
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
     askPushOnce().catch(() => {});
   } else {
@@ -1964,7 +1964,9 @@ function wireEvents() {
   $('#form-specialties').addEventListener('submit', saveSpecialties);
   $('#btn-start-order').addEventListener('click', () => {
     if (!profile) { openAuth('customer'); return; }
-    startFlow();
+    showView('customer-view');
+    showHomePart('dash');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   // اللوجو يفتح حسابي (الرئيسية مابقاش فيها شريط سفلي)
   const logoBtn = document.querySelector('.topbar-logo');
@@ -2043,7 +2045,8 @@ function wireEvents() {
   const ordersNew = $('#orders-new');
   if (ordersNew) ordersNew.addEventListener('click', () => {
     if (!profile) { openAuth('customer'); return; }
-    startFlow();
+    showHomePart('spec');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   document.querySelectorAll('[data-home]').forEach((btn) => {
     btn.addEventListener('click', () => {
