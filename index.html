@@ -124,6 +124,24 @@
 
   <section id="customer-view" class="hidden">
 
+    <div id="dash-view" class="hidden">
+      <button class="dash-row dash-big" data-dash-new type="button">
+        <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span class="dash-text"><strong>طلب جديد</strong><small>اختار التخصص وابعت طلبك</small></span>
+        <span class="home-chev">‹</span>
+      </button>
+
+      <button class="dash-row dash-big" data-dash-orders="" type="button">
+        <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
+        <span class="dash-text"><strong>طلباتي</strong><small>متابعة طلباتك اللي تحت التنفيذ واللي خلصت</small></span>
+        <span class="home-chev">‹</span>
+      </button>
+    </div>
+
+    <div id="spec-view" class="hidden">
+      <div id="spec-grid" class="spec-grid"></div>
+    </div>
+
     <div id="home-view">
       <div class="home-cards">
         <button class="home-card is-primary" id="btn-start-order" type="button">
@@ -156,8 +174,11 @@
 
     <div id="orders-view" class="hidden">
       <div class="flow-head">
-        <strong>طلباتي</strong>
-        <button class="btn btn-primary btn-sm" id="orders-new" type="button">اطلب فني</button>
+        <strong id="orders-title">طلباتي</strong>
+        <span class="card-actions">
+          <button class="btn btn-quiet btn-sm hidden" id="orders-all" type="button">الكل</button>
+          <button class="btn btn-primary btn-sm" id="orders-new" type="button">اطلب فني</button>
+        </span>
       </div>
       <div id="customer-orders"></div>
     </div>

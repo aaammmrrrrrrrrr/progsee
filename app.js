@@ -330,14 +330,40 @@ async function loadCustomerOrders() {
   }
   await loadMyRatings(data);
   const names = await loadProfileNames(data.map((o) => o.technician_id));
-  box.innerHTML = data.map((order) => customerCard(order, names)).join('');
+  customerOrderNames = names;
+  updateDashCounts(data);
+  const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
+  box.innerHTML = shown.length
+    ? shown.map((order) => customerCard(order, names)).join('')
+    : '<div class="empty">مفيش طلبات في القسم ده.</div>';
+}
+
+let customerOrderNames = {};
+let ordersFilter = '';
+
+function matchesOrdersFilter(order, filter) {
+  if (filter === 'open') return order.status === 'open' || order.status === 'accepted';
+  if (filter === 'active') return order.status === 'in_progress';
+  if (filter === 'done') return order.status === 'done';
+  return true;
+}
+
+function updateDashCounts(list) {
+  const count = (fn) => list.filter(fn).length;
+  const set = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  };
+  set('dash-count-open', count((o) => matchesOrdersFilter(o, 'open')));
+  set('dash-count-active', count((o) => matchesOrdersFilter(o, 'active')));
+  set('dash-count-done', count((o) => matchesOrdersFilter(o, 'done')));
 }
 
 // ---------------------------------------------------------------
 //  v7 — فلو الطلب: أقسام ← خدمة ← فورم
 // ---------------------------------------------------------------
 const catalog = { categories: [], governorates: [], areas: [], fields: {} };
-const flow = { root: null, specialty: null, service: null };
+const flow = { root: null, specialty: null, service: null, specLabel: null };
 let draftValues = {};
 let draftPhotos = [];
 let draftCoords = null;
@@ -358,10 +384,87 @@ async function loadCatalog() {
   catalog.categories = cats.data || [];
   catalog.governorates = govs.data || [];
   catalog.areas = areas.data || [];
+  renderSpecGrid();
 }
 
 function childrenOf(parentId) {
   return catalog.categories.filter((c) => (c.parent_id || null) === parentId);
+}
+
+// ---------------------------------------------------------------
+//  شبكة التخصصات في الرئيسية
+// ---------------------------------------------------------------
+const ICO = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+const SPECIALTIES = [
+  { label: 'كاميرات مراقبة', names: ['كاميرات مراقبة', 'كاميرات'], ico: ICO('<path d="M3 8h3l2-2h6l2 2h5v11H3z"/><circle cx="12" cy="13" r="3.2"/>') },
+  { label: 'شاشة',           names: ['شاشة', 'شاشات'],              ico: ICO('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
+  { label: 'دش',             names: ['دش', 'دشوش'],                ico: ICO('<circle cx="15" cy="9" r="5"/><path d="M11.5 12.5 4 20M18 9h3M15 6V3"/>') },
+  { label: 'سباكة',          names: ['سباكة'],                      ico: ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>') },
+  { label: 'كهرباء',         names: ['كهرباء'],                     ico: ICO('<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>') },
+  { label: 'ساوند سيستم',    names: ['ساوند سيستم', 'ساوند'],       ico: ICO('<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>') },
+  { label: 'نجارة',          names: ['نجارة'],                      ico: ICO('<path d="M15 3l6 6-3 3-6-6z"/><path d="M12 6 3 15v6h6l9-9"/>') },
+  { label: 'أجهزة منزلية',   names: ['أجهزة منزلية', 'اجهزة منزلية'], ico: ICO('<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M7.5 7h.01"/>') },
+  { label: 'تكييف وتبريد',   names: ['تكييف وتبريد', 'تكييف'],      ico: ICO('<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>') },
+  { label: 'انتركم',         names: ['انتركم', 'إنتركم'],           ico: ICO('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>') },
+  { label: 'أسانسير',        names: ['أسانسير', 'اسانسير'],         ico: ICO('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 7v10M9.5 9.5 12 7l2.5 2.5M9.5 14.5 12 17l2.5-2.5"/>') },
+  { label: 'دهانات',         names: ['دهانات', 'نقاشة ودهانات'],   ico: ICO('<rect x="3" y="4" width="12" height="6" rx="2"/><path d="M15 7h4v5h-6v3"/><rect x="11" y="15" width="4" height="6" rx="1"/>') },
+  { label: 'صيانة موبايلات', names: ['صيانة موبايلات', 'موبايلات'], ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>') },
+  { label: 'كمبيوتر ولابتوب', names: ['كمبيوتر ولابتوب', 'كمبيوتر'], ico: ICO('<rect x="4" y="5" width="16" height="10" rx="2"/><path d="M2 19h20"/>') },
+  { label: 'فلاتر مياه',     names: ['فلاتر مياه', 'فلاتر'],        ico: ICO('<path d="M12 3s6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 6-10 6-10Z"/>') },
+  { label: 'طاقة شمسية',     names: ['طاقة شمسية'],                 ico: ICO('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>') },
+  { label: 'تنظيف منازل',    names: ['تنظيف منازل', 'تنظيف'],       ico: ICO('<path d="M15 3l6 6"/><path d="M13 5l6 6-9 9H4v-6z"/>') },
+  { label: 'مكافحة حشرات',   names: ['مكافحة حشرات'],               ico: ICO('<circle cx="12" cy="13" r="4"/><path d="M12 9V5M8 11 5 9M16 11l3-2M8 15l-3 2M16 15l3 2M12 17v3"/>') },
+];
+
+function normAr(text) {
+  return String(text || '')
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/[أإآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, '')
+    .trim();
+}
+
+// بندوّر على التخصص في كتالوج الداتابيز بالاسم؛ اللي مش موجود بنعرضه "قريباً".
+function findSpecialtyCategory(names) {
+  const wanted = names.map(normAr);
+  const matches = (c) => {
+    const n = normAr(c.name);
+    if (!n) return false;
+    return wanted.some((w) => w && (n === w || n.includes(w) || w.includes(n)));
+  };
+  return catalog.categories.find((c) => matches(c)) || null;
+}
+
+function renderSpecGrid() {
+  const grid = document.getElementById('spec-grid');
+  if (!grid) return;
+  grid.innerHTML = SPECIALTIES.map((sp) => {
+    const cat = findSpecialtyCategory(sp.names);
+    const soon = !cat;
+    return `<button class="spec-tile${soon ? ' is-soon' : ''}" type="button"
+        data-spec-name="${esc(sp.label)}"${cat ? ` data-spec-id="${esc(cat.id)}"` : ''}>
+        <span class="spec-ico">${sp.ico}</span>
+        <span class="spec-name">${esc(sp.label)}</span>
+        ${soon ? '<span class="spec-soon">قريباً</span>' : ''}
+      </button>`;
+  }).join('');
+}
+
+// يبدأ الفلو من التخصص نفسه بدل ما يبدأ من صيانة/تركيب
+function startFlowAt(catId, label) {
+  flow.root = null; flow.specialty = null; flow.service = null;
+  flow.specLabel = label || null;
+  draftValues = {}; draftPhotos = []; draftCoords = null;
+  const cat = catId ? catalog.categories.find((c) => String(c.id) === String(catId)) : null;
+  if (cat) flow.specialty = cat.id;
+  document.body.classList.remove('on-home');
+  setBottomNav(true);
+  const home = $('#home-view'); if (home) home.classList.add('hidden');
+  const dash = $('#dash-view'); if (dash) dash.classList.add('hidden');
+  const spec = $('#spec-view'); if (spec) spec.classList.add('hidden');
+  $('#order-flow').classList.remove('hidden');
+  renderFlow();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 let deferredInstallPrompt = null;
@@ -401,6 +504,11 @@ function showHomePart(part) {
   setBottomNav(part !== 'home');
   document.body.classList.toggle('on-home', part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
+  const dashView = $('#dash-view');
+  if (dashView) dashView.classList.toggle('hidden', part !== 'dash');
+  const specView = $('#spec-view');
+  if (specView) specView.classList.toggle('hidden', part !== 'spec');
+  if (part === 'spec') renderSpecGrid();
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
   $('#report-view').classList.toggle('hidden', part !== 'report');
   const ordersView = $('#orders-view');
@@ -409,7 +517,14 @@ function showHomePart(part) {
   if (accountView) accountView.classList.toggle('hidden', part !== 'account');
   if (part === 'account') fillAccount();
   if (part === 'report') loadSupportThread();
-  if (part === 'orders') loadCustomerOrders();
+  if (part === 'orders') {
+    const titles = { open: 'تحت التنفيذ', active: 'قيد التنفيذ', done: 'تم التنفيذ' };
+    const titleEl = $('#orders-title');
+    if (titleEl) titleEl.textContent = titles[ordersFilter] || 'طلباتي';
+    const allBtn = $('#orders-all');
+    if (allBtn) allBtn.classList.toggle('hidden', !ordersFilter);
+    loadCustomerOrders();
+  }
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -487,8 +602,8 @@ async function sendSupport(event) {
   await loadSupportThread();
 }
 
-function startFlow() {
-  flow.root = null; flow.specialty = null; flow.service = null;
+function startFlow(rootId) {
+  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
   document.body.classList.remove('on-home');
   setBottomNav(true);
@@ -499,30 +614,80 @@ function startFlow() {
 
 function exitFlow() {
   $('#order-flow').classList.add('hidden');
-  showHomePart('home');
+  showHomePart(profile ? 'spec' : 'home');
 }
 
 function flowBack() {
   if (flow.service) { flow.service = null; renderFlow(); return; }
+  // على شاشة صيانة/تركيب: رجوع يخرج من الفلو ويرجّع شبكة التخصصات
+  if (!flow.root && (flow.specialty || flow.specLabel)) { exitFlow(); return; }
   if (flow.specialty) { flow.specialty = null; renderFlow(); return; }
   exitFlow();
+}
+
+const ROOT_EMOJI = { 'صيانة': '🔧', 'تركيب': '🛠️' };
+
+function rootEmojiFor(cat) {
+  const key = String(cat.name || '').trim();
+  if (ROOT_EMOJI[key]) return ROOT_EMOJI[key];
+  if (/تركيب/.test(key)) return ROOT_EMOJI['تركيب'];
+  if (/صيان/.test(key)) return ROOT_EMOJI['صيانة'];
+  return null;
+}
+
+function rootIconFor(cat) {
+  const key = String(cat.name || '').trim();
+  if (ROOT_ICONS[key]) return ROOT_ICONS[key];
+  if (/تركيب/.test(key)) return ROOT_ICONS['تركيب'];
+  if (/صيان/.test(key)) return ROOT_ICONS['صيانة'];
+  return null;
+}
+
+function rootPickerHtml() {
+  return `<div class="pick-grid">${childrenOf(null).map((c) => {
+    const emo = rootEmojiFor(c);
+    return `
+      <button class="pick-card" type="button" data-flow-root="${esc(c.id)}">
+        <span class="pick-icon">${emo || esc(c.icon || '🔧')}</span>
+        <span class="pick-name">${esc(c.name)}</span>
+      </button>`;
+  }).join('')}</div>`;
+}
+
+function isUnderRoot(cat, rootId) {
+  let cur = cat;
+  for (let i = 0; i < 6 && cur; i += 1) {
+    if (String(cur.id) === String(rootId)) return true;
+    if (!cur.parent_id) return false;
+    cur = catalog.categories.find((c) => String(c.id) === String(cur.parent_id));
+  }
+  return false;
 }
 
 function renderFlow() {
   const body = $('#flow-body');
   const title = $('#flow-title');
 
+  // اتخصص اتحدد (من شبكة الرئيسية) وناقص نوع الطلب: صيانة ولا تركيب
+  if ((flow.specialty || flow.specLabel) && !flow.root) {
+    title.textContent = 'صيانة ولا تركيب؟';
+    body.innerHTML = rootPickerHtml();
+    return;
+  }
+
   if (!flow.root) {
     title.textContent = 'عايز إيه؟';
-    body.innerHTML = `<div class="pick-grid">${childrenOf(null).map((c) => `
-      <button class="pick-card" type="button" data-flow-root="${esc(c.id)}">
-        <span class="pick-icon">${esc(c.icon || '🔧')}</span>
-        <span class="pick-name">${esc(c.name)}</span>
-      </button>`).join('')}</div>`;
+    body.innerHTML = rootPickerHtml();
     return;
   }
 
   if (!flow.specialty) {
+    // تخصص لسه مش موجود في الكتالوج تحت النوع اللي اختاره
+    if (flow.specLabel) {
+      title.textContent = flow.specLabel;
+      body.innerHTML = '<div class="empty">التخصص ده لسه مش متاح، قريباً إن شاء الله.</div>';
+      return;
+    }
     title.textContent = 'اختار القسم';
     const items = childrenOf(flow.root);
     body.innerHTML = items.length
@@ -1711,7 +1876,7 @@ async function boot() {
     showView('customer-view');
     await loadCatalog().catch(() => {});
     await loadCustomerOrders();
-    startFlow();
+    showHomePart('dash');
     askPushOnce().catch(() => {});
   }
 
@@ -1835,6 +2000,46 @@ function wireEvents() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
+  const specGrid = document.getElementById('spec-grid');
+  if (specGrid) {
+    specGrid.addEventListener('click', (event) => {
+      const tile = event.target.closest('.spec-tile');
+      if (!tile) return;
+      if (!profile) { openAuth('customer'); return; }
+      startFlowAt(tile.dataset.specId, tile.dataset.specName);
+    });
+  }
+
+  document.querySelectorAll('[data-dash-root]').forEach((row) => {
+    row.addEventListener('click', () => {
+      if (!profile) { openAuth('customer'); return; }
+      startFlow(row.dataset.dashRoot);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.querySelectorAll('[data-dash-new]').forEach((row) => {
+    row.addEventListener('click', () => {
+      if (!profile) { openAuth('customer'); return; }
+      showHomePart('spec');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.querySelectorAll('[data-dash-orders]').forEach((row) => {
+    row.addEventListener('click', () => {
+      ordersFilter = row.dataset.dashOrders || '';
+      showHomePart('orders');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  const ordersAll = $('#orders-all');
+  if (ordersAll) ordersAll.addEventListener('click', () => {
+    ordersFilter = '';
+    showHomePart('orders');
+  });
+
   const ordersNew = $('#orders-new');
   if (ordersNew) ordersNew.addEventListener('click', () => {
     if (!profile) { openAuth('customer'); return; }
@@ -1862,6 +2067,17 @@ function wireEvents() {
         const flowEl = $('#order-flow');
         if (flowEl && !flowEl.classList.contains('hidden')) {
           flowBack();
+          return;
+        }
+        const specEl = $('#spec-view');
+        if (specEl && !specEl.classList.contains('hidden')) {
+          showHomePart('dash');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        const dashEl = $('#dash-view');
+        if (dashEl && !dashEl.classList.contains('hidden')) {
+          goHome();
           return;
         }
         goHome();
@@ -1909,7 +2125,26 @@ function wireEvents() {
 
   document.addEventListener('click', (event) => {
     const rootBtn = event.target.closest('[data-flow-root]');
-    if (rootBtn) { flow.root = rootBtn.dataset.flowRoot; flow.specialty = null; flow.service = null; renderFlow(); return; }
+    if (rootBtn) {
+      const newRoot = rootBtn.dataset.flowRoot;
+      flow.root = newRoot;
+      flow.service = null;
+      if (flow.specialty || flow.specLabel) {
+        const slug = flow.specialty ? String(flow.specialty).split('/').pop() : null;
+        const wanted = normAr(flow.specLabel || '');
+        const target = catalog.categories.find((c) => {
+          if (!isUnderRoot(c, newRoot)) return false;
+          const cslug = String(c.id).split('/').pop();
+          const cname = normAr(c.name);
+          return (slug && cslug === slug) || (wanted && (cname === wanted || cname.includes(wanted) || wanted.includes(cname)));
+        });
+        // لو التخصص مش موجود تحت النوع ده، نعرض اللي متاح تحته
+        flow.specialty = target ? target.id : null;
+        if (target) flow.specLabel = null; // لو مقفول: نسيب الاسم عشان نعرض "قريباً"
+      }
+      renderFlow();
+      return;
+    }
     const specBtn = event.target.closest('[data-flow-specialty]');
     if (specBtn) { flow.specialty = specBtn.dataset.flowSpecialty; flow.service = null; renderFlow(); return; }
     const svcBtn = event.target.closest('[data-flow-service]');
