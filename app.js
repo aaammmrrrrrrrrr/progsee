@@ -1424,6 +1424,20 @@ function wireEvents() {
   $('#btn-admin-orders-back').addEventListener('click', closeAdminOrders);
   $('#btn-admin-areas-back').addEventListener('click', closeAdminAreas);
   $('#btn-admin-messages-back').addEventListener('click', closeAdminMessages);
+  $('#btn-admin-tech-back').addEventListener('click', closeAdminTechnicians);
+  $('#admin-tech-search').addEventListener('input', (e) => {
+    adminTechSearch = e.target.value;
+    renderAdminTechnicians();
+  });
+  document.querySelectorAll('#admin-tech-sorts .chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      adminTechSort = chip.dataset.sort;
+      document.querySelectorAll('#admin-tech-sorts .chip').forEach((c) => {
+        c.classList.toggle('is-on', c === chip);
+      });
+      renderAdminTechnicians();
+    });
+  });
   $('#btn-admin-area-add').addEventListener('click', adminAddArea);
   $('#admin-area-gov').addEventListener('change', (e) => {
     adminAreaGov = e.target.value;
@@ -1529,6 +1543,8 @@ function wireEvents() {
         openAdminAreas();
       } else if (adminBtn.dataset.admin === 'messages') {
         openAdminMessages();
+      } else if (adminBtn.dataset.admin === 'technicians') {
+        openAdminTechnicians();
       } else {
         toast('الشاشة دي جاية في الخطوة اللي بعدها.');
       }
@@ -1730,6 +1746,81 @@ function renderAdminChart() {
       <span>${esc(buckets[Math.floor((n - 1) / 2)].label)}</span>
       <span>${esc(buckets[n - 1].label)}</span>
     </div>`;
+}
+
+let adminTechRows = [];
+let adminTechSort = 'orders';
+let adminTechSearch = '';
+
+async function openAdminTechnicians() {
+  ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages'].forEach((id) => {
+    $(`#${id}`).classList.add('hidden');
+  });
+  $('#admin-technicians').classList.remove('hidden');
+  await loadAdminTechnicians();
+}
+
+function closeAdminTechnicians() {
+  $('#admin-technicians').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+async function loadAdminTechnicians() {
+  const list = $('#admin-tech-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+
+  const [profilesRes, ordersRes] = await Promise.all([
+    supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500),
+    supabase.from('orders').select('technician_id,status').limit(2000),
+  ]);
+
+  if (profilesRes.error) {
+    list.innerHTML = `<p class="error">${esc(mapError(profilesRes.error))}</p>`;
+    return;
+  }
+
+  const done = {};
+  const active = {};
+  (ordersRes.data || []).forEach((o) => {
+    if (!o.technician_id) return;
+    if (o.status === 'done') done[o.technician_id] = (done[o.technician_id] || 0) + 1;
+    else if (o.status === 'in_progress' || o.status === 'accepted') active[o.technician_id] = (active[o.technician_id] || 0) + 1;
+  });
+
+  adminTechRows = (profilesRes.data || []).map((t) => ({
+    ...t,
+    done: done[t.id] || 0,
+    active: active[t.id] || 0,
+  }));
+  renderAdminTechnicians();
+}
+
+function renderAdminTechnicians() {
+  const list = $('#admin-tech-list');
+  const q = adminTechSearch.trim().toLowerCase();
+  let rows = adminTechRows.filter((t) => {
+    if (!q) return true;
+    return [t.full_name, t.phone, (t.specialties || []).join(' ')].filter(Boolean).join(' ').toLowerCase().includes(q);
+  });
+
+  rows = rows.sort((a, b) => (adminTechSort === 'name'
+    ? String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar')
+    : b.done - a.done));
+
+  list.innerHTML = rows.length
+    ? rows.map((t) => `
+      <div class="area-row tech-row">
+        <div class="tech-main">
+          <strong>${esc(t.full_name || 'بدون اسم')}</strong>
+          <small>${(t.specialties || []).length ? esc(t.specialties.join('، ')) : 'مفيش تخصصات'}</small>
+          ${t.phone ? `<a class="tech-phone" href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}
+        </div>
+        <div class="tech-stats">
+          <span class="tech-badge">${t.done} خلصها</span>
+          <span class="tech-badge is-active">${t.active} شغال عليها</span>
+        </div>
+      </div>`).join('')
+    : '<div class="empty">مفيش فنيين بالبحث ده.</div>';
 }
 
 let adminSupport = [];

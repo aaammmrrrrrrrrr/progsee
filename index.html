@@ -357,6 +357,23 @@
       <div id="admin-area-list"></div>
     </div>
 
+    <div id="admin-technicians" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-tech-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>الفنيين</strong>
+      </div>
+
+      <div class="card">
+        <input id="admin-tech-search" type="search" placeholder="ابحث باسم الفني أو رقم الهاتف..." autocomplete="off">
+        <div class="chip-row" id="admin-tech-sorts">
+          <button class="chip is-on" data-sort="orders" type="button">حسب الطلبات المنفذة</button>
+          <button class="chip" data-sort="name" type="button">حسب الاسم</button>
+        </div>
+      </div>
+
+      <div id="admin-tech-list"></div>
+    </div>
+
     <div id="admin-messages" class="hidden">
       <div class="flow-head">
         <button id="btn-admin-messages-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
