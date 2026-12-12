@@ -2019,8 +2019,6 @@ function wireEvents() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
-);
-  }
 
   document.querySelectorAll('[data-dash-new]').forEach((row) => {
     row.addEventListener('click', () => {
