@@ -2406,7 +2406,12 @@ html.dark .geo-coords a { color: #2fdcf0; }
   border-radius: 10px;
   cursor: pointer;
 }
-html.dark .time-pick { background: #17242c; }
+html.dark .time-pick {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--line);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .06);
+}
 .time-pick:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
 
 body.sheet-open { overflow: hidden; }
@@ -2478,4 +2483,174 @@ body.sheet-open { overflow: hidden; }
   height: 12px;
   border-radius: 50%;
   background: #3d7bff;
+}
+
+/* =====================  v124 — أزرار بعرض الشاشة والوقت تحت بعض  ===================== */
+.pick-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  width: 100%;
+  margin-top: .45rem;
+  padding: .85rem .9rem;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #14213d;
+  background: linear-gradient(180deg, #ffffff, #eaf0fa);
+  border: 1px solid #d7e1f1;
+  border-radius: 12px;
+  box-shadow: 0 2px 4px rgba(9, 40, 90, .14), inset 0 1px 0 #fff;
+  cursor: pointer;
+}
+.pick-wide:active { transform: translateY(1px); box-shadow: inset 0 2px 5px rgba(9, 40, 90, .18); }
+.pick-ico { display: inline-flex; color: var(--brand, #0a4fd0); }
+.pick-ico svg { width: 22px; height: 22px; }
+html.dark .pick-wide {
+  background: linear-gradient(180deg, #13305f, #0a1e3f);
+  border-color: #1c3d70;
+  color: #dbe9ff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+html.dark .pick-ico { color: #2fdcf0; }
+.pick-sheet-ico { display: inline-flex; color: #2fdcf0; }
+.pick-sheet-ico svg { width: 22px; height: 22px; }
+
+/* مسافة بين زر اللوكيشن والمحافظة */
+.place-block .geo-row { margin-bottom: 1rem; }
+
+/* من الساعة فوق وإلى الساعة تحتها */
+.time-row { grid-template-columns: 1fr; }
+
+/* الزرارين الصغيرين تحت صورة المشكلة */
+.photo-mini { display: flex; gap: .5rem; margin-top: .45rem; }
+.mini-btn {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  padding: .6rem .4rem;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  color: #14213d;
+  background: linear-gradient(180deg, #ffffff, #eaf0fa);
+  border: 1px solid #d7e1f1;
+  border-radius: 10px;
+  box-shadow: 0 2px 4px rgba(9, 40, 90, .14), inset 0 1px 0 #fff;
+  cursor: pointer;
+}
+.mini-btn:active { transform: translateY(1px); }
+.mini-btn .pick-ico svg { width: 18px; height: 18px; }
+html.dark .mini-btn {
+  background: linear-gradient(180deg, #13305f, #0a1e3f);
+  border-color: #1c3d70;
+  color: #dbe9ff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+
+/* =====================  v126 — شيت إضافة صورة للمشكلة زي القديم  ===================== */
+.photo-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(2, 10, 22, .55);
+}
+.photo-sheet-card {
+  width: 100%;
+  max-width: 520px;
+  margin: .5rem;
+  padding: .9rem .9rem 1rem;
+  background: #101f33;
+  border: 1px solid #1d3352;
+  border-radius: 18px;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .45);
+}
+.photo-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  margin-bottom: .8rem;
+}
+.photo-sheet-title { font-size: 1.05rem; font-weight: 800; color: #eaf4ff; }
+.photo-sheet-x {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  font-size: .95rem;
+  color: #cfe2ff;
+  background: #16273d;
+  border: 1px solid #1f3a5e;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.photo-sheet-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  width: 100%;
+  margin-top: .6rem;
+  padding: .95rem .8rem;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #eaf4ff;
+  background: #16273d;
+  border: 1px solid #1f3a5e;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.photo-sheet-btn:active { background: #1b3050; }
+.photo-sheet-ico { display: inline-flex; color: #2fdcf0; }
+.photo-sheet-ico svg { width: 22px; height: 22px; }
+
+/* صف "إبعت صورة للمشكلة" زي القديم */
+.photo-ask {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: 100%;
+  margin-top: .45rem;
+  padding: .7rem .8rem;
+  font: inherit;
+  text-align: start;
+  color: #eaf4ff;
+  background: #0f2033;
+  border: 1px solid #1d3352;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.photo-ask:active { background: #14283f; }
+.photo-ask-ico {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #2fdcf0;
+  background: #16273d;
+  border: 1px solid #1f3a5e;
+  border-radius: 12px;
+}
+.photo-ask-ico svg { width: 22px; height: 22px; }
+.photo-ask-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: .15rem; }
+.photo-ask-text b { font-size: .95rem; font-weight: 800; }
+.photo-ask-text small { font-size: .78rem; color: #9fb8d6; }
+.photo-ask-pill {
+  flex: 0 0 auto;
+  padding: .45rem .85rem;
+  font-size: .85rem;
+  font-weight: 700;
+  color: #dbe9ff;
+  background: #16273d;
+  border: 1px solid #1f3a5e;
+  border-radius: 999px;
 }

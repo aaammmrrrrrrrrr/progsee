@@ -727,7 +727,7 @@ async function openForm(serviceId) {
 
 // ===== نموذج خاص بقسم الدش (الشبكات الهوائية) =====
 const DISH_BRANDS = ['TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'See', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'غير ذلك'];
-const DISH_PROBLEMS = ['إشارة سيالة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
+const DISH_PROBLEMS = ['إشارة سيئة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
 
 function isDishFlow() {
   const cat = catalog.categories.find((c) => String(c.id) === String(flow.specialty)) || {};
@@ -762,18 +762,12 @@ function dishFormHtml() {
       <textarea data-field="details" rows="3" placeholder="مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح"></textarea>
     </label>
     <div class="photo-block">
-      <span class="field-label">صورة للمشكلة <small class="muted">(اختياري)</small></span>
+      <span class="field-label">صورة للمشكلة</span>
 
-      <div id="dish-photo-pick" class="photo-pick">
-        <button type="button" class="photo-row" data-photo-src="camera">
-          <span class="photo-ico">${ICO('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>')}</span>
-          <span class="photo-hint">الكاميرا</span>
-        </button>
-        <button type="button" class="photo-row" data-photo-src="gallery">
-          <span class="photo-ico">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>')}</span>
-          <span class="photo-hint">اختر من الصور</span>
-        </button>
-      </div>
+      <button type="button" class="pick-wide" id="dish-photo-pick">
+        <span class="pick-ico">${ICO('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>')}</span>
+        <span class="pick-text">صورة المشكلة</span>
+      </button>
 
       <div id="dish-photo-done" class="ok-row hidden">
         <img id="dish-photo-thumb" class="ok-thumb" alt="">
@@ -837,9 +831,91 @@ function hourIcon(h) {
   return h >= 8 && h <= 17 ? ICO_SUN : ICO_MOON;
 }
 
+function timeText(t) {
+  const s = String(t || '').slice(0, 5);
+  const h = Number(s.split(':')[0]);
+  if (!s || Number.isNaN(h)) return s;
+  let h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return `${h12} ${h < 12 ? 'ص' : 'م'}`;
+}
+
+function crossesMidnight(from, to) {
+  const a = Number(String(from || '').slice(0, 2));
+  const b = Number(String(to || '').slice(0, 2));
+  if (Number.isNaN(a) || Number.isNaN(b)) return false;
+  return b < a;
+}
+
 function setTimeLabel(btn, text) {
   const el = btn.querySelector('[data-time-label]');
   if (el) el.textContent = text;
+}
+
+// شيت إضافة صورة للمشكلة زي الأبلكيشن القديم
+function openPhotoSheet(onCamera, onGallery) {
+  const old = document.getElementById('photo-sheet');
+  if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'photo-sheet';
+  wrap.className = 'photo-sheet';
+  wrap.innerHTML = `
+    <div class="photo-sheet-card">
+      <div class="photo-sheet-head">
+        <span class="photo-sheet-title">إضافة صورة للمشكلة</span>
+        <button type="button" class="photo-sheet-x" id="photo-sheet-close" aria-label="إغلاق">✕</button>
+      </div>
+      <button type="button" class="photo-sheet-btn" id="photo-sheet-cam">
+        <span class="photo-sheet-ico">${ICO('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>')}</span>
+        <span>فتح الكاميرا</span>
+      </button>
+      <button type="button" class="photo-sheet-btn" id="photo-sheet-gal">
+        <span class="photo-sheet-ico">${ICO('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>')}</span>
+        <span>اختر من الصور</span>
+      </button>
+      <button type="button" class="photo-sheet-btn" id="photo-sheet-cancel">إلغاء</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('sheet-open');
+  const close = () => { wrap.remove(); document.body.classList.remove('sheet-open'); };
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  wrap.querySelector('#photo-sheet-close').addEventListener('click', close);
+  wrap.querySelector('#photo-sheet-cancel').addEventListener('click', close);
+  wrap.querySelector('#photo-sheet-cam').addEventListener('click', () => { close(); setTimeout(onCamera, 30); });
+  wrap.querySelector('#photo-sheet-gal').addEventListener('click', () => { close(); setTimeout(onGallery, 30); });
+}
+
+// شيت صغير للاختيار بين كاميرا أو صور
+function openPickSheet(title, items) {
+  const old = document.getElementById('pick-sheet');
+  if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'pick-sheet';
+  wrap.className = 'time-sheet';
+  wrap.innerHTML = `
+    <div class="time-sheet-bar">
+      <span class="time-sheet-title">${esc(title)}</span>
+      <button type="button" class="time-sheet-cancel" id="pick-sheet-cancel">إلغاء</button>
+    </div>
+    <div class="time-sheet-list">
+      ${items.map((it, i) => `
+        <button type="button" class="time-opt" data-i="${i}">
+          <span class="time-opt-text">${esc(it.label)}</span>
+          <span class="pick-sheet-ico">${ICO(it.ico)}</span>
+        </button>`).join('')}
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('sheet-open');
+  const close = () => { wrap.remove(); document.body.classList.remove('sheet-open'); };
+  wrap.querySelector('#pick-sheet-cancel').addEventListener('click', close);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  wrap.querySelectorAll('.time-opt').forEach((b) => {
+    b.addEventListener('click', () => {
+      const it = items[Number(b.dataset.i)];
+      close();
+      if (it && it.run) setTimeout(it.run, 30);
+    });
+  });
 }
 
 // شيت اختيار الساعة زي القديم
@@ -898,8 +974,10 @@ function renderForm() {
       <div class="place-block">
         <p class="block-title">المكان</p>
         <div id="geo-idle" class="geo-row">
-          <button id="btn-geo" class="btn btn-quiet btn-sm" type="button">حدد لوكيشن</button>
-          <span id="geo-note" class="geo-note">مفيش لوكيشن</span>
+          <button id="btn-geo" class="pick-wide" type="button">
+            <span class="pick-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
+            <span class="pick-text">حدد لوكيشن</span>
+          </button>
         </div>
 
         <div id="geo-done" class="ok-row hidden">
@@ -1099,11 +1177,8 @@ function wireFlowForm() {
   }
 
   if (photoPick) {
-    photoPick.addEventListener('click', (event) => {
-      const btn = event.target.closest('[data-photo-src]');
-      if (!btn) return;
-      const target = btn.dataset.photoSrc === 'camera' ? camInput : galInput;
-      if (target) target.click();
+    photoPick.addEventListener('click', () => {
+      openPhotoSheet(() => camInput && camInput.click(), () => galInput && galInput.click());
     });
   }
   [camInput, galInput].forEach((input) => {
@@ -1285,8 +1360,8 @@ function answersHtml(order) {
 
 function timeHtml(order) {
   if (!order.time_from && !order.time_to) return '';
-  const f = (t) => String(t || '').slice(0, 5);
-  return `<li><b>الوقت:</b> من ${esc(f(order.time_from))} إلى ${esc(f(order.time_to))}</li>`;
+  const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
+  return `<li><b>الوقت:</b> من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}</li>`;
 }
 
 function mapHtml(order) {
