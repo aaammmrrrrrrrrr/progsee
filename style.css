@@ -1279,7 +1279,7 @@ html:not(.dark) .bottom-nav .nav-btn.is-active { color: var(--brand); }
 html:not(.dark) .bottom-nav .nav-btn .nav-ico { box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 -2px 0 rgba(0,0,0,.10) inset, 0 8px 16px -8px var(--brand); }
 /* ---------- شريط علوي أبيض لحد الخط ---------- */
 body:not(.on-home) #topbar:not(.hidden) {
-  height: 114px;
+  height: 96px;
   background: #ffffff;
   border-bottom: 0;
   box-shadow: none;
@@ -1326,7 +1326,7 @@ body.is-auth::before {
   position: fixed;
   top: 0;
   inset-inline: 0;
-  height: 114px;
+  height: 96px;
   z-index: 5;
   pointer-events: none;
   background: #ffffff;
@@ -1335,7 +1335,7 @@ html.dark body.is-auth::before { background: #001c52; }
 body.is-auth::after {
   content: "";
   position: fixed;
-  top: 114px;
+  top: 96px;
   inset-inline: 0;
   height: 3px;
   z-index: 6;
@@ -1462,4 +1462,43 @@ html.dark .account-theme-btn {
   background: rgba(255, 255, 255, .08);
   color: #cfe0ff;
   border-color: rgba(255, 255, 255, .22);
+}
+
+/* ===== شيل المربع الأزرق عند الضغط ===== */
+* { -webkit-tap-highlight-color: transparent; }
+.nav-btn:focus,
+.nav-btn:focus-visible,
+.btn:focus,
+.btn:focus-visible { outline: none; }
+
+/* ===== اللوجو والإشعارات ظاهرين دايماً حتى في شاشة الدخول ===== */
+body.is-auth #topbar:not(.hidden) { display: block; }
+body.is-auth::before,
+body.is-auth::after { display: none; }
+body.is-auth .wrap { padding-top: 0; }
+body.is-auth #auth-view {
+  min-height: calc(100vh - 96px);
+  min-height: calc(100dvh - 96px);
+}
+
+/* ===== جرس الإشعارات حسب الوضع: نهاري أبيض 3D، ليلي غامق ===== */
+html:not(.dark) body #topbar .topbar-actions .bell {
+  background:
+    radial-gradient(circle at 34% 24%, #ffffff 0%, #f2f6ff 34%, #dbe6f8 68%, #bdcfe9 100%);
+  border: 1px solid rgba(4, 24, 64, .12);
+  color: #14418f;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, .98),
+    inset 0 -4px 8px rgba(4, 24, 64, .16),
+    0 8px 16px -6px rgba(4, 24, 64, .45),
+    0 2px 4px rgba(4, 24, 64, .16);
+}
+html:not(.dark) body #topbar .topbar-actions .bell .bell-icon {
+  filter: drop-shadow(0 1px 1px rgba(4, 24, 64, .28));
+}
+html:not(.dark) body #topbar .topbar-actions .bell:active {
+  box-shadow:
+    inset 0 3px 6px rgba(4, 24, 64, .28),
+    inset 0 -1px 2px rgba(255, 255, 255, .9),
+    0 3px 8px -4px rgba(4, 24, 64, .4);
 }

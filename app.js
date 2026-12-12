@@ -154,7 +154,7 @@ function showView(name) {
     $(`#${id}`).classList.toggle('hidden', id !== name);
   });
   const loggedIn = name === 'customer-view' || name === 'technician-view' || name === 'admin-view';
-  $('#topbar').classList.toggle('hidden', !loggedIn);
+  $('#topbar').classList.toggle('hidden', !(loggedIn || name === 'auth-view'));
   document.body.classList.toggle('on-home', name === 'customer-view');
   if (name !== 'customer-view') document.body.classList.remove('on-home');
   document.body.classList.toggle('is-auth', name === 'auth-view');
