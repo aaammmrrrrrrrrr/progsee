@@ -173,6 +173,23 @@ function isTechScreen() {
 
 let authMode = 'customer';
 
+// جلسة منفصلة لكل وضع
+let clientCustomer = null;
+let clientTech = null;
+
+function clientForMode(mode) {
+  return mode === 'technician' ? clientTech : clientCustomer;
+}
+
+function authStorageKey(mode) {
+  return mode === 'technician' ? 'fixit-auth-technician' : 'fixit-auth-customer';
+}
+
+function useModeClient(mode) {
+  if (!clientCustomer || !clientTech) return;
+  supabase = clientForMode(mode);
+}
+
 // الوضع اللي دخل بيه المستخدم: عميل ولا فني
 let sessionMode = null;
 try { sessionMode = localStorage.getItem('fixit-mode'); } catch (e) { sessionMode = null; }
@@ -180,6 +197,7 @@ try { sessionMode = localStorage.getItem('fixit-mode'); } catch (e) { sessionMod
 function setSessionMode(mode) {
   sessionMode = mode === 'technician' ? 'technician' : 'customer';
   try { localStorage.setItem('fixit-mode', sessionMode); } catch (e) { /* مش مشكلة */ }
+  useModeClient(sessionMode);
 }
 
 function currentMode() {
@@ -2141,6 +2159,8 @@ async function signIn(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيدخل...';
+  // كل وضع بيدخل على جلسته هو
+  setSessionMode(mode);
   let lastError = null;
   let fallbackEmail = null;
   for (const email of emails) {
@@ -2380,17 +2400,11 @@ async function signOut(options) {
     // مش مشكلة، بنكمل خروج.
   }
 
-  // نمسح الجلسة من الجهاز الأول، عشان حتى لو السيرفر مارد نبقى خارجين
+  // نمسح جلسة الوضع الحالي بس، والوضع التاني بيفضل زي ما هو
   try {
-    const drop = (store) => {
-      Object.keys(store)
-        .filter((k) => k.startsWith('sb-') && k.includes('auth-token'))
-        .forEach((k) => store.removeItem(k));
-    };
-    drop(localStorage);
-    drop(sessionStorage);
-    localStorage.removeItem('fixit-mode');
-    sessionMode = null;
+    const key = authStorageKey(currentMode());
+    localStorage.removeItem(key);
+    localStorage.removeItem(`${key}-code-verifier`);
   } catch (error) { /* مش مشكلة */ }
 
   profile = null;
@@ -2407,6 +2421,7 @@ async function signOut(options) {
 //  الإقلاع
 // ---------------------------------------------------------------
 async function boot() {
+  useModeClient(currentMode());
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
     profile = null;
@@ -2535,17 +2550,15 @@ function wireEvents() {
   });
   $('#form-specialties').addEventListener('submit', saveSpecialties);
   $('#btn-start-order').addEventListener('click', async () => {
-    if (!profile) { openAuth('customer'); return; }
-    if (currentMode() === 'technician') {
-      setSessionMode('customer');
+    setSessionMode('customer');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { profile = null; openAuth('customer'); return; }
+    await boot();
+    if (currentMode() === 'customer') {
       showView('customer-view');
       showHomePart('dash');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
     }
-    showView('customer-view');
-    showHomePart('dash');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   // اللوجو يفتح حسابي (الرئيسية مابقاش فيها شريط سفلي)
   const logoBtn = document.querySelector('.topbar-logo');
@@ -2639,14 +2652,15 @@ function wireEvents() {
     btn.addEventListener('click', async () => {
       const part = btn.dataset.home;
       if (part === 'tech') {
-        if (profile) {
-          setSessionMode('technician');
+        setSessionMode('technician');
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) { profile = null; openAuth('technician'); return; }
+        await boot();
+        if (currentMode() === 'technician') {
           showView('technician-view');
           Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
         }
-        openAuth('technician');
         return;
       }
       if (part === 'report' && !profile) { openAuth('customer'); return; }
@@ -3770,7 +3784,14 @@ function start() {
     return;
   }
 
-  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  // كل وضع ليه جلسة منفصلة تماماً: عميل لوحده وفني لوحده
+  clientCustomer = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'fixit-auth-customer', persistSession: true, autoRefreshToken: true },
+  });
+  clientTech = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'fixit-auth-technician', persistSession: true, autoRefreshToken: true },
+  });
+  supabase = clientForMode(currentMode());
 
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
