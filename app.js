@@ -814,11 +814,41 @@ function exitFlow() {
   showHomePart(profile ? 'spec' : 'home');
 }
 
+function clearFlowPicks() {
+  flow.service = null;
+  flow.specialty = null;
+  flow.root = null;
+  flow.specLabel = null;
+  flow.familyLabel = null;
+  flow.specOrig = null;
+}
+
 function flowBack() {
   // خطوة لورا كل مرة — من غير ما نرجع لنفس الشاشة تاني
-  if (flow.service) { flow.service = null; renderFlow(); return; }
-  if (flow.specialty) { flow.specialty = null; flow.root = null; renderFlow(); return; }
+  if (flow.service) {
+    const sameAsSpecialty = String(flow.service) === String(flow.specialty);
+    const kids = childrenOf(flow.specialty);
+    // قسم ملوش خدمات: الفورم هو آخر خطوة، فالرجوع يخرج من الطلب
+    if (sameAsSpecialty && !kids.length) {
+      clearFlowPicks();
+      exitFlow();
+      return;
+    }
+    flow.service = null; renderFlow(); return;
+  }
+  if (flow.specialty) {
+    // دخلنا من كارت التخصص؟ الرجوع يرجعنا للشاشة اللي قبلها
+    const fromTile = !!flow.specOrig;
+    flow.specialty = null;
+    flow.root = null;
+    flow.specLabel = null;
+    flow.familyLabel = null;
+    if (fromTile) { flow.specOrig = null; exitFlow(); return; }
+    renderFlow();
+    return;
+  }
   if (flow.root) { flow.root = null; renderFlow(); return; }
+  clearFlowPicks();
   exitFlow();
 }
 
