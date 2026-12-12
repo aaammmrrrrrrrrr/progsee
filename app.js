@@ -372,6 +372,22 @@ function updateDashCounts(list) {
 // ---------------------------------------------------------------
 const catalog = { categories: [], governorates: [], areas: [], fields: {} };
 const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null };
+const FORM_MEM_KEY = 'fixit-form-memory';
+
+function readFormMemory() {
+  try {
+    const raw = localStorage.getItem(FORM_MEM_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function saveFormMemory(patch) {
+  try {
+    const next = Object.assign({}, readFormMemory() || {}, patch);
+    localStorage.setItem(FORM_MEM_KEY, JSON.stringify(next));
+  } catch (e) { /* التخزين مش متاح */ }
+}
+
 let draftValues = {};
 let draftPhotos = [];
 let draftCoords = null;
@@ -406,9 +422,10 @@ function childrenOf(parentId) {
 const ICO = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 const SPECIALTIES = [
-  { label: 'كاميرات مراقبة', names: ['كاميرات مراقبة', 'كاميرات'], ico: ICO('<path d="M3 8h3l2-2h6l2 2h5v11H3z"/><circle cx="12" cy="13" r="3.2"/>') },
-  { label: 'شاشة',           names: ['شاشة', 'شاشات'],              ico: ICO('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
   { label: 'دش',             names: ['دش', 'دشوش', 'طبق دش'],       ico: ICO('<path d="M4 5a10 10 0 0 0 10 10Z"/><path d="M4 5 14 15"/><path d="m9 10 6-6"/><circle cx="17" cy="2.5" r="1.4"/><path d="M11 15v5M8.5 20h5"/>') },
+  { label: 'شاشة',           names: ['شاشة', 'شاشات'],              ico: ICO('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
+  { label: 'كاميرات مراقبة', names: ['كاميرات مراقبة', 'كاميرات'], ico: ICO('<path d="M3 8h3l2-2h6l2 2h5v11H3z"/><circle cx="12" cy="13" r="3.2"/>') },
+  { label: 'الإلكترونيات', names: ['الإلكترونيات', 'الكترونيات', 'إلكترونيات'], ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 19h2"/><path d="M4 6h3M4 10h3M17 6h3M17 10h3"/>') },
   { label: 'سباكة',          names: ['سباكة'],                      ico: ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>') },
   { label: 'كهرباء',         names: ['كهرباء'],                     ico: ICO('<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>') },
   { label: 'ساوند سيستم',    names: ['ساوند سيستم', 'ساوند'],       ico: ICO('<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>') },
@@ -736,7 +753,7 @@ async function openForm(serviceId) {
 }
 
 // ===== نموذج خاص بقسم الدش (الشبكات الهوائية) =====
-const DISH_BRANDS = ['TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'See', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'غير ذلك'];
+const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'غير ذلك'];
 const DISH_PROBLEMS = ['إشارة سيئة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
 
 function isDishFlow() {
@@ -1083,6 +1100,7 @@ function wireFlowForm() {
       openHourSheet('من الساعة', PICK_HOURS, fromBtn.dataset.value, (h) => {
         fromBtn.dataset.value = hourValue(h);
         setTimeLabel(fromBtn, hourLabel(h));
+        saveFormMemory({ from: hourValue(h) });
         const start = PICK_HOURS.indexOf(h);
         const keep = toBtn.dataset.value;
         const stillOk = keep && PICK_HOURS.indexOf(Number(keep.split(':')[0])) >= start;
@@ -1098,6 +1116,7 @@ function wireFlowForm() {
       openHourSheet('إلى الساعة', list, toBtn.dataset.value, (h) => {
         toBtn.dataset.value = hourValue(h);
         setTimeLabel(toBtn, hourLabel(h));
+        saveFormMemory({ to: hourValue(h) });
       });
     });
   }
@@ -1145,6 +1164,7 @@ function wireFlowForm() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         draftCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        saveFormMemory({ coords: draftCoords });
         paintGeo();
       },
       () => {
@@ -1161,6 +1181,7 @@ function wireFlowForm() {
   const geoClear = $('#geo-clear');
   if (geoClear) geoClear.addEventListener('click', () => {
     draftCoords = null;
+    saveFormMemory({ coords: null });
     paintGeo();
   });
   if (geoMap) geoMap.addEventListener('click', (event) => {
@@ -1170,6 +1191,40 @@ function wireFlowForm() {
   });
   paintGeo();
 
+  // ===== استرجاع بيانات الطلب اللي اتحفظت قبل كده =====
+  const mem = readFormMemory();
+  if (mem) {
+    if (mem.coords) draftCoords = { lat: mem.coords.lat, lng: mem.coords.lng };
+    paintGeo();
+    const nmEl = document.querySelector('#flow-form [data-field="customer_name"]');
+    if (nmEl && mem.name) nmEl.value = mem.name;
+    const frEl = document.querySelector('#flow-form [data-field="frequency"]');
+    if (frEl && mem.freq) frEl.value = mem.freq;
+    if (mem.gov) {
+      gov.value = String(mem.gov);
+      gov.dispatchEvent(new Event('change'));
+      if (mem.area) area.value = String(mem.area);
+    }
+    const adEl = $('#order-address');
+    if (adEl && mem.address) adEl.value = mem.address;
+    if (mem.from) {
+      fromBtn.dataset.value = mem.from;
+      setTimeLabel(fromBtn, hourLabel(Number(String(mem.from).slice(0, 2))));
+    }
+    if (mem.to) {
+      toBtn.dataset.value = mem.to;
+      setTimeLabel(toBtn, hourLabel(Number(String(mem.to).slice(0, 2))));
+    }
+  }
+
+  // حفظ اللي بيكتبه عشان يفضل موجود
+  const nmSave = document.querySelector('#flow-form [data-field="customer_name"]');
+  if (nmSave) nmSave.addEventListener('input', () => saveFormMemory({ name: nmSave.value }));
+  const adSave = $('#order-address');
+  if (adSave) adSave.addEventListener('input', () => saveFormMemory({ address: adSave.value }));
+  gov.addEventListener('change', () => saveFormMemory({ gov: gov.value, area: '' }));
+  area.addEventListener('change', () => saveFormMemory({ area: area.value }));
+
   // التردد: أرقام بس
   const freqInput = document.querySelector('#flow-form [data-field="frequency"]');
   if (freqInput) {
@@ -1177,6 +1232,7 @@ function wireFlowForm() {
     freqInput.addEventListener('input', () => {
       const clean = freqInput.value.replace(/[^0-9]/g, '');
       if (clean !== freqInput.value) freqInput.value = clean;
+      saveFormMemory({ freq: freqInput.value });
     });
   }
 
@@ -1858,11 +1914,18 @@ async function syncPushOnBoot() {
 let notifications = [];
 let notifPoll = null;
 
+function myRoleChip() {
+  const tech = profile && profile.role === 'technician';
+  return `<span class="role-chip ${tech ? 'is-tech' : 'is-cust'}">${tech ? 'فني' : 'عميل'}</span>`;
+}
+
 function notifItemHtml(row) {
   const unread = !row.read_at;
+  const tech = profile && profile.role === 'technician';
   return `
-    <div class="notif-item ${unread ? 'is-unread' : ''}">
+    <div class="notif-item ${unread ? 'is-unread' : ''} ${tech ? 'is-tech' : 'is-cust'}">
       <div class="notif-item-top">
+        ${myRoleChip()}
         <strong>${esc(row.title)}</strong>
         <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
       </div>
@@ -1871,6 +1934,16 @@ function notifItemHtml(row) {
 }
 
 function renderNotifs() {
+  const chip = $('#notif-role-chip');
+  if (chip) {
+    if (profile) {
+      chip.classList.remove('hidden');
+      chip.className = `role-chip ${profile.role === 'technician' ? 'is-tech' : 'is-cust'}`;
+      chip.textContent = profile.role === 'technician' ? 'فني' : 'عميل';
+    } else {
+      chip.classList.add('hidden');
+    }
+  }
   const badge = $('#bell-count');
   if (badge) {
     const unread = notifications.filter((row) => !row.read_at).length;
@@ -2012,9 +2085,19 @@ function renderSignupSpecialties() {
   });
 }
 
-function phoneToEmail(raw) {
+// كل رقم ليه حسابين منفصلين: عميل و فني.
+// العميل: 2010...@fixit.local — الفني: 2010...t@fixit.local
+function phoneToEmail(raw, role) {
   const digits = String(raw || '').replace(/[^0-9]/g, '');
-  return digits ? `${digits}@fixit.local` : '';
+  if (!digits) return '';
+  return role === 'technician' ? `${digits}t@fixit.local` : `${digits}@fixit.local`;
+}
+
+// لو الإيميل الأساسي محجوز بنوع تاني، بنجرب اللاحقة التانية
+function altEmail(raw, role) {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return role === 'technician' ? `${digits}t2@fixit.local` : `${digits}c@fixit.local`;
 }
 
 async function signIn(event) {
@@ -2034,19 +2117,46 @@ async function signIn(event) {
     errorBox.textContent = 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.';
     return;
   }
-  const email = idRaw.includes('@') ? idRaw : phoneToEmail(idRaw);
+  const mode = authMode === 'technician' ? 'technician' : 'customer';
+  const emails = idRaw.includes('@')
+    ? [idRaw]
+    : (mode === 'technician'
+      ? [phoneToEmail(idRaw, 'technician'), phoneToEmail(idRaw, 'customer'), altEmail(idRaw, 'technician')]
+      : [phoneToEmail(idRaw, 'customer'), altEmail(idRaw, 'customer'), phoneToEmail(idRaw, 'technician')]);
 
   submit.disabled = true;
   submit.textContent = 'بيدخل...';
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  let lastError = null;
+  let wrongRole = false;
+  for (const email of emails) {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) { lastError = error; continue; }
+    const { data: { session } } = await supabase.auth.getSession();
+    const { data: prof } = await supabase
+      .from('profiles').select('role').eq('id', session.user.id).maybeSingle();
+    const isTech = prof && prof.role === 'technician';
+    const ok = mode === 'technician' ? isTech : !isTech;
+    if (ok) {
+      submit.disabled = false;
+      submit.textContent = 'تسجيل دخول';
+      await boot();
+      return;
+    }
+    wrongRole = true;
+    await supabase.auth.signOut();
+  }
   submit.disabled = false;
   submit.textContent = 'تسجيل دخول';
 
-  if (error) {
-    errorBox.textContent = mapError(error);
+  if (wrongRole) {
+    errorBox.textContent = mode === 'technician'
+      ? 'الرقم ده مسجل كعميل. اعمل حساب فني جديد بنفس الرقم.'
+      : 'الرقم ده مسجل كفني. اعمل حساب عميل جديد بنفس الرقم.';
     return;
   }
-  await boot();
+  if (lastError) {
+    errorBox.textContent = mapError(lastError);
+  }
 }
 
 let pendingRole = 'customer';
@@ -2077,11 +2187,22 @@ async function signUp(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيعمل الحساب...';
-  const { data, error } = await supabase.auth.signUp({
-    email: phoneToEmail(phone),
+  const signupOptions = { data: { phone, role, full_name: '', specialties: [] } };
+  let { data, error } = await supabase.auth.signUp({
+    email: phoneToEmail(phone, role),
     password,
-    options: { data: { phone, role, full_name: '', specialties: [] } },
+    options: signupOptions,
   });
+  // لو الرقم ده عليه حساب بالنوع التاني، بنعمل الحساب الجديد بلاحقة تانية
+  if (error && /already registered/i.test(String(error.message || ''))) {
+    const retry = await supabase.auth.signUp({
+      email: altEmail(phone, role),
+      password,
+      options: signupOptions,
+    });
+    data = retry.data;
+    error = retry.error;
+  }
   submit.disabled = false;
   submit.textContent = 'إنشاء حساب';
 
@@ -2207,19 +2328,36 @@ async function saveProfile(event) {
   await boot();
 }
 
+function raceTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
 async function signOut() {
   // نشيل اشتراك الإشعارات بتاع الحساب ده قبل الخروج،
   // عشان محدش تاني على نفس الجهاز يوصله إشعارات حد تاني.
   try {
-    const subscription = await currentPushSubscription();
+    const subscription = await raceTimeout(currentPushSubscription(), 2500);
     if (subscription) {
-      await deletePushRow(subscription.endpoint);
-      await subscription.unsubscribe();
+      await raceTimeout(deletePushRow(subscription.endpoint), 2500);
+      await raceTimeout(subscription.unsubscribe(), 2500);
     }
   } catch (error) {
     // مش مشكلة، بنكمل خروج.
   }
-  await supabase.auth.signOut();
+  try {
+    await raceTimeout(supabase.auth.signOut(), 4000);
+  } catch (error) {
+    // لو السيرفر مش راضي، بنكمل ونمسح الجلسة من الجهاز.
+  }
+  // نمسح أي أثر للجلسة على الجهاز لو لسه موجود
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('sb-') && k.includes('auth-token'))
+      .forEach((k) => localStorage.removeItem(k));
+    Object.keys(sessionStorage)
+      .filter((k) => k.startsWith('sb-') && k.includes('auth-token'))
+      .forEach((k) => sessionStorage.removeItem(k));
+  } catch (error) { /* مش مشكلة */ }
   profile = null;
   photoUrls.clear();
   notifications = [];
@@ -2526,7 +2664,13 @@ function wireEvents() {
     });
   });
   const accountLogout = $('#account-logout');
-  if (accountLogout) accountLogout.addEventListener('click', () => $('#btn-signout').click());
+  if (accountLogout) accountLogout.addEventListener('click', async () => {
+    accountLogout.disabled = true;
+    accountLogout.textContent = 'بيخرج...';
+    await signOut();
+    accountLogout.disabled = false;
+    accountLogout.textContent = 'تسجيل الخروج';
+  });
   $('#form-support').addEventListener('submit', sendSupport);
   $('#btn-install-app').addEventListener('click', async () => {
     if (deferredInstallPrompt) {

@@ -61,6 +61,9 @@
   </section>
 
   <section id="auth-view" class="hidden">
+    <div class="auth-mode-bar">
+      <strong id="auth-title">دخول كعميل</strong>
+    </div>
     <div id="pane-signin" class="card">
       <form id="form-signin" novalidate>
         <label>رقم التليفون
@@ -506,6 +509,7 @@
   <aside class="drawer-panel" role="dialog" aria-label="الإشعارات">
     <div class="drawer-head">
       <strong>الإشعارات</strong>
+      <span id="notif-role-chip" class="role-chip hidden"></span>
       <button class="btn btn-ghost btn-sm" data-action="close-notifs" type="button">اقفل</button>
     </div>
     <div id="notif-list" class="notif-list"></div>
