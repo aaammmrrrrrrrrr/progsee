@@ -103,10 +103,88 @@
 
   <section id="customer-view" class="hidden">
 
-    <div id="order-hero" class="card hero-card">
-      <h2>عندك حاجة باظت؟</h2>
-      <p class="muted">اختار القسم، قولنا التفاصيل، وفني قريب منك هيوصلك.</p>
-      <button id="btn-start-order" class="btn btn-primary btn-lg" type="button">عندي مشكلة</button>
+    <div id="home-view">
+      <div class="home-hero">
+        <h2>محتاج فني؟</h2>
+        <p>اطلبه من هنا ومتتعبش نفسك.</p>
+      </div>
+
+      <div class="home-cards">
+        <button class="home-card" id="btn-start-order" type="button">
+          <span class="home-ico">👤</span>
+          <span class="home-text"><strong>أنا عندي مشكلة</strong><small>محتاج فني</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" data-home="tech" type="button">
+          <span class="home-ico">🔧</span>
+          <span class="home-text"><strong>أنا فني</strong><small>دخول بحساب الفني واستلام المهام</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" data-home="tips" type="button">
+          <span class="home-ico">📖</span>
+          <span class="home-text"><strong>نصائح مهمة للعميل والفني</strong><small>تعرف على أهم الإرشادات والنصائح</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" data-home="report" type="button">
+          <span class="home-ico">💬</span>
+          <span class="home-text"><strong>الإبلاغ عن مشكلة</strong><small>ابعت للإدارة وهنرد عليك هنا</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" id="btn-install-app" type="button">
+          <span class="home-ico">⬇️</span>
+          <span class="home-text"><strong>ثبّت تطبيق Fixit</strong><small>لتجربة أسرع ووصول للخدمات</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="tips-view" class="hidden">
+      <div class="flow-head">
+        <button class="btn btn-ghost btn-sm" data-home-back="1" type="button">رجوع</button>
+        <strong>نصائح مهمة</strong>
+      </div>
+      <div class="card">
+        <h3>قبل ما تطلب</h3>
+        <ul class="tips-list">
+          <li>اكتب وصف واضح للعطل، وصوّر المشكلة لو تقدر — ده بيوفّر وقت كبير.</li>
+          <li>اتأكد إن العنوان مظبوط، وحدد الميعاد اللي يناسبك.</li>
+          <li>لو المشكلة كهربا أو غاز، اقفل المصدر الأول واستنى الفني.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>لما الفني يوصل</h3>
+        <ul class="tips-list">
+          <li>اتأكد من اسم الفني والطلب قبل ما يبدأ.</li>
+          <li>اتفق على السعر قبل الشغل، وأي قطع غيار تتقالك الأول.</li>
+          <li>لو حصلت مشكلة، بلّغنا من «الإبلاغ عن مشكلة» على طول.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>للفني</h3>
+        <ul class="tips-list">
+          <li>حدّث تخصصاتك عشان تشوف الطلبات اللي تناسبك بس.</li>
+          <li>اقبل الطلب وأنت قريب، والعميل بيشوف الميعاد اللي انت حددته.</li>
+          <li>صوّر الشغل قبل وبعد، ده بيحميك في أي خلاف.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="report-view" class="hidden">
+      <div class="flow-head">
+        <button class="btn btn-ghost btn-sm" data-home-back="1" type="button">رجوع</button>
+        <strong>الإبلاغ عن مشكلة</strong>
+      </div>
+      <div class="card">
+        <p class="muted">اكتب مشكلتك وهنرد عليك هنا في نفس الصفحة.</p>
+        <form id="form-support" novalidate>
+          <label>رسالتك
+            <textarea id="support-body" rows="4" maxlength="1000" placeholder="اكتب الرسالة اللي عايز توصلها للإدارة"></textarea>
+          </label>
+          <p id="support-error" class="error"></p>
+          <button id="support-submit" class="btn btn-primary" type="submit">ابعت</button>
+        </form>
+      </div>
+      <div id="support-thread"></div>
     </div>
 
     <div id="order-flow" class="hidden">
@@ -277,6 +355,14 @@
       </div>
 
       <div id="admin-area-list"></div>
+    </div>
+
+    <div id="admin-messages" class="hidden">
+      <div class="flow-head">
+        <button id="btn-admin-messages-back" class="btn btn-ghost btn-sm" type="button">رجوع</button>
+        <strong>رسائل العملاء</strong>
+      </div>
+      <div id="admin-messages-list"></div>
     </div>
 
     <div class="card-actions admin-foot">

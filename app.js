@@ -282,17 +282,79 @@ function childrenOf(parentId) {
   return catalog.categories.filter((c) => (c.parent_id || null) === parentId);
 }
 
+let deferredInstallPrompt = null;
+
+function showHomePart(part) {
+  $('#home-view').classList.toggle('hidden', part !== 'home');
+  $('#tips-view').classList.toggle('hidden', part !== 'tips');
+  $('#report-view').classList.toggle('hidden', part !== 'report');
+  if (part === 'report') loadSupportThread();
+  if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function loadSupportThread() {
+  const box = $('#support-thread');
+  box.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+  const { data, error } = await supabase
+    .from('support_messages')
+    .select('id,created_at,body,reply,replied_at')
+    .eq('user_id', profile.id)
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (error) {
+    box.innerHTML = `<p class="error">${esc(mapError(error))}</p>`;
+    return;
+  }
+  box.innerHTML = (data || []).length
+    ? data.map((m) => `
+      <div class="card support-card">
+        <div class="support-when">${esc(fmtDate(m.created_at))}</div>
+        <p class="support-body">${esc(m.body)}</p>
+        ${m.reply ? `<div class="support-reply"><b>الإدارة:</b> ${esc(m.reply)}</div>` : '<p class="muted small">مستنية رد الإدارة</p>'}
+      </div>`).join('')
+    : '<div class="empty">لسه مبعتش حاجة للإدارة.</div>';
+}
+
+async function sendSupport(event) {
+  event.preventDefault();
+  const errorBox = $('#support-error');
+  const button = $('#support-submit');
+  const body = $('#support-body').value.trim();
+  errorBox.textContent = '';
+  if (body.length < 5) {
+    errorBox.textContent = 'اكتب رسالتك بالتفصيل.';
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'بيبعت...';
+  const { error } = await supabase.from('support_messages').insert({
+    user_id: profile.id,
+    name: profile.full_name || null,
+    phone: profile.phone || null,
+    body,
+  });
+  button.disabled = false;
+  button.textContent = 'ابعت';
+  if (error) {
+    errorBox.textContent = mapError(error);
+    return;
+  }
+  $('#support-body').value = '';
+  toast('وصلت للإدارة.');
+  await loadSupportThread();
+}
+
 function startFlow() {
   flow.root = null; flow.specialty = null; flow.service = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
-  $('#order-hero').classList.add('hidden');
+  $('#home-view').classList.add('hidden');
   $('#order-flow').classList.remove('hidden');
   renderFlow();
 }
 
 function exitFlow() {
   $('#order-flow').classList.add('hidden');
-  $('#order-hero').classList.remove('hidden');
+  showHomePart('home');
 }
 
 function flowBack() {
@@ -1361,6 +1423,7 @@ function wireEvents() {
   $('#btn-admin-settings-back').addEventListener('click', closeAdminSettings);
   $('#btn-admin-orders-back').addEventListener('click', closeAdminOrders);
   $('#btn-admin-areas-back').addEventListener('click', closeAdminAreas);
+  $('#btn-admin-messages-back').addEventListener('click', closeAdminMessages);
   $('#btn-admin-area-add').addEventListener('click', adminAddArea);
   $('#admin-area-gov').addEventListener('change', (e) => {
     adminAreaGov = e.target.value;
@@ -1386,6 +1449,22 @@ function wireEvents() {
   });
   $('#form-specialties').addEventListener('submit', saveSpecialties);
   $('#btn-start-order').addEventListener('click', startFlow);
+  document.querySelectorAll('[data-home]').forEach((btn) => {
+    btn.addEventListener('click', () => showHomePart(btn.dataset.home));
+  });
+  document.querySelectorAll('[data-home-back]').forEach((btn) => {
+    btn.addEventListener('click', () => showHomePart('home'));
+  });
+  $('#form-support').addEventListener('submit', sendSupport);
+  $('#btn-install-app').addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => {});
+      deferredInstallPrompt = null;
+      return;
+    }
+    toast('افتح القائمة في المتصفح واختار «إضافة إلى الشاشة الرئيسية».');
+  });
   $('#flow-back').addEventListener('click', flowBack);
   $('#notif-enable').addEventListener('click', enablePush);
   $('#notif-disable').addEventListener('click', disablePush);
@@ -1409,6 +1488,12 @@ function wireEvents() {
     if (specBtn) { flow.specialty = specBtn.dataset.flowSpecialty; flow.service = null; renderFlow(); return; }
     const svcBtn = event.target.closest('[data-flow-service]');
     if (svcBtn) { openForm(svcBtn.dataset.flowService); return; }
+
+    const replyBtn = event.target.closest('[data-reply-send]');
+    if (replyBtn) {
+      adminSendReply(replyBtn.dataset.replySend, replyBtn);
+      return;
+    }
 
     const areaToggle = event.target.closest('[data-area-toggle]');
     if (areaToggle) {
@@ -1442,6 +1527,8 @@ function wireEvents() {
         openAdminOrders();
       } else if (adminBtn.dataset.admin === 'areas') {
         openAdminAreas();
+      } else if (adminBtn.dataset.admin === 'messages') {
+        openAdminMessages();
       } else {
         toast('الشاشة دي جاية في الخطوة اللي بعدها.');
       }
@@ -1484,6 +1571,7 @@ const ADMIN_SECTIONS = [
   { key: 'technicians', title: 'الفنيين', desc: 'التوثيق، التقييم وإدارة الحسابات' },
   { key: 'areas', title: 'المناطق', desc: 'المناطق اللي العميل بيختار منها' },
   { key: 'banned', title: 'المحظورين', desc: 'إدارة الأرقام المحظورة وفك الحظر' },
+  { key: 'messages', title: 'الرسائل', desc: 'رسائل العملاء والرد عليها' },
   { key: 'settings', title: 'الإعدادات', desc: 'إشعار العميل وإعدادات التطبيق' },
 ];
 
@@ -1509,6 +1597,9 @@ async function loadAdminDashboard() {
   adminOrders = ordersRes.data || [];
   adminProfiles = profilesRes.error ? [] : (profilesRes.data || []);
 
+  const supportRes = await supabase.from('support_messages').select('id').limit(1000);
+  adminSupport = supportRes.error ? [] : (supportRes.data || []);
+
   renderAdminCards();
   renderAdminChart();
 }
@@ -1518,6 +1609,7 @@ function adminCount(key) {
   if (key === 'customers') return adminProfiles.filter((p) => p.role !== 'technician').length;
   if (key === 'technicians') return adminProfiles.filter((p) => p.role === 'technician').length;
   if (key === 'areas') return catalog.areas.length;
+  if (key === 'messages') return adminSupport.length || null;
   return null;
 }
 
@@ -1638,6 +1730,72 @@ function renderAdminChart() {
       <span>${esc(buckets[Math.floor((n - 1) / 2)].label)}</span>
       <span>${esc(buckets[n - 1].label)}</span>
     </div>`;
+}
+
+let adminSupport = [];
+
+async function openAdminMessages() {
+  $('#admin-home').classList.add('hidden');
+  $('#admin-settings').classList.add('hidden');
+  $('#admin-orders').classList.add('hidden');
+  $('#admin-areas').classList.add('hidden');
+  $('#admin-messages').classList.remove('hidden');
+  await loadAdminMessages();
+}
+
+function closeAdminMessages() {
+  $('#admin-messages').classList.add('hidden');
+  $('#admin-home').classList.remove('hidden');
+}
+
+async function loadAdminMessages() {
+  const list = $('#admin-messages-list');
+  list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
+  const { data, error } = await supabase
+    .from('support_messages')
+    .select('id,created_at,name,phone,body,reply,replied_at')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) {
+    list.innerHTML = `<p class="error">${esc(mapError(error))}</p>`;
+    return;
+  }
+  adminSupport = data || [];
+  list.innerHTML = adminSupport.length
+    ? adminSupport.map((m) => `
+      <article class="card">
+        <div class="card-head">
+          <strong>${esc(m.name || 'عميل')}</strong>
+          <span class="support-when">${esc(fmtDate(m.created_at))}</span>
+        </div>
+        <p class="support-body">${esc(m.body)}</p>
+        ${m.phone ? `<p class="muted small">${esc(m.phone)}</p>` : ''}
+        ${m.reply
+    ? `<div class="support-reply"><b>ردك:</b> ${esc(m.reply)}</div>`
+    : `<textarea class="admin-reply-box" data-reply-for="${m.id}" rows="2" placeholder="اكتب الرد..."></textarea>
+           <div class="card-actions"><button class="btn btn-primary btn-sm" data-reply-send="${m.id}" type="button">ابعت الرد</button></div>`}
+      </article>`).join('')
+    : '<div class="empty">مفيش رسائل.</div>';
+}
+
+async function adminSendReply(id, button) {
+  const box = document.querySelector(`[data-reply-for="${id}"]`);
+  const reply = box ? box.value.trim() : '';
+  if (reply.length < 2) {
+    toast('اكتب الرد الأول.', 'error');
+    return;
+  }
+  button.disabled = true;
+  const { error } = await supabase.from('support_messages')
+    .update({ reply, replied_at: new Date().toISOString(), replied_by: profile.id })
+    .eq('id', id);
+  if (error) {
+    toast(mapError(error), 'error');
+    button.disabled = false;
+    return;
+  }
+  toast('الرد اتبعت.');
+  await loadAdminMessages();
 }
 
 let adminAreas = [];
@@ -2071,6 +2229,11 @@ function start() {
   }
 
   supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+  });
 
   renderSignupSpecialties();
   // نحمّل الكتالوج بدري عشان التخصصات في التسجيل تبقى هي اللي في الداتابيز.
