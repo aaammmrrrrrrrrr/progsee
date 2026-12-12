@@ -220,10 +220,32 @@ function openAuth(mode) {
   window.scrollTo({ top: 0 });
 }
 
+// كروت الرئيسية بتقول «أنا عميل / أنا فني» لو انت داخل بالفعل
+async function refreshHomeCards() {
+  if (!clientCustomer || !clientTech) return;
+  try {
+    const [cust, tech] = await Promise.all([
+      clientCustomer.auth.getSession(),
+      clientTech.auth.getSession(),
+    ]);
+    const custCard = document.getElementById('btn-start-order');
+    if (custCard) {
+      const label = custCard.querySelector('strong');
+      if (label) label.textContent = cust.data.session ? 'أنا عميل' : 'تسجيل الدخول ك.عميل';
+    }
+    const techCard = document.querySelector('[data-home="tech"]');
+    if (techCard) {
+      const label = techCard.querySelector('strong');
+      if (label) label.textContent = tech.data.session ? 'أنا فني' : 'تسجيل الدخول ك.فني';
+    }
+  } catch (error) { /* مش مشكلة */ }
+}
+
 function goHome() {
   showView('customer-view');
   showHomePart('home');
   window.scrollTo({ top: 0 });
+  refreshHomeCards();
 }
 
 function statusBadge(status) {
@@ -2470,6 +2492,7 @@ async function boot() {
   if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
   loadNotifications().catch(() => {});
   startNotifPolling();
+  refreshHomeCards();
   clearFatal();
 }
 
