@@ -332,6 +332,19 @@ let deferredInstallPrompt = null;
 let customerOrders = [];
 let myRatings = {};
 
+function applyTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  const btn = $('#btn-theme');
+  if (btn) btn.textContent = dark ? '☀️' : '🌙';
+  try { localStorage.setItem('fixit-theme', dark ? 'dark' : 'light'); } catch (e) { /* مش مشكلة */ }
+}
+
+function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem('fixit-theme'); } catch (e) { saved = null; }
+  applyTheme(saved === 'dark');
+}
+
 function showHomePart(part) {
   $('#home-view').classList.toggle('hidden', part !== 'home');
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
@@ -1468,6 +1481,9 @@ function wireEvents() {
   $('#form-signin').addEventListener('submit', signIn);
   $('#form-signup').addEventListener('submit', signUp);
   $('#btn-signout').addEventListener('click', signOut);
+  $('#btn-theme').addEventListener('click', () => {
+    applyTheme(!document.documentElement.classList.contains('dark'));
+  });
   $('#btn-admin-panel').addEventListener('click', () => {
     showView('admin-view');
     loadAdminDashboard();
@@ -2569,6 +2585,7 @@ function start() {
     deferredInstallPrompt = event;
   });
 
+  initTheme();
   renderSignupSpecialties();
   // نحمّل الكتالوج بدري عشان التخصصات في التسجيل تبقى هي اللي في الداتابيز.
   loadCatalog().then(renderSignupSpecialties).catch(() => {});
