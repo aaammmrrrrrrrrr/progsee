@@ -1112,6 +1112,12 @@ function otherPlaceholder(field) {
   return OTHER_PLACEHOLDER[field.field_key] || `اكتب ${fieldTitle(field)}`;
 }
 
+// اختيارات كلها أرقام (زي حجم الشاشة) → كيبورد أرقام بس
+function isNumericOptions(opts) {
+  const real = (opts || []).filter((o) => String(o).trim() !== 'غير ذلك');
+  return real.length > 0 && real.every((o) => /^[0-9]+$/.test(String(o).trim()));
+}
+
 function chipFieldHtml(field, two) {
   const key = field.field_key;
   const opts = Array.isArray(field.options) ? field.options : [];
@@ -1120,7 +1126,7 @@ function chipFieldHtml(field, two) {
     <div class="chip-row dish-chips${two ? ' chip-row-two' : ''}" data-chip-group="${esc(key)}">
       ${opts.map((o) => `<button type="button" class="chip" data-chip="${esc(o)}">${esc(optionText(o))}</button>`).join('')}
     </div>
-    ${opts.includes('غير ذلك') ? `<input type="text" class="hidden other-input" data-dish-other="${esc(key)}" placeholder="${esc(otherPlaceholder(field))}">` : ''}`;
+    ${opts.includes('غير ذلك') ? `<input type="text" class="hidden other-input" data-dish-other="${esc(key)}" placeholder="${esc(otherPlaceholder(field))}"${isNumericOptions(opts) ? ' inputmode="numeric" pattern="[0-9]*" autocomplete="off"' : ''}>` : ''}`;
 }
 
 function plainFieldHtml(field) {
@@ -1133,16 +1139,51 @@ function plainFieldHtml(field) {
     return `${label}<textarea data-field="${esc(key)}" rows="3"${ph}${req}></textarea>`;
   }
   if (field.field_type === 'photo') {
-    return `${label}<label class="field file-field">
-      <input type="file" accept="image/*" multiple data-field="${esc(key)}" class="file-input">
-      <span class="file-note" data-photo-note="1">مفيش صور مختارة</span>
-    </label>`;
+    return `${label}<div class="photo-block" data-photo-block="${esc(key)}">
+      <button type="button" class="pick-wide" data-photo-pick>
+        <span class="pick-ico">${ICO('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>')}</span>
+        <span class="pick-text">ابعت صورة</span>
+      </button>
+      <div class="ok-row hidden" data-photo-done>
+        <img class="ok-thumb" data-photo-thumb alt="">
+        <span class="ok-text"><b>تم إرفاق صورة المشكلة ✓</b><small>اضغط على تغيير لتغيير الصورة</small></span>
+        <button type="button" class="ok-pill" data-photo-change>تغيير</button>
+        <button type="button" class="mini-x" data-photo-clear>✕</button>
+      </div>
+      <input type="file" accept="image/*" multiple data-field="${esc(key)}" class="hidden photo-file">
+      <input type="file" accept="image/*" capture="environment" class="hidden" data-photo-cam="${esc(key)}">
+    </div>`;
   }
   return `${label}<input type="text" data-field="${esc(key)}"${ph}${req}>`;
 }
 
 // خانات بتظهر بعد اختيار معين (الحامل بعد «حائط»)
 const CHIP_DEPENDS = { bracket: { on: 'mount', when: 'حائط' } };
+
+// تعديلات على خانات قسم معين (من غير ما نلمس الداتابيز)
+const FIELD_OVERRIDES = {
+  'maintenance/screen': {
+    problem: {
+      label: 'المشكلة في إيه؟',
+      options: [
+        'الشاشة مش بتفتح خالص',
+        'صوت بدون صورة',
+        'صورة بدون صوت',
+        'خطوط أو بقع على الصورة',
+        'بتفصل لوحدها',
+        'مشكلة في الريموت أو الأزرار',
+        'غير ذلك',
+      ],
+    },
+    details: { placeholder: 'مثال عملت صيانة قبل كده والمشكلة متكررة' },
+  },
+};
+
+function fieldFor(field) {
+  const scope = FIELD_OVERRIDES[flow.service || flow.specialty];
+  const ov = scope && scope[field.field_key];
+  return ov ? Object.assign({}, field, ov) : field;
+}
 
 // الكروت: اسم العميل / تفاصيل القسم / سؤالين بس (زي ترابيزة ولا حائط)
 function buildFieldCards(fields, service) {
@@ -1160,10 +1201,11 @@ function buildFieldCards(fields, service) {
   if (rest.length) {
     html += `<div class="card detail-card">
       <p class="card-head-title">${ICO('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/>')}<span>تفاصيل ${esc(withAl((service && service.name) || 'الطلب'))}</span></p>
-      ${rest.map((f) => (f.field_type === 'select' ? chipFieldHtml(f, false) : plainFieldHtml(f))).join('')}
+      ${rest.map((f) => { const ff = fieldFor(f); return ff.field_type === 'select' ? chipFieldHtml(ff, false) : plainFieldHtml(ff); }).join('')}
     </div>`;
   }
-  twoOpt.forEach((f) => {
+  twoOpt.forEach((raw) => {
+    const f = fieldFor(raw);
     // الحامل بيظهر بس لو اختار «حائط»
     const dep = CHIP_DEPENDS[f.field_key];
     const attrs = dep ? ` data-needs="${esc(dep.on)}:${esc(dep.when)}"` : '';
@@ -1654,6 +1696,51 @@ function wireFlowForm() {
   if (photoChange) photoChange.addEventListener('click', () => {
     if (photoPick) photoPick.classList.remove('hidden');
     if (photoDone) photoDone.classList.add('hidden');
+  });
+
+  // صورة: نفس زر «ابعت صورة» في كل الأقسام
+  document.querySelectorAll('#flow-form [data-photo-block]').forEach((block) => {
+    const pick = block.querySelector('[data-photo-pick]');
+    const done = block.querySelector('[data-photo-done]');
+    const thumb = block.querySelector('[data-photo-thumb]');
+    const input = block.querySelector('input[type="file"][data-field]');
+    const cam = block.querySelector('[data-photo-cam]');
+    const show = (files) => {
+      const list = Array.from(files || []).slice(0, MAX_PHOTOS);
+      if (!list.length) {
+        if (pick) pick.classList.remove('hidden');
+        if (done) done.classList.add('hidden');
+        return;
+      }
+      if (thumb) thumb.src = URL.createObjectURL(list[0]);
+      if (pick) pick.classList.add('hidden');
+      if (done) done.classList.remove('hidden');
+    };
+    if (pick) pick.addEventListener('click', () => {
+      openPhotoSheet(() => cam && cam.click(), () => input && input.click());
+    });
+    if (cam) cam.addEventListener('change', () => {
+      if (input && cam.files && cam.files.length) {
+        try {
+          const dt = new DataTransfer();
+          Array.from(cam.files).slice(0, MAX_PHOTOS).forEach((f) => dt.items.add(f));
+          input.files = dt.files;
+        } catch (e) { /* بعض المتصفحات بتمنع التغيير */ }
+        show(cam.files);
+      }
+    });
+    if (input) input.addEventListener('change', () => show(input.files));
+    const change = block.querySelector('[data-photo-change]');
+    if (change) change.addEventListener('click', () => {
+      if (pick) pick.classList.remove('hidden');
+      if (done) done.classList.add('hidden');
+    });
+    const clear = block.querySelector('[data-photo-clear]');
+    if (clear) clear.addEventListener('click', () => {
+      if (input) input.value = '';
+      if (cam) cam.value = '';
+      show([]);
+    });
   });
 
   $('#flow-form').addEventListener('submit', submitOrder);
