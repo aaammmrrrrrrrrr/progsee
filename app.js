@@ -1323,7 +1323,7 @@ async function boot() {
 
   profile = data;
   $('#user-name').textContent = profile.full_name;
-  $('#user-role').textContent = profile.role === 'technician' ? 'فني' : 'عميل';
+  $('#user-role').textContent = profile.is_admin ? 'مدير' : (profile.role === 'technician' ? 'فني' : 'عميل');
 
   if (profile.role === 'technician') {
     await loadCatalog().catch(() => {});

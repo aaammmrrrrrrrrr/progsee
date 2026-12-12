@@ -577,6 +577,7 @@ code {
   display: block;
 }
 .chart-x {
+  direction: ltr;
   display: flex;
   justify-content: space-between;
   font-size: .7rem;
