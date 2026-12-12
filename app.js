@@ -507,7 +507,7 @@ function updateDashCounts(list) {
 //  v7 — فلو الطلب: أقسام ← خدمة ← فورم
 // ---------------------------------------------------------------
 const catalog = { categories: [], governorates: [], areas: [], fields: {} };
-const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null };
+const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null };
 const FORM_MEM_KEY = 'fixit-form-memory';
 
 function readFormMemory() {
@@ -638,6 +638,8 @@ function renderSpecGrid() {
 function startFlowAt(catId, label) {
   flow.root = null; flow.specialty = null; flow.service = null;
   flow.specLabel = label || null;
+  // دخلنا من عيلة (زي «دش») — بعد صيانة/تركيب نعرض تخصصات العيلة بس
+  flow.familyLabel = catId ? null : (label || null);
   draftValues = {}; draftPhotos = []; draftCoords = null;
   const cat = catId ? catalog.categories.find((c) => String(c.id) === String(catId)) : null;
   flow.specOrig = cat ? cat.id : null;
@@ -797,7 +799,7 @@ async function sendSupport(event) {
 }
 
 function startFlow(rootId) {
-  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null;
+  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null; flow.familyLabel = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
   document.body.classList.remove('on-home');
   setBottomNav(true);
@@ -874,7 +876,10 @@ function renderFlow() {
   }
 
   if (!flow.specialty) {
-    const items = childrenOf(flow.root);
+    const allItems = childrenOf(flow.root);
+    const fam = flow.familyLabel ? normAr(flow.familyLabel) : '';
+    const famItems = fam ? allItems.filter((c) => normAr(c.name).includes(fam)) : [];
+    const items = famItems.length ? famItems : allItems;
     // تخصص لسه مش موجود في الكتالوج تحت النوع اللي اختاره
     if (!items.length && flow.specLabel) {
       title.textContent = flow.specLabel;
@@ -2996,6 +3001,7 @@ function wireEvents() {
     if (specBtn) {
       flow.specialty = specBtn.dataset.flowSpecialty;
       flow.specLabel = null;
+      flow.familyLabel = null;
       flow.service = null;
       renderFlow();
       return;
