@@ -2284,6 +2284,7 @@ async function signIn(event) {
       submit.textContent = 'تسجيل دخول';
       setSessionMode(mode);
       await boot();
+      if (mode === 'technician') openTechScreen();
       return;
     }
     // الحساب موجود بس بالنوع التاني: بنحتفظ بيه كبديل ونكمل ندور
@@ -2299,6 +2300,7 @@ async function signIn(event) {
       submit.textContent = 'تسجيل دخول';
       setSessionMode(mode);
       await boot();
+      if (mode === 'technician') openTechScreen();
       return;
     }
   }
@@ -2475,6 +2477,7 @@ async function saveProfile(event) {
   }
 
   await boot();
+  if (currentMode() === 'technician') openTechScreen();
 }
 
 function raceTimeout(promise, ms) {
@@ -2573,15 +2576,21 @@ function paintHeader() {
 }
 
 function showFirstScreen() {
-  if (currentMode() === 'technician') {
-    showView('technician-view');
-    showTechMenu();
-    resetNav('tech');
-    renderSpecialtiesForm();
-  } else {
-    showView('customer-view');
-    showHomePart('home');
-  }
+  showView('customer-view');
+  showHomePart('home');
+  refreshHomeCards();
+}
+
+// شاشة الفني بتتفتح بس لما يدوس كارت الفني
+function openTechScreen() {
+  showView('technician-view');
+  showTechMenu();
+  resetNav('tech');
+  renderSpecialtiesForm();
+  loadCatalog().catch(() => {});
+  Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
+  askPushOnce().catch(() => {});
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 async function boot() {
@@ -2635,21 +2644,13 @@ async function boot() {
 
   paintHeader();
 
-  if (currentMode() === 'technician') {
-    showView('technician-view');
-    showTechMenu();
-    resetNav('tech');
-    renderSpecialtiesForm();
-    loadCatalog().catch(() => {});
-    Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
-    askPushOnce().catch(() => {});
-  } else {
-    showView('customer-view');
-    showHomePart('home');
-    loadCatalog().catch(() => {});
-    loadCustomerOrders().catch(() => {});
-    askPushOnce().catch(() => {});
-  }
+  // التطبيق بيفتح دايماً على الرئيسية — شاشة الفني بتيجي بالدوس على كارت الفني
+  showView('customer-view');
+  showHomePart('home');
+  refreshHomeCards();
+  loadCatalog().catch(() => {});
+  if (currentMode() !== 'technician') loadCustomerOrders().catch(() => {});
+  askPushOnce().catch(() => {});
 
   loadNotifications().catch(() => {});
   startNotifPolling();
@@ -2825,13 +2826,7 @@ function wireEvents() {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) { profile = null; openAuth('technician'); return; }
         await boot();
-        if (currentMode() === 'technician') {
-          showView('technician-view');
-          showTechMenu();
-          resetNav('tech');
-          Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+        if (currentMode() === 'technician') openTechScreen();
         return;
       }
       if (part === 'report' && !profile) { openAuth('customer'); return; }
