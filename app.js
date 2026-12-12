@@ -430,7 +430,7 @@ function customerCard(order, names) {
   return `
   <article class="card">
     <div class="card-head">
-      <strong>${esc(order.service_name || categoryLabel(order.category))}</strong>
+      <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
     ${answersHtml(order)}
@@ -454,7 +454,7 @@ async function loadCustomerOrders() {
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const { data, error } = await supabase
     .from('orders')
-    .select('id, category, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_photos(path), order_events(from_status, to_status, created_at)')
+    .select('id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_photos(path), order_events(from_status, to_status, created_at)')
     .eq('customer_id', profile.id)
     .order('created_at', { ascending: false });
 
@@ -566,7 +566,7 @@ function childrenOf(parentId) {
 const ICO = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 const SPECIALTIES = [
-  { label: 'دش',             names: ['دش', 'دشوش', 'طبق دش'],       ico: ICO('<path d="M4 5a10 10 0 0 0 10 10Z"/><path d="M4 5 14 15"/><path d="m9 10 6-6"/><circle cx="17" cy="2.5" r="1.4"/><path d="M11 15v5M8.5 20h5"/>') },
+  { label: 'دش',             family: true, names: ['دش', 'دشوش', 'طبق دش'],       ico: ICO('<path d="M4 5a10 10 0 0 0 10 10Z"/><path d="M4 5 14 15"/><path d="m9 10 6-6"/><circle cx="17" cy="2.5" r="1.4"/><path d="M11 15v5M8.5 20h5"/>') },
   { label: 'شاشة',           names: ['شاشة', 'شاشات'],              ico: ICO('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
   { label: 'كاميرات مراقبة', names: ['كاميرات مراقبة', 'كاميرات'], ico: ICO('<path d="M3 8h3l2-2h6l2 2h5v11H3z"/><circle cx="12" cy="13" r="3.2"/>') },
   { label: 'الإلكترونيات', names: ['الإلكترونيات', 'الكترونيات', 'إلكترونيات'], ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 19h2"/><path d="M4 6h3M4 10h3M17 6h3M17 10h3"/>') },
@@ -595,24 +595,38 @@ function normAr(text) {
 }
 
 // بندوّر على التخصص في كتالوج الداتابيز بالاسم؛ اللي مش موجود بنعرضه "قريباً".
-function findSpecialtyCategory(names) {
-  const wanted = names.map(normAr);
-  const matches = (c) => {
+// أقرب قسم للاسم: المطابقة الكاملة الأول، وبعدها أطول اسم بيطابق —
+// عشان «دش» مياكلش «دش قمر صناعي» ولا «دش شبكة هوائي»
+function bestNameMatch(list, names) {
+  const wanted = names.map(normAr).filter(Boolean);
+  let best = null;
+  let bestScore = 0;
+  list.forEach((c) => {
     const n = normAr(c.name);
-    if (!n) return false;
-    return wanted.some((w) => w && (n === w || n.includes(w) || w.includes(n)));
-  };
-  return catalog.categories.find((c) => matches(c)) || null;
+    if (!n) return;
+    let score = 0;
+    wanted.forEach((w) => {
+      if (n === w) score = Math.max(score, 1000 + w.length);
+      else if (n.includes(w) || w.includes(n)) score = Math.max(score, Math.min(n.length, w.length));
+    });
+    if (score > bestScore) { bestScore = score; best = c; }
+  });
+  return best;
+}
+
+function findSpecialtyCategory(names) {
+  return bestNameMatch(catalog.categories, names);
 }
 
 function renderSpecGrid() {
   const grid = document.getElementById('spec-grid');
   if (!grid) return;
   grid.innerHTML = SPECIALTIES.map((sp) => {
-    const cat = sp.lock ? null : findSpecialtyCategory(sp.names);
-    const soon = !cat;
+    // العيلة (زي «دش») مابتفتحش تخصص واحد لوحدها — المستخدم يختار جواها
+    const cat = (sp.lock || sp.family) ? null : findSpecialtyCategory(sp.names);
+    const soon = !cat && !sp.family;
     return `<button class="spec-tile${soon ? ' is-soon' : ''}" type="button"
-        ${soon ? 'disabled aria-disabled="true"' : `data-spec-name="${esc(sp.label)}" data-spec-id="${esc(cat.id)}"`}>
+        ${soon ? 'disabled aria-disabled="true"' : `data-spec-name="${esc(sp.label)}" data-spec-id="${esc(sp.family || !cat ? '' : cat.id)}"`}>
         <span class="spec-ico">${sp.ico}</span>
         <span class="spec-name">${esc(sp.label)}</span>
         ${soon ? '<span class="spec-soon">قريباً</span>' : ''}
@@ -860,14 +874,14 @@ function renderFlow() {
   }
 
   if (!flow.specialty) {
+    const items = childrenOf(flow.root);
     // تخصص لسه مش موجود في الكتالوج تحت النوع اللي اختاره
-    if (flow.specLabel) {
+    if (!items.length && flow.specLabel) {
       title.textContent = flow.specLabel;
       body.innerHTML = '<div class="empty">التخصص ده لسه مش متاح، قريباً إن شاء الله.</div>';
       return;
     }
     title.textContent = 'اختار القسم';
-    const items = childrenOf(flow.root);
     body.innerHTML = items.length
       ? `<div class="pick-grid">${items.map((c) => `
           <button class="pick-card" type="button" data-flow-specialty="${esc(c.id)}">
@@ -904,12 +918,16 @@ async function openForm(serviceId) {
 }
 
 // ===== نموذج خاص بقسم الدش (الشبكات الهوائية) =====
-const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'غير ذلك'];
+const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'Seven', 'غير ذلك'];
 const DISH_PROBLEMS = ['إشارة سيئة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
 
 function flowLabel() {
-  const cat = catalog.categories.find((c) => String(c.id) === String(flow.specialty)) || {};
-  return flow.specLabel || cat.name || '';
+  // اسم القسم الحقيقي من الكتالوج هو اللي بيحكم، مش اللابل اللي جاي من الكارت
+  const cat = flow.specialty
+    ? catalog.categories.find((c) => String(c.id) === String(flow.specialty))
+    : null;
+  if (cat && cat.name) return String(cat.name);
+  return flow.specLabel || '';
 }
 
 function isDishFlow() {
@@ -961,7 +979,7 @@ function dishFormHtml(satMode, installMode) {
     <label class="field"><span class="field-label">اسم العميل</span>
       <input type="text" data-field="customer_name" placeholder="اسمك">
     </label>
-${networkBlock}${problemBlock}${freqBlock}
+${networkBlock}${freqBlock}${problemBlock}
     <label class="field"><span class="field-label">${detailsLabel}</span>
       <textarea data-field="details" rows="3" placeholder="${detailsPh}"></textarea>
     </label>${suppliesBlock}
@@ -1636,7 +1654,16 @@ function mapHtml(order) {
 }
 
 function orderTitle(order) {
-  return order.service_name || categoryLabel(order.category);
+  const spec = order.service_name || categoryLabel(order.category);
+  if (!spec) return '';
+  // العنوان من طريق الدخول: النوع (تركيب/صيانة) + التخصص
+  const root = order.service_root
+    ? catalog.categories.find((c) => String(c.id) === String(order.service_root))
+    : null;
+  const rootName = root ? String(root.name || '').trim() : '';
+  if (!rootName) return spec;
+  if (normAr(spec).startsWith(normAr(rootName))) return spec;
+  return `${rootName} ${spec}`;
 }
 
 function openOrderCard(order) {
@@ -1701,7 +1728,7 @@ async function loadOpenOrders() {
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const { data, error } = await supabase
     .from('orders')
-    .select('id, category, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_photos(path)')
+    .select('id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_photos(path)')
     .eq('status', 'open')
     .in('category', specialties)
     .order('created_at', { ascending: false })
@@ -1732,7 +1759,7 @@ async function loadMyJobs() {
   activeBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
   doneBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
 
-  const cols = 'id, category, service_name, answers, address, lat, lng, time_from, time_to, customer_name, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)';
+  const cols = 'id, category, service_root, service_name, answers, address, lat, lng, time_from, time_to, customer_name, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)';
 
   const [active, done] = await Promise.all([
     supabase.from('orders').select(cols).eq('technician_id', profile.id)
@@ -2953,13 +2980,11 @@ function wireEvents() {
       flow.service = null;
       if (flow.specialty || flow.specLabel) {
         const slug = flow.specialty ? String(flow.specialty).split('/').pop() : null;
-        const wanted = normAr(flow.specLabel || '');
-        const target = catalog.categories.find((c) => {
-          if (!isUnderRoot(c, newRoot)) return false;
-          const cslug = String(c.id).split('/').pop();
-          const cname = normAr(c.name);
-          return (slug && cslug === slug) || (wanted && (cname === wanted || cname.includes(wanted) || wanted.includes(cname)));
-        });
+        const underRoot = catalog.categories.filter((c) => isUnderRoot(c, newRoot));
+        let target = slug
+          ? underRoot.find((c) => String(c.id).split('/').pop() === slug)
+          : null;
+        if (!target && slug && flow.specLabel) target = bestNameMatch(underRoot, [flow.specLabel]);
         // التخصص اللي اختاره من الشبكة هو اللي نكمل بيه، حتى لو مش متسجل تحت النوع ده
         flow.specialty = target ? target.id : (flow.specOrig || null);
         flow.specLabel = flow.specialty ? null : flow.specLabel;
@@ -2968,7 +2993,13 @@ function wireEvents() {
       return;
     }
     const specBtn = event.target.closest('[data-flow-specialty]');
-    if (specBtn) { flow.specialty = specBtn.dataset.flowSpecialty; flow.service = null; renderFlow(); return; }
+    if (specBtn) {
+      flow.specialty = specBtn.dataset.flowSpecialty;
+      flow.specLabel = null;
+      flow.service = null;
+      renderFlow();
+      return;
+    }
     const svcBtn = event.target.closest('[data-flow-service]');
     if (svcBtn) { openForm(svcBtn.dataset.flowService); return; }
 
@@ -3686,7 +3717,7 @@ async function loadAdminOrders() {
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
 
   const cols = 'id, category, description, address, preferred_at, status, created_at, technician_id, '
-    + 'customer_id, answers, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, service_name, '
+    + 'customer_id, answers, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, service_name, service_root, '
     + 'order_photos(path), order_events(from_status, to_status, created_at)';
 
   const [ordersRes, techRes] = await Promise.all([
@@ -3739,7 +3770,7 @@ function adminOrderCard(order, names) {
   return `
   <article class="card">
     <div class="card-head">
-      <strong>${esc(order.service_name || categoryLabel(order.category))}</strong>
+      <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
     ${answersHtml(order)}
