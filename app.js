@@ -78,7 +78,9 @@ function esc(value) {
 
 function categoryLabel(id) {
   const found = CATEGORIES.find((c) => c.id === id);
-  return found ? found.label : id;
+  if (found) return found.label;
+  const hit = specialtyChoices().find((sp) => sp.slug === id);
+  return hit ? hit.name : 'طلب';
 }
 
 // التخصصات بقت جاية من الداتابيز (service_categories): أول مستوى تحت
@@ -258,7 +260,8 @@ function customerCard(order, names) {
       <strong>${esc(order.service_name || categoryLabel(order.category))}</strong>
       ${statusBadge(order.status)}
     </div>
-    <p class="desc">${esc(order.description)}</p>
+    ${answersHtml(order)}
+    ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
     <ul class="meta">
       <li><b>العنوان:</b> ${esc(order.address)}</li>
       ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
@@ -277,7 +280,7 @@ async function loadCustomerOrders() {
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const { data, error } = await supabase
     .from('orders')
-    .select('id, category, description, address, preferred_at, status, created_at, technician_id, order_photos(path), order_events(from_status, to_status, created_at)')
+    .select('id, category, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_photos(path), order_events(from_status, to_status, created_at)')
     .eq('customer_id', profile.id)
     .order('created_at', { ascending: false });
 
@@ -332,20 +335,31 @@ let deferredInstallPrompt = null;
 let customerOrders = [];
 let myRatings = {};
 
+const MOON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+const SUN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+
 function applyTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
   const btn = $('#btn-theme');
-  if (btn) btn.textContent = dark ? '☀️' : '🌙';
+  if (btn) btn.innerHTML = dark ? SUN_SVG : MOON_SVG;
   try { localStorage.setItem('fixit-theme', dark ? 'dark' : 'light'); } catch (e) { /* مش مشكلة */ }
 }
 
 function initTheme() {
   let saved = null;
   try { saved = localStorage.getItem('fixit-theme'); } catch (e) { saved = null; }
-  applyTheme(saved === 'dark');
+  applyTheme(saved ? saved === 'dark' : true);
+}
+
+function setBottomNav(visible) {
+  const nav = $('#bottom-nav');
+  if (!nav) return;
+  nav.classList.toggle('hidden', !visible);
+  document.body.classList.toggle('has-nav', visible);
 }
 
 function showHomePart(part) {
+  setBottomNav(part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
   $('#report-view').classList.toggle('hidden', part !== 'report');
@@ -637,8 +651,12 @@ async function submitOrder(event) {
   const specialtyId = flow.specialty;
   const specialtySlug = String(specialtyId || '').split('/').pop();
 
+  const fieldLabels = {};
+  (catalog.fields[flow.service || flow.specialty] || []).forEach((f) => {
+    fieldLabels[f.field_key] = f.label;
+  });
   const summary = Object.entries(answers)
-    .map(([k, v]) => `${k}: ${v}`).join(' | ');
+    .map(([k, v]) => `${fieldLabels[k] || FIELD_LABELS[k] || k}: ${v}`).join(' | ');
   const description = `${service.name || 'طلب'} — ${summary}`.slice(0, 1900);
   const address = `${govName} - ${areaName} - ${addressText}`.slice(0, 290);
 
@@ -1544,6 +1562,20 @@ function wireEvents() {
   });
   document.querySelectorAll('[data-home-back]').forEach((btn) => {
     btn.addEventListener('click', () => showHomePart('home'));
+  });
+  document.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.nav;
+      document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      if (target === 'orders') {
+        showHomePart('home');
+        const head = document.querySelector('.section-head');
+        if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      showHomePart(target);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   });
   $('#form-support').addEventListener('submit', sendSupport);
   $('#btn-install-app').addEventListener('click', async () => {
