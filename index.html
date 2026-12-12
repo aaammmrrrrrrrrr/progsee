@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#001848">
   <title>فيكس إت — صيانة عندك</title>
 
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
@@ -42,6 +42,15 @@
 </header>
 
 <main class="wrap">
+
+  <div class="home-hero" id="brand-hero">
+    <img class="hero-bg" src="hero-banner.webp" alt="">
+    <div class="hero-copy">
+      <h2>محتاج فني؟</h2>
+      <p>اطلبه من هنا<br>ومتتعبش نفسك.</p>
+    </div>
+  </div>
+
 
   <section id="setup-view" class="hidden">
     <div class="card">
@@ -109,23 +118,15 @@
   <section id="customer-view" class="hidden">
 
     <div id="home-view">
-      <div class="home-hero">
-        <img class="hero-bg" src="hero-banner.webp" alt="">
-        <div class="hero-copy">
-          <h2>محتاج فني؟</h2>
-          <p>اطلبه من هنا<br>ومتتعيش نفسك.</p>
-        </div>
-      </div>
-
       <div class="home-cards">
         <button class="home-card is-primary" id="btn-start-order" type="button">
           <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span>
-          <span class="home-text"><strong>أنا عندي مشكلة</strong><small>محتاج فني</small></span>
+          <span class="home-text"><strong>أنا عميل</strong><small>محتاج فني</small></span>
           <span class="home-chev">‹</span>
         </button>
         <button class="home-card" data-home="tech" type="button">
           <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/></svg></span>
-          <span class="home-text"><strong>أنا فني</strong><small>دخول بحساب الفني واستلام المهام</small></span>
+          <span class="home-text"><strong>أنا فني</strong><small>ادخل وسجل بياناتك وحدد مهنتك</small></span>
           <span class="home-chev">‹</span>
         </button>
         <button class="home-card" data-home="tips" type="button">
@@ -203,12 +204,24 @@
       <div id="flow-body"></div>
     </div>
 
-    <div class="section-head">
-      <h2>طلباتي</h2>
-      <button class="btn btn-quiet btn-sm" data-action="refresh" type="button">تحديث</button>
+  
+    <div id="account-view" class="hidden">
+      <div class="flow-head">
+        <button class="btn btn-ghost btn-sm" data-home-back="1" type="button">رجوع</button>
+        <strong>حسابي</strong>
+      </div>
+      <div class="account-card">
+        <div class="account-avatar" id="account-avatar">؟</div>
+        <strong id="account-name" class="account-name">—</strong>
+        <small id="account-role" class="account-role">—</small>
+        <div class="account-rows">
+          <div class="account-row"><span>الموبايل</span><b id="account-phone">—</b></div>
+          <div class="account-row"><span>نوع الحساب</span><b id="account-kind">—</b></div>
+        </div>
+      </div>
+      <button class="btn btn-primary account-out" id="account-logout" type="button">تسجيل الخروج</button>
     </div>
-    <div id="customer-orders"></div>
-  </section>
+</section>
 
   <section id="technician-view" class="hidden">
 
@@ -424,7 +437,8 @@
     <div class="card-actions admin-foot">
       <button id="btn-admin-exit" class="btn btn-quiet btn-sm" type="button">رجوع لوضع العميل</button>
     </div>
-  </section>
+  
+</section>
 
 </main>
 
@@ -446,17 +460,17 @@
   <script type="module" src="app.js"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
-  <button class="nav-btn" data-nav="orders" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h11M9 12h11M9 19h11"/><circle cx="4.5" cy="5" r="1.4"/><circle cx="4.5" cy="12" r="1.4"/><circle cx="4.5" cy="19" r="1.4"/></svg>
-    <span>طلباتي</span>
+  <button class="nav-btn" data-nav="back" type="button">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6 3 12l6 6"/><path d="M3 12h12a6 6 0 0 1 6 6v1"/></svg></span>
+    <span>رجوع</span>
   </button>
-  <button class="nav-btn is-active" data-nav="home" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10.5 9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+  <button class="nav-btn nav-home is-active" data-nav="home" type="button" aria-label="الرئيسية">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10.5 9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg></span>
     <span>الرئيسية</span>
   </button>
-  <button class="nav-btn" data-nav="report" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.7 9.7 0 0 1-2.9-.5L3 21l1.6-4.6A8.3 8.3 0 0 1 3.5 11.5a8.4 8.4 0 0 1 8.6-8.4 8.4 8.4 0 0 1 8.9 8.4Z"/></svg>
-    <span>الإبلاغ</span>
+  <button class="nav-btn" data-nav="account" type="button">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+    <span>حسابي</span>
   </button>
 </nav>
 </body>

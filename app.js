@@ -157,6 +157,7 @@ function showView(name) {
   $('#topbar').classList.toggle('hidden', !loggedIn);
   document.body.classList.toggle('on-home', name === 'customer-view');
   if (name !== 'customer-view') document.body.classList.remove('on-home');
+  document.body.classList.toggle('is-auth', name === 'auth-view');
 }
 
 function statusBadge(status) {
@@ -279,6 +280,7 @@ function customerCard(order, names) {
 
 async function loadCustomerOrders() {
   const box = $('#customer-orders');
+  if (!box) return;
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const { data, error } = await supabase
     .from('orders')
@@ -361,13 +363,31 @@ function setBottomNav(visible) {
 }
 
 function showHomePart(part) {
-  setBottomNav(part === 'home');
+  setBottomNav(part === 'home' || part === 'account');
   document.body.classList.toggle('on-home', part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
   $('#tips-view').classList.toggle('hidden', part !== 'tips');
   $('#report-view').classList.toggle('hidden', part !== 'report');
+  const accountView = $('#account-view');
+  if (accountView) accountView.classList.toggle('hidden', part !== 'account');
+  if (part === 'account') fillAccount();
   if (part === 'report') loadSupportThread();
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function fillAccount() {
+  if (!profile) return;
+  const put = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value || '—';
+  };
+  const name = (profile.full_name || '').trim();
+  put('account-name', name);
+  put('account-phone', profile.phone);
+  put('account-kind', profile.is_admin ? 'مدير' : (profile.role === 'technician' ? 'فني' : 'عميل'));
+  put('account-role', profile.is_admin ? 'مدير النظام' : (profile.role === 'technician' ? 'فني صيانة' : 'عميل'));
+  const avatar = document.getElementById('account-avatar');
+  if (avatar) avatar.textContent = name ? name.charAt(0) : '؟';
 }
 
 async function loadSupportThread() {
@@ -1569,17 +1589,18 @@ function wireEvents() {
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
-      document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
-      if (target === 'orders') {
-        showHomePart('home');
-        const head = document.querySelector('.section-head');
-        if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (target === 'back') {
+        if (window.history.length > 1) window.history.back();
+        else showHomePart('home');
         return;
       }
+      document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
       showHomePart(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
+  const accountLogout = $('#account-logout');
+  if (accountLogout) accountLogout.addEventListener('click', () => $('#btn-signout').click());
   $('#form-support').addEventListener('submit', sendSupport);
   $('#btn-install-app').addEventListener('click', async () => {
     if (deferredInstallPrompt) {
@@ -1871,7 +1892,7 @@ function renderAdminChart() {
       <line x1="${PAD}" y1="${H - PAD}" x2="${W - PAD}" y2="${H - PAD}" stroke="#e5e7eb" stroke-width="1" />
       ${line('wait', '#ef4444')}
       ${line('active', '#f59e0b')}
-      ${line('done', '#10b981')}
+      ${line('done', '#00b9cf')}
     </svg>
     <div class="chart-x">
       <span>${esc(buckets[0].label)}</span>
