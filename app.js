@@ -815,8 +815,9 @@ function exitFlow() {
 }
 
 function flowBack() {
+  // خطوة لورا كل مرة — من غير ما نرجع لنفس الشاشة تاني
   if (flow.service) { flow.service = null; renderFlow(); return; }
-  if (flow.specialty) { flow.specialty = null; renderFlow(); return; }
+  if (flow.specialty) { flow.specialty = null; flow.root = null; renderFlow(); return; }
   if (flow.root) { flow.root = null; renderFlow(); return; }
   exitFlow();
 }
