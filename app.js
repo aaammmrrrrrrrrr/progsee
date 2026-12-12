@@ -394,6 +394,9 @@ function setBottomNav(visible) {
 }
 
 function showHomePart(part) {
+  // أي صفحة من الرئيسية بتقفل فلو الطلب لو كان مفتوح
+  const flowEl = $('#order-flow');
+  if (flowEl) flowEl.classList.add('hidden');
   setBottomNav(part === 'home' || part === 'account' || part === 'orders');
   document.body.classList.toggle('on-home', part === 'home');
   $('#home-view').classList.toggle('hidden', part !== 'home');
@@ -486,6 +489,8 @@ async function sendSupport(event) {
 function startFlow() {
   flow.root = null; flow.specialty = null; flow.service = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
+  document.body.classList.remove('on-home');
+  setBottomNav(true);
   $('#home-view').classList.add('hidden');
   $('#order-flow').classList.remove('hidden');
   renderFlow();
@@ -1854,6 +1859,11 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
+        const flowEl = $('#order-flow');
+        if (flowEl && !flowEl.classList.contains('hidden')) {
+          flowBack();
+          return;
+        }
         goHome();
         return;
       }
@@ -1879,7 +1889,6 @@ function wireEvents() {
     }
     toast('افتح القائمة في المتصفح واختار «إضافة إلى الشاشة الرئيسية».');
   });
-  $('#flow-back').addEventListener('click', flowBack);
   const notifToggle = $('#account-notifs');
   if (notifToggle) notifToggle.addEventListener('click', () => {
     if (notifToggle.dataset.on === '1') disablePush();
