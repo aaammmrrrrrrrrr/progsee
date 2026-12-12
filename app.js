@@ -2333,40 +2333,49 @@ function raceTimeout(promise, ms) {
 }
 
 async function signOut() {
-  // نشيل اشتراك الإشعارات بتاع الحساب ده قبل الخروج،
-  // عشان محدش تاني على نفس الجهاز يوصله إشعارات حد تاني.
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    try {
+      window.location.replace(window.location.pathname + '?out=' + Date.now());
+    } catch (error) {
+      goHome();
+    }
+  };
+  // شبكة أمان: الخروج لازم يحصل في كل الأحوال
+  setTimeout(finish, 5000);
+
+  // نشيل اشتراك الإشعارات بتاع الحساب ده قبل الخروج
   try {
-    const subscription = await raceTimeout(currentPushSubscription(), 2500);
+    const subscription = await raceTimeout(currentPushSubscription(), 1500);
     if (subscription) {
-      await raceTimeout(deletePushRow(subscription.endpoint), 2500);
-      await raceTimeout(subscription.unsubscribe(), 2500);
+      await raceTimeout(deletePushRow(subscription.endpoint), 1500);
+      await raceTimeout(subscription.unsubscribe(), 1500);
     }
   } catch (error) {
     // مش مشكلة، بنكمل خروج.
   }
+
+  // نمسح الجلسة من الجهاز الأول، عشان حتى لو السيرفر مارد نبقى خارجين
   try {
-    await raceTimeout(supabase.auth.signOut(), 4000);
-  } catch (error) {
-    // لو السيرفر مش راضي، بنكمل ونمسح الجلسة من الجهاز.
-  }
-  // نمسح أي أثر للجلسة على الجهاز لو لسه موجود
-  try {
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith('sb-') && k.includes('auth-token'))
-      .forEach((k) => localStorage.removeItem(k));
-    Object.keys(sessionStorage)
-      .filter((k) => k.startsWith('sb-') && k.includes('auth-token'))
-      .forEach((k) => sessionStorage.removeItem(k));
+    const drop = (store) => {
+      Object.keys(store)
+        .filter((k) => k.startsWith('sb-') && k.includes('auth-token'))
+        .forEach((k) => store.removeItem(k));
+    };
+    drop(localStorage);
+    drop(sessionStorage);
   } catch (error) { /* مش مشكلة */ }
+
   profile = null;
   photoUrls.clear();
   notifications = [];
   if (notifPoll) clearInterval(notifPoll);
   notifPoll = null;
-  $('#bell-count').classList.add('hidden');
-  $('#admin-card').classList.add('hidden');
-  closeNotifs();
-  goHome();
+
+  try { await raceTimeout(supabase.auth.signOut(), 2000); } catch (error) { /* مش مشكلة */ }
+  finish();
 }
 
 // ---------------------------------------------------------------
@@ -2642,24 +2651,24 @@ function wireEvents() {
         return;
       }
       document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
-      if (isTechScreen()) {
-        if (target === 'home') {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        if (target === 'account') {
-          showView('customer-view');
-          showHomePart('account');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
+      // الرئيسية تخرجك بره خالص لأول شاشة
+      if (target === 'home') {
+        goHome();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (isTechScreen() && target === 'account') {
+        showView('customer-view');
+        showHomePart('account');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
       if (!profile) {
         if (target === 'account') { openAuth('customer'); return; }
         goHome();
         return;
       }
-      showHomePart(target === 'home' ? 'dash' : target);
+      showHomePart(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
