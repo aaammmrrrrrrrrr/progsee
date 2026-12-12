@@ -507,7 +507,7 @@ function updateDashCounts(list) {
 //  v7 — فلو الطلب: أقسام ← خدمة ← فورم
 // ---------------------------------------------------------------
 const catalog = { categories: [], governorates: [], areas: [], fields: {} };
-const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null, dishKind: null };
+const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null, entryLabel: null, dishKind: null };
 const FORM_MEM_KEY = 'fixit-form-memory';
 
 function readFormMemory() {
@@ -569,20 +569,19 @@ const SPECIALTIES = [
   { label: 'دش',             family: true, names: ['دش', 'دشوش', 'طبق دش'],       ico: ICO('<path d="M4 5a10 10 0 0 0 10 10Z"/><path d="M4 5 14 15"/><path d="m9 10 6-6"/><circle cx="17" cy="2.5" r="1.4"/><path d="M11 15v5M8.5 20h5"/>') },
   { label: 'شاشة',           names: ['شاشة', 'شاشات'],              ico: ICO('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>') },
   { label: 'كاميرات مراقبة', names: ['كاميرات مراقبة', 'كاميرات'], ico: ICO('<path d="M3 8h3l2-2h6l2 2h5v11H3z"/><circle cx="12" cy="13" r="3.2"/>') },
-  { label: 'الإلكترونيات', names: ['الإلكترونيات', 'الكترونيات', 'إلكترونيات'], ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 19h2"/><path d="M4 6h3M4 10h3M17 6h3M17 10h3"/>') },
-  { label: 'سباكة',          names: ['سباكة'],                      ico: ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>') },
   { label: 'كهرباء',         names: ['كهرباء'],                     ico: ICO('<path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/>') },
   { label: 'ساوند سيستم',    names: ['ساوند سيستم', 'ساوند'],       ico: ICO('<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>') },
+  { label: 'انتركم',         names: ['انتركم', 'إنتركم'],           ico: ICO('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>') },
+  { label: 'كمبيوتر ولابتوب', names: ['كمبيوتر ولابتوب', 'كمبيوتر'], ico: ICO('<rect x="4" y="5" width="16" height="10" rx="2"/><path d="M2 19h20"/>') },
+  { label: 'صيانة موبايلات', names: ['صيانة موبايلات', 'موبايلات'], lock: true, ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>') },
+  { label: 'طاقة شمسية',     names: ['طاقة شمسية'],                 ico: ICO('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>') },
+  { label: 'أسانسير',        names: ['أسانسير', 'اسانسير'],         ico: ICO('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 7v10M9.5 9.5 12 7l2.5 2.5M9.5 14.5 12 17l2.5-2.5"/>') },
+  { label: 'تكييف وتبريد',   names: ['تكييف وتبريد', 'تكييف'],      ico: ICO('<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>') },
+  { label: 'فلاتر مياه',     names: ['فلاتر مياه', 'فلاتر'],        ico: ICO('<path d="M12 3s6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 6-10 6-10Z"/>') },
+  { label: 'سباكة',          names: ['سباكة'],                      ico: ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>') },
   { label: 'نجارة',          names: ['نجارة'],                      ico: ICO('<path d="M15 3l6 6-3 3-6-6z"/><path d="M12 6 3 15v6h6l9-9"/>') },
   { label: 'أجهزة منزلية',   names: ['أجهزة منزلية', 'اجهزة منزلية'], ico: ICO('<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="14" r="4"/><path d="M7.5 7h.01"/>') },
-  { label: 'تكييف وتبريد',   names: ['تكييف وتبريد', 'تكييف'],      ico: ICO('<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>') },
-  { label: 'انتركم',         names: ['انتركم', 'إنتركم'],           ico: ICO('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>') },
-  { label: 'أسانسير',        names: ['أسانسير', 'اسانسير'],         ico: ICO('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 7v10M9.5 9.5 12 7l2.5 2.5M9.5 14.5 12 17l2.5-2.5"/>') },
   { label: 'دهانات',         names: ['دهانات', 'نقاشة ودهانات'],   ico: ICO('<rect x="3" y="4" width="12" height="6" rx="2"/><path d="M15 7h4v5h-6v3"/><rect x="11" y="15" width="4" height="6" rx="1"/>') },
-  { label: 'صيانة موبايلات', names: ['صيانة موبايلات', 'موبايلات'], lock: true, ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>') },
-  { label: 'كمبيوتر ولابتوب', names: ['كمبيوتر ولابتوب', 'كمبيوتر'], ico: ICO('<rect x="4" y="5" width="16" height="10" rx="2"/><path d="M2 19h20"/>') },
-  { label: 'فلاتر مياه',     names: ['فلاتر مياه', 'فلاتر'],        ico: ICO('<path d="M12 3s6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 6-10 6-10Z"/>') },
-  { label: 'طاقة شمسية',     names: ['طاقة شمسية'],                 ico: ICO('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>') },
   { label: 'تنظيف منازل',    names: ['تنظيف منازل', 'تنظيف'],       ico: ICO('<path d="M15 3l6 6"/><path d="M13 5l6 6-9 9H4v-6z"/>') },
   { label: 'مكافحة حشرات',   names: ['مكافحة حشرات'],               ico: ICO('<circle cx="12" cy="13" r="4"/><path d="M12 9V5M8 11 5 9M16 11l3-2M8 15l-3 2M16 15l3 2M12 17v3"/>') },
 ];
@@ -639,6 +638,8 @@ function startFlowAt(catId, label) {
   flow.root = null; flow.specialty = null; flow.service = null;
   flow.dishKind = null;
   flow.specLabel = label || null;
+  // اسم التخصص اللي دخل منه — بنحتفظ بيه عشان مايضيعش في أي خطوة
+  flow.entryLabel = label || null;
   // دخلنا من عيلة (زي «دش») — بعد صيانة/تركيب نعرض تخصصات العيلة بس
   flow.familyLabel = catId ? null : (label || null);
   draftValues = {}; draftPhotos = []; draftCoords = null;
@@ -813,7 +814,7 @@ async function sendSupport(event) {
 }
 
 function startFlow(rootId) {
-  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null; flow.familyLabel = null; flow.dishKind = null;
+  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null; flow.familyLabel = null; flow.entryLabel = null; flow.dishKind = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
   document.body.classList.remove('on-home');
   setBottomNav(true);
@@ -834,6 +835,7 @@ function clearFlowPicks() {
   flow.specLabel = null;
   flow.familyLabel = null;
   flow.specOrig = null;
+  flow.entryLabel = null;
 }
 
 // نرجع لشاشة «صيانة ولا تركيب؟» بنفس القسم اللي دخلنا منه
@@ -928,8 +930,13 @@ function renderFlow() {
 
   if (!flow.specialty) {
     const allItems = childrenOf(flow.root);
-    const fam = flow.familyLabel ? normAr(flow.familyLabel) : '';
-    const famItems = fam ? allItems.filter((c) => normAr(c.name).includes(fam)) : [];
+    const famName = flow.familyLabel || flow.specLabel || flow.entryLabel || '';
+    const fam = famName ? normAr(famName) : '';
+    let famItems = fam ? allItems.filter((c) => normAr(c.name).includes(fam)) : [];
+    if (!famItems.length && famName) {
+      const one = bestNameMatch(allItems, [famName]);
+      if (one) famItems = [one];
+    }
     const items = famItems.length ? famItems : allItems;
     // قسم واحد بس تحت النوع ده؟ ندخل عليه على طول من غير شاشة زيادة
     if (items.length === 1) {
@@ -3306,17 +3313,22 @@ function wireEvents() {
       const newRoot = rootBtn.dataset.flowRoot;
       flow.root = newRoot;
       flow.service = null;
-      if (flow.specialty || flow.specLabel) {
-        const slug = flow.specialty ? String(flow.specialty).split('/').pop() : null;
-        const underRoot = catalog.categories.filter((c) => isUnderRoot(c, newRoot));
-        let target = slug
-          ? underRoot.find((c) => String(c.id).split('/').pop() === slug)
-          : null;
-        if (!target && slug && flow.specLabel) target = bestNameMatch(underRoot, [flow.specLabel]);
-        // التخصص اللي اختاره من الشبكة هو اللي نكمل بيه، حتى لو مش متسجل تحت النوع ده
-        flow.specialty = target ? target.id : (flow.specOrig || null);
-        flow.specLabel = flow.specialty ? null : flow.specLabel;
-      }
+      // اسم التخصص اللي جاي منه (قسم أو عيلة) — بنكمّل بيه مهما حصل
+      const carryName = flow.specLabel
+        || (flow.specialty ? catName(flow.specialty) : '')
+        || flow.familyLabel
+        || flow.entryLabel
+        || '';
+      const slugFrom = flow.specialty || flow.specOrig;
+      const slug = slugFrom ? String(slugFrom).split('/').pop() : null;
+      const underRoot = catalog.categories.filter((c) => isUnderRoot(c, newRoot));
+      let target = slug ? underRoot.find((c) => String(c.id).split('/').pop() === slug) : null;
+      if (!target && carryName) target = bestNameMatch(underRoot, [carryName]);
+      const origCat = flow.specOrig ? catalog.categories.find((c) => String(c.id) === String(flow.specOrig)) : null;
+      // التخصص اللي اختاره من الشبكة هو اللي نكمل بيه، حتى لو مش متسجل تحت النوع ده
+      flow.specialty = target ? target.id : (origCat && isUnderRoot(origCat, newRoot) ? flow.specOrig : null);
+      flow.specLabel = flow.specialty ? null : (carryName || null);
+      flow.familyLabel = flow.specialty ? null : (carryName || null);
       renderFlow();
       return;
     }
