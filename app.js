@@ -1867,15 +1867,16 @@ async function boot() {
   if (profile.role === 'technician') {
     await loadCatalog().catch(() => {});
     renderSpecialtiesForm();
-    // بيفتح على الصفحة الرئيسية مش على صفحة الطلبات
-    goHome();
+    // بيفتح على صفحة البداية (أنا عميل / أنا فني / نصائح / الإبلاغ / تثبيت)
+    showView('customer-view');
+    showHomePart('home');
     await Promise.all([loadOpenOrders(), loadMyJobs()]);
     askPushOnce().catch(() => {});
   } else {
     showView('customer-view');
     await loadCatalog().catch(() => {});
     await loadCustomerOrders();
-    showHomePart('dash');
+    showHomePart('home');
     askPushOnce().catch(() => {});
   }
 
@@ -2018,6 +2019,8 @@ function wireEvents() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
+);
+  }
 
   document.querySelectorAll('[data-dash-new]').forEach((row) => {
     row.addEventListener('click', () => {
@@ -2066,6 +2069,13 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
+        const techViewEl = $('#technician-view');
+        if (techViewEl && !techViewEl.classList.contains('hidden')) {
+          showView('customer-view');
+          showHomePart('dash');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
         const flowEl = $('#order-flow');
         if (flowEl && !flowEl.classList.contains('hidden')) {
           flowBack();
@@ -2091,7 +2101,7 @@ function wireEvents() {
         goHome();
         return;
       }
-      showHomePart(target);
+      showHomePart(target === 'home' ? 'dash' : target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
