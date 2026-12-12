@@ -823,30 +823,27 @@ function clearFlowPicks() {
   flow.specOrig = null;
 }
 
+// نرجع لشاشة «صيانة ولا تركيب؟» بنفس القسم اللي دخلنا منه
+function backToRootPicker() {
+  const specName = catName(flow.specialty) || flow.specLabel || '';
+  flow.service = null;
+  flow.specialty = null;
+  flow.root = null;
+  flow.specLabel = specName || null;
+  flow.familyLabel = null;
+  renderFlow();
+}
+
 function flowBack() {
   // خطوة لورا كل مرة — من غير ما نرجع لنفس الشاشة تاني
   if (flow.service) {
     const sameAsSpecialty = String(flow.service) === String(flow.specialty);
     const kids = childrenOf(flow.specialty);
-    // قسم ملوش خدمات: الفورم هو آخر خطوة، فالرجوع يخرج من الطلب
-    if (sameAsSpecialty && !kids.length) {
-      clearFlowPicks();
-      exitFlow();
-      return;
-    }
+    // قسم ملوش خدمات: الفورم هو آخر خطوة، فالرجوع يرجع لصيانة/تركيب
+    if (sameAsSpecialty && !kids.length) { backToRootPicker(); return; }
     flow.service = null; renderFlow(); return;
   }
-  if (flow.specialty) {
-    // دخلنا من كارت التخصص؟ الرجوع يرجعنا للشاشة اللي قبلها
-    const fromTile = !!flow.specOrig;
-    flow.specialty = null;
-    flow.root = null;
-    flow.specLabel = null;
-    flow.familyLabel = null;
-    if (fromTile) { flow.specOrig = null; exitFlow(); return; }
-    renderFlow();
-    return;
-  }
+  if (flow.specialty) { backToRootPicker(); return; }
   if (flow.root) { flow.root = null; renderFlow(); return; }
   clearFlowPicks();
   exitFlow();
