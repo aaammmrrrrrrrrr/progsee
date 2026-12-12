@@ -678,6 +678,16 @@ function initTheme() {
   applyTheme(saved ? saved === 'dark' : true);
 }
 
+// شاشة البداية: تختفي لوحدها بعد ثانية
+function hideSplash() {
+  const el = document.getElementById('app-splash');
+  if (!el || el.dataset.done) return;
+  el.dataset.done = '1';
+  el.classList.add('is-gone');
+  setTimeout(() => { if (el && el.parentNode) el.parentNode.removeChild(el); }, 600);
+}
+setTimeout(hideSplash, 1200);
+
 function setBottomNav(visible) {
   const nav = $('#bottom-nav');
   if (!nav) return;
