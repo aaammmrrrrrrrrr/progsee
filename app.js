@@ -2442,9 +2442,36 @@ async function signOut(options) {
 // ---------------------------------------------------------------
 //  الإقلاع
 // ---------------------------------------------------------------
+// الجلسة القديمة (قبل فصل الناحيتين) كانت متخزنة مفتاح واحد، بننقلها للوضع الحالي
+async function adoptLegacySession() {
+  try {
+    const legacyKey = Object.keys(localStorage)
+      .find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+    if (!legacyKey) return false;
+    const raw = JSON.parse(localStorage.getItem(legacyKey));
+    if (!raw || !raw.access_token || !raw.refresh_token) return false;
+    const { error } = await supabase.auth.setSession({
+      access_token: raw.access_token,
+      refresh_token: raw.refresh_token,
+    });
+    if (error) return false;
+    localStorage.removeItem(legacyKey);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 async function boot() {
   useModeClient(currentMode());
-  const { data: { session } } = await supabase.auth.getSession();
+  let { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    const adopted = await adoptLegacySession();
+    if (adopted) {
+      const again = await supabase.auth.getSession();
+      session = again.data.session;
+    }
+  }
   if (!session) {
     profile = null;
     goHome();
