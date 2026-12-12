@@ -1554,3 +1554,12 @@ body.has-nav .wrap { padding-bottom: 5rem; }
   mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2043%20C%2028%2043%2044%2031%2071.7%2031%20C%2099%2031%20115%2043%20143%2043%20C%20170%2043%20186%2031%20215%2031%20C%20244%2031%20260%2043%20287%2043%20C%20314%2043%20330%2031%20358.3%2031%20C%20386%2031%20402%2043%20430%2043%20L430%2078%20L0%2078%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
 }
 body.has-nav .wrap { padding-bottom: 6rem; }
+
+/* ===== الرئيسية: الشريط العلوي من غير خلفية خالص ===== */
+body.on-home #topbar.scrolled,
+html:not(.dark) body.on-home #topbar.scrolled {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
