@@ -507,7 +507,7 @@ function updateDashCounts(list) {
 //  v7 — فلو الطلب: أقسام ← خدمة ← فورم
 // ---------------------------------------------------------------
 const catalog = { categories: [], governorates: [], areas: [], fields: {} };
-const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null };
+const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null, dishKind: null };
 const FORM_MEM_KEY = 'fixit-form-memory';
 
 function readFormMemory() {
@@ -637,6 +637,7 @@ function renderSpecGrid() {
 // يبدأ الفلو من التخصص نفسه بدل ما يبدأ من صيانة/تركيب
 function startFlowAt(catId, label) {
   flow.root = null; flow.specialty = null; flow.service = null;
+  flow.dishKind = null;
   flow.specLabel = label || null;
   // دخلنا من عيلة (زي «دش») — بعد صيانة/تركيب نعرض تخصصات العيلة بس
   flow.familyLabel = catId ? null : (label || null);
@@ -799,7 +800,7 @@ async function sendSupport(event) {
 }
 
 function startFlow(rootId) {
-  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null; flow.familyLabel = null;
+  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null; flow.familyLabel = null; flow.dishKind = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
   document.body.classList.remove('on-home');
   setBottomNav(true);
@@ -815,6 +816,7 @@ function exitFlow() {
 
 function flowBack() {
   if (flow.service) { flow.service = null; renderFlow(); return; }
+  if (flow.specialty) { flow.specialty = null; renderFlow(); return; }
   if (flow.root) { flow.root = null; renderFlow(); return; }
   exitFlow();
 }
@@ -880,6 +882,12 @@ function renderFlow() {
     const fam = flow.familyLabel ? normAr(flow.familyLabel) : '';
     const famItems = fam ? allItems.filter((c) => normAr(c.name).includes(fam)) : [];
     const items = famItems.length ? famItems : allItems;
+    // قسم واحد بس تحت النوع ده؟ ندخل عليه على طول من غير شاشة زيادة
+    if (items.length === 1) {
+      flow.specialty = items[0].id;
+      renderFlow();
+      return;
+    }
     // تخصص لسه مش موجود في الكتالوج تحت النوع اللي اختاره
     if (!items.length && flow.specLabel) {
       title.textContent = flow.specLabel;
@@ -926,22 +934,26 @@ async function openForm(serviceId) {
 const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'Seven', 'غير ذلك'];
 const DISH_PROBLEMS = ['إشارة سيئة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
 
+function catName(id) {
+  if (!id) return '';
+  const cat = catalog.categories.find((c) => String(c.id) === String(id));
+  return cat && cat.name ? String(cat.name) : '';
+}
+
+// الاسم الأدق اللي اتختار: الخدمة الأول، بعدها القسم، بعدها لابل الكارت
 function flowLabel() {
-  // اسم القسم الحقيقي من الكتالوج هو اللي بيحكم، مش اللابل اللي جاي من الكارت
-  const cat = flow.specialty
-    ? catalog.categories.find((c) => String(c.id) === String(flow.specialty))
-    : null;
-  if (cat && cat.name) return String(cat.name);
-  return flow.specLabel || '';
+  return catName(flow.service) || catName(flow.specialty) || flow.specLabel || '';
 }
 
 function isDishFlow() {
-  return normAr(flowLabel()).includes(normAr('دش'));
+  const all = [catName(flow.specialty), catName(flow.service), flow.specLabel].join(' ');
+  return normAr(all).includes(normAr('دش'));
 }
 
 // قسم القمر الصناعي: نفس عيلة الدش بس من غير اسم الشبكة ولا التردد
 function isSatFlow() {
-  return isDishFlow() && normAr(flowLabel()).includes(normAr('قمر'));
+  if (!isDishFlow()) return false;
+  return normAr(flowLabel()).includes(normAr('قمر'));
 }
 
 // تركيب ولا صيانة؟ (النوع اللي اتختار من أول شاشة)
