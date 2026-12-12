@@ -363,7 +363,7 @@ function updateDashCounts(list) {
 //  v7 — فلو الطلب: أقسام ← خدمة ← فورم
 // ---------------------------------------------------------------
 const catalog = { categories: [], governorates: [], areas: [], fields: {} };
-const flow = { root: null, specialty: null, service: null, specLabel: null };
+const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null };
 let draftValues = {};
 let draftPhotos = [];
 let draftCoords = null;
@@ -409,7 +409,7 @@ const SPECIALTIES = [
   { label: 'انتركم',         names: ['انتركم', 'إنتركم'],           ico: ICO('<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>') },
   { label: 'أسانسير',        names: ['أسانسير', 'اسانسير'],         ico: ICO('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 7v10M9.5 9.5 12 7l2.5 2.5M9.5 14.5 12 17l2.5-2.5"/>') },
   { label: 'دهانات',         names: ['دهانات', 'نقاشة ودهانات'],   ico: ICO('<rect x="3" y="4" width="12" height="6" rx="2"/><path d="M15 7h4v5h-6v3"/><rect x="11" y="15" width="4" height="6" rx="1"/>') },
-  { label: 'صيانة موبايلات', names: ['صيانة موبايلات', 'موبايلات'], ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>') },
+  { label: 'صيانة موبايلات', names: ['صيانة موبايلات', 'موبايلات'], lock: true, ico: ICO('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>') },
   { label: 'كمبيوتر ولابتوب', names: ['كمبيوتر ولابتوب', 'كمبيوتر'], ico: ICO('<rect x="4" y="5" width="16" height="10" rx="2"/><path d="M2 19h20"/>') },
   { label: 'فلاتر مياه',     names: ['فلاتر مياه', 'فلاتر'],        ico: ICO('<path d="M12 3s6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 6-10 6-10Z"/>') },
   { label: 'طاقة شمسية',     names: ['طاقة شمسية'],                 ico: ICO('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>') },
@@ -439,10 +439,10 @@ function renderSpecGrid() {
   const grid = document.getElementById('spec-grid');
   if (!grid) return;
   grid.innerHTML = SPECIALTIES.map((sp) => {
-    const cat = findSpecialtyCategory(sp.names);
+    const cat = sp.lock ? null : findSpecialtyCategory(sp.names);
     const soon = !cat;
     return `<button class="spec-tile${soon ? ' is-soon' : ''}" type="button"
-        data-spec-name="${esc(sp.label)}"${cat ? ` data-spec-id="${esc(cat.id)}"` : ''}>
+        ${soon ? 'disabled aria-disabled="true"' : `data-spec-name="${esc(sp.label)}" data-spec-id="${esc(cat.id)}"`}>
         <span class="spec-ico">${sp.ico}</span>
         <span class="spec-name">${esc(sp.label)}</span>
         ${soon ? '<span class="spec-soon">قريباً</span>' : ''}
@@ -456,6 +456,7 @@ function startFlowAt(catId, label) {
   flow.specLabel = label || null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
   const cat = catId ? catalog.categories.find((c) => String(c.id) === String(catId)) : null;
+  flow.specOrig = cat ? cat.id : null;
   if (cat) flow.specialty = cat.id;
   document.body.classList.remove('on-home');
   setBottomNav(true);
@@ -603,7 +604,7 @@ async function sendSupport(event) {
 }
 
 function startFlow(rootId) {
-  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null;
+  flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
   document.body.classList.remove('on-home');
   setBottomNav(true);
@@ -619,9 +620,7 @@ function exitFlow() {
 
 function flowBack() {
   if (flow.service) { flow.service = null; renderFlow(); return; }
-  // على شاشة صيانة/تركيب: رجوع يخرج من الفلو ويرجّع شبكة التخصصات
-  if (!flow.root && (flow.specialty || flow.specLabel)) { exitFlow(); return; }
-  if (flow.specialty) { flow.specialty = null; renderFlow(); return; }
+  if (flow.root) { flow.root = null; renderFlow(); return; }
   exitFlow();
 }
 
@@ -2005,7 +2004,7 @@ function wireEvents() {
   const specGrid = document.getElementById('spec-grid');
   if (specGrid) {
     specGrid.addEventListener('click', (event) => {
-      const tile = event.target.closest('.spec-tile');
+      const tile = event.target.closest('.spec-tile[data-spec-id]');
       if (!tile) return;
       if (!profile) { openAuth('customer'); return; }
       startFlowAt(tile.dataset.specId, tile.dataset.specName);
@@ -2141,9 +2140,9 @@ function wireEvents() {
           const cname = normAr(c.name);
           return (slug && cslug === slug) || (wanted && (cname === wanted || cname.includes(wanted) || wanted.includes(cname)));
         });
-        // لو التخصص مش موجود تحت النوع ده، نعرض اللي متاح تحته
-        flow.specialty = target ? target.id : null;
-        if (target) flow.specLabel = null; // لو مقفول: نسيب الاسم عشان نعرض "قريباً"
+        // التخصص اللي اختاره من الشبكة هو اللي نكمل بيه، حتى لو مش متسجل تحت النوع ده
+        flow.specialty = target ? target.id : (flow.specOrig || null);
+        flow.specLabel = flow.specialty ? null : flow.specLabel;
       }
       renderFlow();
       return;

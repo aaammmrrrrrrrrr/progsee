@@ -2058,7 +2058,7 @@ html.dark .spec-ico {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6);
 }
 html.dark .spec-soon { background: rgba(255, 255, 255, .10); color: #a9c4e8; }
-.spec-tile.is-soon { cursor: pointer; }
+.spec-tile.is-soon { cursor: default; }
 .spec-tile.is-soon .spec-ico { filter: grayscale(.55); opacity: .75; }
 .spec-tile.is-soon .spec-name { color: var(--muted); }
 
