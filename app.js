@@ -171,6 +171,74 @@ function isTechScreen() {
   return !!(v && !v.classList.contains('hidden'));
 }
 
+// ---------------------------------------------------------------
+//  سجل التنقل — زر «رجوع» بيرجع خطوة خطوة، مش للصفحة الأولى على طول
+// ---------------------------------------------------------------
+let navHistory = ['home'];
+let suppressNavPush = false;
+
+function pushNav(state) {
+  if (suppressNavPush) return;
+  if (navHistory[navHistory.length - 1] === state) return;
+  navHistory.push(state);
+  if (navHistory.length > 40) navHistory.shift();
+}
+
+function resetNav(state) {
+  navHistory = [state];
+}
+
+const TECH_TAB_LISTS = { open: 'tech-open-orders', active: 'tech-active-orders', done: 'tech-done-orders' };
+
+function showTechMenu() {
+  const menu = document.getElementById('tech-orders-menu');
+  if (menu) menu.classList.remove('hidden');
+  Object.values(TECH_TAB_LISTS).forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+}
+
+function applyTechTab(key) {
+  const menu = document.getElementById('tech-orders-menu');
+  if (menu) menu.classList.add('hidden');
+  Object.entries(TECH_TAB_LISTS).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', k !== key);
+  });
+}
+
+function restoreNav(state) {
+  suppressNavPush = true;
+  try {
+    const name = String(state);
+    if (name === 'admin') {
+      showView('admin-view');
+    } else if (name === 'tech' || name.indexOf('tech:') === 0) {
+      showView('technician-view');
+      if (name.indexOf('tech:') === 0) applyTechTab(name.slice(5)); else showTechMenu();
+    } else {
+      showView('customer-view');
+      showHomePart(name);
+    }
+  } finally {
+    suppressNavPush = false;
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function navBack() {
+  const flowEl = document.getElementById('order-flow');
+  if (flowEl && !flowEl.classList.contains('hidden')) { flowBack(); return; }
+  if (navHistory.length > 1) {
+    navHistory.pop();
+    restoreNav(navHistory[navHistory.length - 1]);
+    return;
+  }
+  if (isTechScreen()) { goHome(); return; }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 let authMode = 'customer';
 
 // جلسة منفصلة لكل وضع
@@ -252,6 +320,7 @@ function refreshHomeCards() {
 function goHome() {
   showView('customer-view');
   showHomePart('home');
+  resetNav('home');
   window.scrollTo({ top: 0 });
   refreshHomeCards();
 }
@@ -625,6 +694,7 @@ function showHomePart(part) {
     loadCustomerOrders();
   }
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
+  pushNav(part);
 }
 
 function fillAccount() {
@@ -2505,6 +2575,8 @@ function paintHeader() {
 function showFirstScreen() {
   if (currentMode() === 'technician') {
     showView('technician-view');
+    showTechMenu();
+    resetNav('tech');
     renderSpecialtiesForm();
   } else {
     showView('customer-view');
@@ -2565,6 +2637,8 @@ async function boot() {
 
   if (currentMode() === 'technician') {
     showView('technician-view');
+    showTechMenu();
+    resetNav('tech');
     renderSpecialtiesForm();
     loadCatalog().catch(() => {});
     Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
@@ -2607,6 +2681,7 @@ function wireEvents() {
   });
   $('#btn-admin-panel').addEventListener('click', () => {
     showView('admin-view');
+    pushNav('admin');
     loadAdminDashboard();
   });
   $('#btn-admin-exit').addEventListener('click', () => showView('customer-view'));
@@ -2679,29 +2754,13 @@ function wireEvents() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  const techMenu = $('#tech-orders-menu');
-  const techBack = $('#tech-orders-back');
-  const techLists = { open: 'tech-open-orders', active: 'tech-active-orders', done: 'tech-done-orders' };
   document.querySelectorAll('[data-tech-tab]').forEach((row) => {
     row.addEventListener('click', () => {
       const key = row.dataset.techTab;
-      if (techMenu) techMenu.classList.add('hidden');
-      if (techBack) techBack.classList.remove('hidden');
-      Object.entries(techLists).forEach(([k, id]) => {
-        const el = document.getElementById(id);
-        if (el) el.classList.toggle('hidden', k !== key);
-      });
+      applyTechTab(key);
+      pushNav(`tech:${key}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
-  });
-  if (techBack) techBack.addEventListener('click', () => {
-    techBack.classList.add('hidden');
-    if (techMenu) techMenu.classList.remove('hidden');
-    Object.values(techLists).forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('hidden');
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   const specGrid = document.getElementById('spec-grid');
@@ -2768,6 +2827,8 @@ function wireEvents() {
         await boot();
         if (currentMode() === 'technician') {
           showView('technician-view');
+          showTechMenu();
+          resetNav('tech');
           Promise.all([loadOpenOrders(), loadMyJobs()]).catch(() => {});
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -2784,29 +2845,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
-        const techViewEl = $('#technician-view');
-        if (techViewEl && !techViewEl.classList.contains('hidden')) {
-          // رجوع من شاشة الفني تخرجك بره لأول شاشة، مش لقايمة طلبات العميل
-          goHome();
-          return;
-        }
-        const flowEl = $('#order-flow');
-        if (flowEl && !flowEl.classList.contains('hidden')) {
-          flowBack();
-          return;
-        }
-        const specEl = $('#spec-view');
-        if (specEl && !specEl.classList.contains('hidden')) {
-          showHomePart('dash');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
-        const dashEl = $('#dash-view');
-        if (dashEl && !dashEl.classList.contains('hidden')) {
-          goHome();
-          return;
-        }
-        goHome();
+        navBack();
         return;
       }
       document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
