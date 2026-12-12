@@ -959,7 +959,7 @@ async function openForm(serviceId) {
 }
 
 // ===== نموذج خاص بقسم الدش (الشبكات الهوائية) =====
-const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'Seven', 'غير ذلك'];
+const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spece', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'Seven', 'غير ذلك'];
 const DISH_PROBLEMS = ['إشارة سيئة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
 
 function catName(id) {
