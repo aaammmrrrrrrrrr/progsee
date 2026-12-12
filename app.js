@@ -217,7 +217,12 @@ function restoreNav(state) {
     } else if (name === 'tech' || name.indexOf('tech:') === 0) {
       showView('technician-view');
       if (name.indexOf('tech:') === 0) applyTechTab(name.slice(5)); else showTechMenu();
+    } else if (name.indexOf('orders:') === 0) {
+      ordersFilter = name.slice(7);
+      showView('customer-view');
+      showHomePart('orders');
     } else {
+      if (name === 'orders') ordersFilter = '';
       showView('customer-view');
       showHomePart(name);
     }
@@ -471,7 +476,7 @@ async function loadCustomerOrders() {
   const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
   box.innerHTML = shown.length
     ? shown.map((order) => customerCard(order, names)).join('')
-    : '';
+    : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
 }
 
 let customerOrderNames = {};
@@ -689,12 +694,17 @@ function showHomePart(part) {
     document.querySelectorAll('[data-cust-tab]').forEach((row) => {
       row.classList.toggle('is-on', row.dataset.custTab === ordersFilter);
     });
+    // القايمة (التلات خانات) بتظهر لوحدها، والطلبات بتظهر جواها لما تدوس على حالة
+    const menuCard = document.querySelector('.cust-orders-card');
+    if (menuCard) menuCard.classList.toggle('hidden', !!ordersFilter);
+    const listBox = $('#customer-orders');
+    if (listBox) listBox.classList.toggle('hidden', !ordersFilter);
     const allBtn = $('#orders-all');
-    if (allBtn) allBtn.classList.toggle('hidden', !ordersFilter);
+    if (allBtn) allBtn.classList.add('hidden');
     loadCustomerOrders();
   }
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
-  pushNav(part);
+  pushNav(part === 'orders' && ordersFilter ? `orders:${ordersFilter}` : part);
 }
 
 function fillAccount() {
@@ -897,10 +907,24 @@ async function openForm(serviceId) {
 const DISH_BRANDS = ['See', 'TheOne', 'Extra', 'Go', 'EGY', 'Spce', 'Mokka', 'Sky', 'Lord', 'New', 'Tod', 'Orange', 'ElCapin', 'We', 'Arena', 'On', 'EgyBest', 'Q', 'Modern', 'Strong', 'Fox', '4U', 'Smart', '4K', '5G', 'Kemit', 'Tiger', 'Traka', 'Horus', 'A.E', 'Misr', 'Joker', 'Mega', 'Zain', 'FIFA', 'Box', 'غير ذلك'];
 const DISH_PROBLEMS = ['إشارة سيئة', 'القنوات بتكسر', 'خدمة غير متوفرة', 'قناة مشفرة', 'غير ذلك'];
 
-function isDishFlow() {
+function flowLabel() {
   const cat = catalog.categories.find((c) => String(c.id) === String(flow.specialty)) || {};
-  const lbl = flow.specLabel || cat.name || '';
-  return normAr(lbl).includes(normAr('دش'));
+  return flow.specLabel || cat.name || '';
+}
+
+function isDishFlow() {
+  return normAr(flowLabel()).includes(normAr('دش'));
+}
+
+// قسم القمر الصناعي: نفس عيلة الدش بس من غير اسم الشبكة ولا التردد
+function isSatFlow() {
+  return isDishFlow() && normAr(flowLabel()).includes(normAr('قمر'));
+}
+
+// تركيب ولا صيانة؟ (النوع اللي اتختار من أول شاشة)
+function isInstallFlow() {
+  const root = catalog.categories.find((c) => String(c.id) === String(flow.root)) || {};
+  return normAr(root.name || '').includes(normAr('تركيب'));
 }
 
 function dishChips(key, list) {
@@ -909,26 +933,38 @@ function dishChips(key, list) {
     '</div>';
 }
 
-function dishFormHtml() {
+function dishFormHtml(satMode, installMode) {
+  const networkBlock = satMode ? '' : `
+    <p class="block-title">اسم الشبكة</p>
+    ${dishChips('network_name', DISH_BRANDS)}
+    <input type="text" class="hidden other-input dish-other" data-dish-other="network_name" placeholder="اكتب اسم الشبكة">
+`;
+  // التركيب ملهوش «المشكلة في إيه؟» ولا تردد — بيسأل عن البضاعة اللي محتاجها
+  const problemBlock = installMode ? '' : `
+    <p class="block-title">المشكلة في إيه؟</p>
+    ${dishChips('problem', DISH_PROBLEMS)}
+    <input type="text" class="hidden other-input dish-other" data-dish-other="problem" placeholder="اكتب المشكلة">
+`;
+  const freqBlock = (satMode || installMode) ? '' : `
+    <label class="field"><span class="field-label">ترددك كام</span>
+      <input type="text" inputmode="numeric" data-field="frequency" placeholder="مثال: 12700">
+    </label>`;
+  const detailsLabel = installMode ? 'اكتب أي تفاصيل تفيد الفني قبل ما يجي للتركيب' : 'اكتب أي تفاصيل تفيد الفني';
+  const detailsPh = installMode
+    ? 'مثال: البيت كام دور والتركيب في البلكونه ولا على السطح'
+    : 'مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح';
+  const suppliesBlock = installMode ? `
+    <label class="field"><span class="field-label">محتاج بضاعة</span>
+      <input type="text" data-field="materials" placeholder="مثال: ريسيفر طبق 70 سلك 50 عدسة">
+    </label>` : '';
   return `
     <label class="field"><span class="field-label">اسم العميل</span>
       <input type="text" data-field="customer_name" placeholder="اسمك">
     </label>
-
-    <p class="block-title">اسم الشبكة</p>
-    ${dishChips('network_name', DISH_BRANDS)}
-    <input type="text" class="hidden other-input dish-other" data-dish-other="network_name" placeholder="اكتب اسم الشبكة">
-
-    <p class="block-title">المشكلة في إيه؟</p>
-    ${dishChips('problem', DISH_PROBLEMS)}
-    <input type="text" class="hidden other-input dish-other" data-dish-other="problem" placeholder="اكتب المشكلة">
-
-    <label class="field"><span class="field-label">ترددك كام</span>
-      <input type="text" inputmode="numeric" data-field="frequency" placeholder="مثال: 12700">
-    </label>
-    <label class="field"><span class="field-label">اكتب أي تفاصيل تفيد الفني</span>
-      <textarea data-field="details" rows="3" placeholder="مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح"></textarea>
-    </label>
+${networkBlock}${problemBlock}${freqBlock}
+    <label class="field"><span class="field-label">${detailsLabel}</span>
+      <textarea data-field="details" rows="3" placeholder="${detailsPh}"></textarea>
+    </label>${suppliesBlock}
     <div class="photo-block">
       <span class="field-label">صورة المشكلة</span>
 
@@ -1127,13 +1163,19 @@ function renderForm() {
   const fields = catalog.fields[serviceId] || [];
   const service = catalog.categories.find((c) => c.id === serviceId);
   const dishMode = isDishFlow();
-  $('#flow-title').textContent = dishMode ? 'صيانة دش شبكات هوائية' : (service ? service.name : 'تفاصيل الطلب');
+  const satMode = isSatFlow();
+  const installMode = isInstallFlow();
+  // العنوان بيتكوّن من نفس الطريق: النوع + دش + التخصص
+  const dishTitle = `${installMode ? 'تركيب' : 'صيانة'} دش ${satMode ? 'قمر صناعي' : 'شبكة هوائي'}`;
+  $('#flow-title').textContent = dishMode
+    ? dishTitle
+    : (service ? service.name : 'تفاصيل الطلب');
 
   const govOptions = catalog.governorates
     .map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
 
   dishPhotoFiles = [];
-  const fieldsHtml = isDishFlow() ? dishFormHtml() : fields.map(fieldHtml).join('');
+  const fieldsHtml = dishMode ? dishFormHtml(satMode, installMode) : fields.map(fieldHtml).join('');
 
   $('#flow-body').innerHTML = `
     <form id="flow-form" class="card" novalidate>
@@ -1458,9 +1500,11 @@ function collectAnswers() {
     if (freqEl && freqEl.value.trim()) answers.frequency = freqEl.value.trim();
     const detEl = document.querySelector('#flow-form [data-field="details"]');
     if (detEl && detEl.value.trim()) answers.details = detEl.value.trim();
+    const matEl = document.querySelector('#flow-form [data-field="materials"]');
+    if (matEl && matEl.value.trim()) answers.materials = matEl.value.trim();
     photos = dishPhotoFiles.slice(0, MAX_PHOTOS);
-    if (!answers.network_name) firstError = firstError || 'اختار اسم الشبكة.';
-    if (!answers.problem) firstError = firstError || 'اختار المشكلة.';
+    if (!isSatFlow() && !answers.network_name) firstError = firstError || 'اختار اسم الشبكة.';
+    if (!isInstallFlow() && !answers.problem) firstError = firstError || 'اختار المشكلة.';
   }
 
   return { answers, photos, firstError };
