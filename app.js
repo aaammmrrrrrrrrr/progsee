@@ -593,6 +593,76 @@ function normAr(text) {
     .trim();
 }
 
+const CAIRO_AREA_ORDER = [
+  'المرج',
+  'المطرية',
+  'النزهة',
+  'عين شمس',
+  'مصر الجديدة',
+  'مدينة نصر',
+  'الزيتون',
+  'حدائق القبة',
+  'الأميرية',
+  'السلام',
+  'الشروق',
+  'بدر',
+  'شبرا',
+  'الزاوية الحمراء',
+  'روض الفرج',
+  'الشرابية',
+  'الوايلي',
+  'الزمالك',
+  'الظاهر',
+  'بولاق',
+  'الأزبكية',
+  'باب الشعرية',
+  'الساحل',
+  'الجمالية',
+  'الموسكي',
+  'عابدين',
+  'قصر النيل',
+  'منشأة ناصر',
+  'الدرب الأحمر',
+  'القاهرة الجديدة',
+  'السيدة زينب',
+  'المقطم',
+  'الخليفة',
+  'مصر القديمة',
+  'البساتين',
+  'دار السلام',
+  'المعادي',
+  'طره',
+  'المعصرة',
+  'حلوان',
+  '15 مايو',
+  'التبين',
+];
+const CAIRO_AREA_RANK = (function () {
+  const map = {};
+  CAIRO_AREA_ORDER.forEach((n, i) => { map[normAr(n)] = i; });
+  return map;
+})();
+
+// مفتاح المقارنة: يشيل «أول/ثان/ثالث/رابع» والرقم في الآخر عشان يشتغل قبل الدمج وبعده
+function areaKey(name) {
+  let x = String(name || '').trim();
+  x = x.replace(/^(أول|اول|أولى|اولى|ثان|ثاني|ثالث|رابع|خامس)\s+/, '');
+  x = x.replace(/\s*[١٢٣٤٥1-5]$/, '').trim();
+  return normAr(x);
+}
+
+// ترتيب مناطق القاهرة من المرج (شمال) لحلوان (جنوب)؛ أي اسم مش في القايمة بيروح الآخر
+function sortAreasFor(govId, list) {
+  const g = (catalog.governorates || []).find((x) => String(x.id) === String(govId));
+  if (!g || normAr(g.name).indexOf(normAr('القاهرة')) === -1) return list;
+  const rank = (name) => {
+    const k = CAIRO_AREA_RANK[areaKey(name)];
+    return k === undefined ? 9999 : k;
+  };
+  return list.slice().sort((a, b) => rank(a.name) - rank(b.name) || String(a.name).localeCompare(String(b.name), 'ar'));
+}
+
+
 // بندوّر على التخصص في كتالوج الداتابيز بالاسم؛ اللي مش موجود بنعرضه "قريباً".
 // أقرب قسم للاسم: المطابقة الكاملة الأول، وبعدها أطول اسم بيطابق —
 // عشان «دش» مياكلش «دش قمر صناعي» ولا «دش شبكة هوائي»
@@ -1532,6 +1602,7 @@ function renderForm() {
         </div>
 
         <p id="geo-coords" class="geo-coords hidden">تم تحديد موقعك بدقة <span id="geo-latlng"></span> <a href="#" id="geo-map">خريطة</a></p>
+        <p id="geo-auto" class="geo-coords hidden"></p>
 
         <p class="block-title">المحافظة</p>
         <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
@@ -1652,7 +1723,7 @@ function wireFlowForm() {
   const gov = $('#order-gov');
   const area = $('#order-area');
   gov.addEventListener('change', () => {
-    const list = catalog.areas.filter((a) => String(a.governorate_id) === String(gov.value) && a.is_open !== false);
+    const list = sortAreasFor(gov.value, catalog.areas.filter((a) => String(a.governorate_id) === String(gov.value) && a.is_open !== false));
     area.innerHTML = list.length
       ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
       : '<option value="">مفيش مناطق</option>';
@@ -1687,6 +1758,86 @@ function wireFlowForm() {
     if (has) paintMapFrame(draftCoords.lat, draftCoords.lng);
   }
 
+  // ===== المحافظة بتتحدد أوتوماتيك من اللوكيشن =====
+  function normGovName(text) {
+    let x = normAr(text).toLowerCase();
+    x = x.replace(/^محافظه/, '').replace(/محافظه$/, '');
+    x = x.replace(/^governorateof/, '').replace(/^governorate/, '').replace(/governorate$/, '');
+    return x;
+  }
+  function govMatch(cands) {
+    const list = catalog.governorates || [];
+    const names = cands.map(normGovName).filter((n) => n && n.length >= 3);
+    for (let k = 0; k < names.length; k += 1) {
+      const hit = list.find((g) => normGovName(g.name) === names[k]);
+      if (hit) return hit;
+    }
+    for (let k = 0; k < names.length; k += 1) {
+      const n = names[k];
+      const hit = list.find((g) => {
+        const gn = normGovName(g.name);
+        return gn && gn.length >= 3 && (gn.indexOf(n) !== -1 || n.indexOf(gn) !== -1);
+      });
+      if (hit) return hit;
+    }
+    return null;
+  }
+  async function reverseNames(lat, lng) {
+    const out = [];
+    try {
+      const r = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=ar', { cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        out.push(j.principalSubdivision, j.city, j.locality, j.principalSubdivisionCode);
+        const adm = (j.localityInfo && j.localityInfo.administrative) || [];
+        adm.slice().sort((a, b) => (a.adminLevel || 0) - (b.adminLevel || 0)).forEach((a) => out.push(a.name));
+      }
+    } catch (e) { /* نتجاهل ونكمل */ }
+    if (!govMatch(out)) {
+      try {
+        const r2 = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng + '&accept-language=ar', { cache: 'no-store' });
+        if (r2.ok) {
+          const j2 = await r2.json();
+          const ad = j2.address || {};
+          Object.keys(ad).forEach((k) => out.push(ad[k]));
+          out.push(j2.name);
+        }
+      } catch (e) { /* نتجاهل */ }
+    }
+    return out;
+  }
+  let govAutoBusy = false;
+  async function autoFillGovernorate(lat, lng) {
+    const note = $('#geo-auto');
+    const say = (t) => { if (note) { note.textContent = t; note.classList.toggle('hidden', !t); } };
+    if (govAutoBusy) return;
+    govAutoBusy = true;
+    say('بندور على المحافظة...');
+    try {
+      const names = await reverseNames(lat, lng);
+      const hit = govMatch(names);
+      if (!hit) { say(''); return; }
+      if (String(gov.value) !== String(hit.id)) {
+        gov.value = String(hit.id);
+        gov.dispatchEvent(new Event('change'));
+      }
+      say('المحافظة اتحددت أوتوماتيك: ' + hit.name);
+      if (area && !area.value) {
+        const wanted = names.map(normAr).filter((x) => x && x.length > 2);
+        const opt = Array.prototype.slice.call(area.options).find((o) => o.value && wanted.indexOf(normAr(o.textContent)) !== -1);
+        if (opt) {
+          area.value = opt.value;
+          saveFormMemory({ area: area.value });
+        }
+      }
+      saveFormMemory({ gov: gov.value });
+    } catch (e) {
+      say('');
+    } finally {
+      govAutoBusy = false;
+    }
+  }
+
   function askLocation() {
     if (!navigator.geolocation) { if (geoNote) geoNote.textContent = 'المتصفح مش بيدعم اللوكيشن'; return; }
     if (geoNote) geoNote.textContent = 'بنجيب اللوكيشن...';
@@ -1695,6 +1846,7 @@ function wireFlowForm() {
         draftCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         saveFormMemory({ coords: draftCoords });
         paintGeo();
+        autoFillGovernorate(draftCoords.lat, draftCoords.lng);
       },
       () => {
         if (geoNote) geoNote.textContent = 'معرفناش نجيب اللوكيشن';
@@ -1740,6 +1892,7 @@ function wireFlowForm() {
       gov.dispatchEvent(new Event('change'));
       if (mem.area) area.value = String(mem.area);
     }
+    if (!mem.gov && draftCoords) autoFillGovernorate(draftCoords.lat, draftCoords.lng);
     const adEl = $('#order-address');
     if (adEl && mem.address) adEl.value = mem.address;
     if (mem.from) {
@@ -2882,7 +3035,7 @@ function fillProfileGovernorates() {
 function fillProfileAreas(govId) {
   const area = $('#profile-area');
   if (!area) return;
-  const list = catalog.areas.filter((a) => String(a.governorate_id) === String(govId) && a.is_open !== false);
+  const list = sortAreasFor(govId, catalog.areas.filter((a) => String(a.governorate_id) === String(govId) && a.is_open !== false));
   area.innerHTML = list.length
     ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
     : '<option value="">مفيش مناطق</option>';
