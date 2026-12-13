@@ -19,15 +19,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=205">
+  <link rel="stylesheet" href="style.css?v=207">
 </head>
 <body>
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=205" alt=""></div>
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=207" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
+    <img class="onb-bg" src="onb-1.jpg?v=207" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
-    <div class="onb-track">
-      <section class="onb-slide strong">
-        <img class="onb-img" src="onb-1.jpg?v=205" alt="">
+    <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
+    <div class="onb-track" id="onb-track">
+      <section class="onb-slide on">
         <div class="onb-body">
           <h2>أهلاً بيك في فيكس إت</h2>
           <p>فني صيانة في تخصصك، من البيت، وبسعر واضح.</p>
@@ -39,22 +40,34 @@
         </div>
       </section>
       <section class="onb-slide">
-        <img class="onb-img" src="onb-2.jpg?v=205" alt="">
         <div class="onb-body">
           <h2>فنيين في كل التخصصات</h2>
           <p>دش، شاشات، كاميرات، كهرباء، تكييف، سباكة وأكتر.</p>
         </div>
       </section>
       <section class="onb-slide">
-        <img class="onb-img" src="onb-3.jpg?v=205" alt="">
         <div class="onb-body">
           <h2>تابع طلبك خطوة بخطوة</h2>
           <p>اعرف مين الفني اللي جاي وإمتى يوصل، وقيّم الشغل بعد ما يخلص.</p>
         </div>
       </section>
+      <section class="onb-slide">
+        <div class="onb-body">
+          <h2>انت مين؟</h2>
+          <p>اختار عشان نوديك على المكان الصح.</p>
+          <div class="onb-roles">
+            <button class="onb-role" type="button" data-role="customer">
+              <b>عميل</b><span>محتاج فني يعمل حاجة</span>
+            </button>
+            <button class="onb-role" type="button" data-role="technician">
+              <b>فني</b><span>عايز تستقبل طلبات</span>
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
     <div class="onb-foot">
-      <div class="onb-dots"><i class="on"></i><i></i><i></i></div>
+      <div class="onb-dots" id="onb-dots"><i class="on"></i><i></i><i></i><i></i></div>
       <button id="onb-next" class="btn btn-primary onb-btn" type="button">التالي</button>
     </div>
   </div>
@@ -555,8 +568,8 @@
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="supabase.js?v=205"></script>
-  <script type="module" src="app.js?v=205"></script>
+<script src="supabase.js?v=207"></script>
+  <script type="module" src="app.js?v=207"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">

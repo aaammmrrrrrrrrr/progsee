@@ -679,7 +679,7 @@ function initTheme() {
 }
 
 
-// ===== شاشات الترحيب: تظهر أول مرة بس =====
+// ===== شاشات الترحيب: تظهر أول مرة بس، بسحب وضغط =====
 const ONB_KEY = 'fixit-onboard-v1';
 function initOnboarding() {
   const el = document.getElementById('onboarding');
@@ -692,25 +692,51 @@ function initOnboarding() {
   const dots = Array.from(el.querySelectorAll('.onb-dots i'));
   const nextBtn = document.getElementById('onb-next');
   const skipBtn = document.getElementById('onb-skip');
+  const prevBtn = document.getElementById('onb-prev');
+  const track = document.getElementById('onb-track');
+  const roleBtns = Array.from(el.querySelectorAll('[data-role]'));
   let i = 0;
 
   const paint = () => {
     slides.forEach((s, n) => s.classList.toggle('on', n === i));
     dots.forEach((d, n) => d.classList.toggle('on', n === i));
-    nextBtn.textContent = (i === slides.length - 1) ? 'ابدأ' : 'التالي';
+    const last = i === slides.length - 1;
+    nextBtn.classList.toggle('hidden', last);
+    nextBtn.textContent = 'التالي';
+    prevBtn.classList.toggle('hidden', i === 0);
   };
   const finish = () => {
     try { localStorage.setItem(ONB_KEY, '1'); } catch (e) {}
     el.classList.add('hidden');
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
   };
+  const next = () => { if (i < slides.length - 1) { i += 1; paint(); } else { finish(); } };
+  const prev = () => { if (i > 0) { i -= 1; paint(); } };
 
-  nextBtn.addEventListener('click', () => {
-    if (i < slides.length - 1) { i += 1; paint(); } else { finish(); }
-  });
+  nextBtn.addEventListener('click', next);
+  prevBtn.addEventListener('click', prev);
   skipBtn.addEventListener('click', finish);
+  dots.forEach((d, n) => d.addEventListener('click', () => { i = n; paint(); }));
+  roleBtns.forEach((b) => b.addEventListener('click', () => {
+    const mode = b.dataset.role === 'technician' ? 'technician' : 'customer';
+    finish();
+    setTimeout(() => { setSessionMode(mode); openAuth(mode); }, 120);
+  }));
+
+  // سحب بالإصبع
+  let sx = 0, sy = 0, active = false;
+  track.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; active = true;
+  }, { passive: true });
+  track.addEventListener('touchend', (e) => {
+    if (!active) return; active = false;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy)) return;
+    if (dx < 0) next(); else prev();
+  }, { passive: true });
+
   paint();
-  // أول فتحة: نتخطى شاشة الافتتاح ونطلع الترحيب على طول
   if (typeof hideSplash === 'function') hideSplash();
   el.classList.remove('hidden');
 }
