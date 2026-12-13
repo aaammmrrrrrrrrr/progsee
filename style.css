@@ -2873,3 +2873,28 @@ html.dark .map-frame { filter: invert(.9) hue-rotate(185deg) saturate(1.15) brig
   display: block;
 }
 #app-splash.is-gone { opacity: 0; pointer-events: none; }
+
+/* ===== شاشات الترحيب ===== */
+.onb { position: fixed; inset: 0; z-index: 9998; background: #001964; display: flex; flex-direction: column; }
+.onb.hidden { display: none; }
+.onb-track { position: relative; flex: 1; overflow: hidden; }
+.onb-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .28s ease; pointer-events: none; }
+.onb-slide.on { opacity: 1; pointer-events: auto; }
+.onb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.onb-slide::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,10,35,.94) 0%, rgba(0,10,35,.6) 30%, rgba(0,10,35,0) 62%); }
+.onb-body { position: absolute; inset: auto 0 0 0; padding: 22px 24px 8px; z-index: 2; text-align: center; }
+.onb-body h2 { font-size: 24px; margin: 0 0 8px; color: #fff; font-weight: 700; }
+.onb-body p { font-size: 15px; color: #cfe0ff; margin: 0; line-height: 1.7; }
+.onb-foot { padding: 14px 22px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 14px; background: #001964; }
+.onb-dots { display: flex; gap: 7px; }
+.onb-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.28); transition: all .2s ease; }
+.onb-dots i.on { background: #3ea6ff; width: 22px; border-radius: 4px; }
+.onb-btn { width: 100%; max-width: 420px; }
+.onb-skip { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; z-index: 5; background: rgba(0,0,0,.38); color: #fff; border: 0; border-radius: 999px; padding: 8px 18px; font-family: inherit; font-size: 14px; cursor: pointer; }
+
+.onb-slide.strong::after { background: linear-gradient(to top, rgba(0,8,30,.96) 0%, rgba(0,8,30,.88) 45%, rgba(0,8,30,.25) 78%, rgba(0,8,30,0) 100%); }
+.onb-steps { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
+.onb-step { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 10px 12px; }
+.onb-step b { width: 26px; height: 26px; border-radius: 50%; background: #1d7ef0; color: #fff; font-size: 13px; display: grid; place-items: center; flex: none; font-weight: 700; }
+.onb-step span { color: #e8f1ff; font-size: 14px; line-height: 1.4; }
+.onb-body h2 { font-size: 23px; }

@@ -678,6 +678,43 @@ function initTheme() {
   applyTheme(saved ? saved === 'dark' : true);
 }
 
+
+// ===== شاشات الترحيب: تظهر أول مرة بس =====
+const ONB_KEY = 'fixit-onboard-v1';
+function initOnboarding() {
+  const el = document.getElementById('onboarding');
+  if (!el) return;
+  let seen = null;
+  try { seen = localStorage.getItem(ONB_KEY); } catch (e) { seen = null; }
+  if (seen) { el.remove(); return; }
+
+  const slides = Array.from(el.querySelectorAll('.onb-slide'));
+  const dots = Array.from(el.querySelectorAll('.onb-dots i'));
+  const nextBtn = document.getElementById('onb-next');
+  const skipBtn = document.getElementById('onb-skip');
+  let i = 0;
+
+  const paint = () => {
+    slides.forEach((s, n) => s.classList.toggle('on', n === i));
+    dots.forEach((d, n) => d.classList.toggle('on', n === i));
+    nextBtn.textContent = (i === slides.length - 1) ? 'ابدأ' : 'التالي';
+  };
+  const finish = () => {
+    try { localStorage.setItem(ONB_KEY, '1'); } catch (e) {}
+    el.classList.add('hidden');
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
+  };
+
+  nextBtn.addEventListener('click', () => {
+    if (i < slides.length - 1) { i += 1; paint(); } else { finish(); }
+  });
+  skipBtn.addEventListener('click', finish);
+  paint();
+  // أول فتحة: نتخطى شاشة الافتتاح ونطلع الترحيب على طول
+  if (typeof hideSplash === 'function') hideSplash();
+  el.classList.remove('hidden');
+}
+
 // شاشة البداية: تختفي لوحدها بعد ثانية
 function hideSplash() {
   const el = document.getElementById('app-splash');
@@ -4377,6 +4414,7 @@ function start() {
   syncTopbar();
 
   initTheme();
+  initOnboarding();
   renderSignupSpecialties();
   // نحمّل الكتالوج بدري عشان التخصصات في التسجيل تبقى هي اللي في الداتابيز.
   loadCatalog().then(renderSignupSpecialties).catch(() => {});
