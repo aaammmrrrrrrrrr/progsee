@@ -3773,3 +3773,27 @@ body:has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico
 body:has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
   box-shadow: none !important;
 }
+
+/* =====================  v266 — علامة صغيرة على كل إشعار: مفتاح للفني / شخص للعميل + شريط على حرف الكارت  ===================== */
+.notif-item { position: relative; }
+.notif-item.is-cust { border-right: 4px solid #9cc4ff !important; }
+.notif-item.is-tech { border-right: 4px solid #0a4fd0 !important; }
+.notif-aud {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #eef5ff 0%, #cfe2ff 100%);
+  color: #0a4fd0;
+  border: 1px solid rgba(10, 79, 208, .18);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset;
+}
+.notif-aud svg { width: 14px; height: 14px; display: block; }
+.notif-aud.is-tech {
+  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 4px 10px -6px #0a4fd0;
+}

@@ -2718,18 +2718,28 @@ async function syncPushOnBoot() {
 let notifications = [];
 let notifPoll = null;
 
-function myRoleChip() {
-  const tech = currentMode() === 'technician';
-  return `<span class="role-chip ${tech ? 'is-tech' : 'is-cust'}">${tech ? 'فني' : 'عميل'}</span>`;
+function notifAudience(row) {
+  const raw = String(row && row.audience || '').toLowerCase();
+  if (raw === 'tech' || raw === 'technician') return 'tech';
+  if (raw === 'cust' || raw === 'customer') return 'cust';
+  return currentMode() === 'technician' ? 'tech' : 'cust';
+}
+
+function notifAudBadge(aud) {
+  const tech = aud === 'tech';
+  const path = tech
+    ? '<path d="M14.5 3.5a4.6 4.6 0 0 0-5.9 5.9L3.5 14.5l6 6 5.1-5.1a4.6 4.6 0 0 0 5.9-5.9l-2.9 2.9-2.6-2.6z"/>'
+    : '<circle cx="12" cy="8" r="3.4"/><path d="M5.2 20.2a6.8 6.8 0 0 1 13.6 0"/>';
+  return `<span class="notif-aud ${tech ? 'is-tech' : 'is-cust'}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
 }
 
 function notifItemHtml(row) {
   const unread = !row.read_at;
-  const tech = currentMode() === 'technician';
+  const aud = notifAudience(row);
   return `
-    <div class="notif-item ${unread ? 'is-unread' : ''} ${tech ? 'is-tech' : 'is-cust'}">
+    <div class="notif-item ${unread ? 'is-unread' : ''} ${aud === 'tech' ? 'is-tech' : 'is-cust'}">
       <div class="notif-item-top">
-        ${myRoleChip()}
+        ${notifAudBadge(aud)}
         <strong>${esc(row.title)}</strong>
         <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
       </div>
@@ -2738,16 +2748,9 @@ function notifItemHtml(row) {
 }
 
 function renderNotifs() {
+  // v265: شيلنا كلمة «عميل/فني» — الجرن بيعرض إشعارات العميل والفني مع بعض
   const chip = $('#notif-role-chip');
-  if (chip) {
-    if (profile) {
-      chip.classList.remove('hidden');
-      chip.className = `role-chip ${currentMode() === 'technician' ? 'is-tech' : 'is-cust'}`;
-      chip.textContent = currentMode() === 'technician' ? 'فني' : 'عميل';
-    } else {
-      chip.classList.add('hidden');
-    }
-  }
+  if (chip) chip.classList.add('hidden');
   const badge = $('#bell-count');
   if (badge) {
     const unread = notifications.filter((row) => !row.read_at).length;
@@ -2763,15 +2766,42 @@ function renderNotifs() {
   list.innerHTML = notifications.map(notifItemHtml).join('');
 }
 
+const NOTIF_COLS = 'id,title,body,kind,order_id,read_at,created_at';
+
+async function fetchNotifBucket(client, audience) {
+  if (!client) return [];
+  try {
+    const { data, error } = await client
+      .from('notifications')
+      .select(NOTIF_COLS)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) return [];
+    return (data || []).map((row) => ({ ...row, audience }));
+  } catch (e) {
+    return [];
+  }
+}
+
+// v266: بنجيب إشعارات العميل والفني مع بعض في نفس الجرن
 async function loadNotifications() {
   if (!profile) return;
-  const { data, error } = await supabase
-    .from('notifications')
-    .select('id,title,body,kind,order_id,read_at,created_at')
-    .order('created_at', { ascending: false })
-    .limit(50);
-  if (error) return;
-  notifications = data || [];
+  const cust = clientCustomer || supabase;
+  const tech = clientTech || supabase;
+  let rows = [];
+  if (!cust || !tech || cust === tech) {
+    rows = await fetchNotifBucket(cust || tech, currentMode() === 'technician' ? 'tech' : 'cust');
+  } else {
+    const [c, t] = await Promise.all([fetchNotifBucket(cust, 'cust'), fetchNotifBucket(tech, 'tech')]);
+    const seen = new Set();
+    [...c, ...t].forEach((row) => {
+      if (seen.has(row.id)) return;
+      seen.add(row.id);
+      rows.push(row);
+    });
+    rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }
+  notifications = rows;
   renderNotifs();
 }
 
@@ -2791,10 +2821,13 @@ async function markAllNotifsRead() {
     return;
   }
   const stamp = new Date().toISOString();
-  const { error } = await supabase.from('notifications').update({ read_at: stamp }).in('id', ids);
-  if (error) {
-    toast(mapError(error), 'error');
-    return;
+  const clients = [...new Set([clientCustomer, clientTech, supabase].filter(Boolean))];
+  for (const c of clients) {
+    const { error } = await c.from('notifications').update({ read_at: stamp }).in('id', ids);
+    if (error && c === supabase) {
+      toast(mapError(error), 'error');
+      return;
+    }
   }
   notifications = notifications.map((row) => (row.read_at ? row : { ...row, read_at: stamp }));
   renderNotifs();
