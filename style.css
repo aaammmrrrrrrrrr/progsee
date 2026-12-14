@@ -3259,12 +3259,12 @@ html.dark .topbar,
 html.dark body:not(.on-home) #topbar:not(.hidden),
 html.dark body.on-home #topbar,
 html.dark body.on-home #topbar.scrolled {
-  background: #0b2f6e !important;
+  background: #001964 !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 html.dark .bottom-nav::before {
-  background: linear-gradient(180deg, #123a80 0%, #0e3170 55%, #0a2758 100%);
+  background: #001964;
 }
 html:not(.dark) .topbar,
 html:not(.dark) body:not(.on-home) #topbar:not(.hidden) {
