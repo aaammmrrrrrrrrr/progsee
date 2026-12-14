@@ -3917,3 +3917,6 @@ html.dark .notif-item .notif-go { color: #9cc4ff; }
 
 /* v284: الجرس مخفي لحد ما المستخدم يسجل دخول */
 body:not(.has-profile) #btn-bell { display: none !important; }
+
+/* v285: الجرس مخفي في الرئيسية */
+body.on-home #btn-bell { display: none !important; }
