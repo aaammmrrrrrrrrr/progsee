@@ -1414,8 +1414,9 @@ body.is-auth::after {
   border-radius: 50%;
   flex: 0 0 auto;
   align-self: center;
-  object-fit: cover;
-  box-shadow: 0 2px 8px -3px rgba(0, 0, 0, .55);
+  object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .45));
 }
 body.on-home #topbar .topbar-user { align-items: center; }
 body.on-home #topbar .topbar-inner { padding-top: 2.15rem; }

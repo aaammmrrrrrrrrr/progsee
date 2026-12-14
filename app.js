@@ -3309,16 +3309,6 @@ function openTechScreen() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// v278 — شاشة الافتتاح تختفي بعد ما التطبيق يجهز
-function hideSplash() {
-  const sp = document.getElementById('splash');
-  if (!sp || sp.classList.contains('is-gone')) return;
-  sp.classList.add('is-gone');
-  setTimeout(() => sp.remove(), 650);
-}
-setTimeout(hideSplash, 1800);
-window.addEventListener('load', () => setTimeout(hideSplash, 900));
-
 async function boot() {
   useModeClient(currentMode());
   let { data: { session } } = await supabase.auth.getSession();
