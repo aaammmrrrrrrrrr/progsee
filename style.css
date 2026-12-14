@@ -3601,3 +3601,64 @@ html:not(.dark) .mini-x {
     0 3px 0 #08357f,
     0 6px 10px rgba(3, 20, 60, .32) !important;
 }
+
+
+/* =====================  v250 — تراجع: الخط تحت الشريط العلوي رجع زي ما كان  ===================== */
+body:not(.on-home) #topbar:not(.hidden)::after {
+  background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 50%, var(--brand) 100%) !important;
+}
+html.dark body:not(.on-home) #topbar:not(.hidden)::after {
+  background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 50%, var(--brand) 100%) !important;
+}
+
+/* =====================  v251 — أيقونات التخصصات المفتوحة بقت ألمع/أنور، والمقفولة زي ما هي  ===================== */
+.spec-tile:not(.is-soon) .spec-ico {
+  filter: brightness(1.16) saturate(1.06) !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .50) inset,
+    0 -3px 0 rgba(0, 0, 0, .22) inset,
+    0 10px 22px -8px #4f9bff,
+    0 0 24px rgba(79, 155, 255, .60) !important;
+}
+.spec-tile:not(.is-soon) .spec-ico svg {
+  color: #001030 !important;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .45)) !important;
+}
+.spec-tile.is-soon .spec-ico {
+  filter: grayscale(.55) brightness(.92) !important;
+  opacity: .75 !important;
+  box-shadow: var(--ico-coin-shadow) !important;
+}
+
+/* =====================  v252 — الوضع النهاري: أيقونات أفتح وأقل زرقة  ===================== */
+html:not(.dark) .spec-ico,
+html:not(.dark) .home-card .home-ico,
+html:not(.dark) .dash-row .home-ico,
+html:not(.dark) .dash-big .home-ico,
+html:not(.dark) .pick-icon,
+html:not(.dark) .geo-card .geo-ico,
+html:not(.dark) .photo-ask-ico,
+html:not(.dark) body #topbar .topbar-actions .bell,
+html:not(.dark) .nav-btn .nav-ico,
+html:not(.dark) .nav-btn.is-active .nav-ico,
+html:not(.dark) .nav-btn.nav-home .nav-ico {
+  background: linear-gradient(180deg, #eef5ff 0%, #cfe2ff 100%) !important;
+  border-color: rgba(10, 79, 208, .16) !important;
+  color: #0a4fd0 !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 -2px 0 rgba(10, 79, 208, .10) inset,
+    0 6px 14px -9px rgba(10, 79, 208, .40) !important;
+}
+html:not(.dark) .spec-ico svg,
+html:not(.dark) .home-card .home-ico svg,
+html:not(.dark) .dash-row .home-ico svg,
+html:not(.dark) .dash-big .home-ico svg,
+html:not(.dark) .pick-icon svg,
+html:not(.dark) .geo-card .geo-ico svg,
+html:not(.dark) .photo-ask-ico svg,
+html:not(.dark) body #topbar .topbar-actions .bell svg,
+html:not(.dark) .nav-btn .nav-ico svg {
+  color: #0a4fd0 !important;
+  filter: none !important;
+}

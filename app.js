@@ -704,7 +704,7 @@ function renderSpecGrid() {
     const cat = (sp.lock || sp.family) ? null : findSpecialtyCategory(sp.names);
     const soon = !cat && !sp.family;
     return `<button class="spec-tile${soon ? ' is-soon' : ''}" type="button"
-        ${soon ? 'disabled aria-disabled="true"' : `data-spec-name="${esc(sp.label)}" data-spec-id="${esc(sp.family || !cat ? '' : cat.id)}"`}>
+        ${soon ? 'data-soon="1" aria-disabled="true"' : `data-spec-name="${esc(sp.label)}" data-spec-id="${esc(sp.family || !cat ? '' : cat.id)}"`}>
         <span class="spec-ico">${sp.ico}</span>
         <span class="spec-name">${esc(sp.label)}</span>
         ${soon ? '<span class="spec-soon">قريباً</span>' : ''}
@@ -3411,6 +3411,8 @@ function wireEvents() {
   const specGrid = document.getElementById('spec-grid');
   if (specGrid) {
     specGrid.addEventListener('click', (event) => {
+      const soonTile = event.target.closest('.spec-tile[data-soon]');
+      if (soonTile) { toast('سيتم فتح هذا التخصص قريباً'); return; }
       const tile = event.target.closest('.spec-tile[data-spec-id]');
       if (!tile) return;
       if (!profile) { openAuth('customer'); return; }
