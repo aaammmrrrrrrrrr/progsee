@@ -309,6 +309,8 @@ input.file-input {
 .badge-cancelled   { background: #f1f2f4; color: #6b7280; }
 
 /* ---------- رسائل ---------- */
+/* v276 — رسايل الخطأ كلها بقت في بيل اللوجو فوق، فمش بنعرضها تحت */
+[id$="-error"] { display: none !important; }
 .error {
   color: var(--danger);
   font-size: .88rem;

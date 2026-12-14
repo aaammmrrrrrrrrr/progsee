@@ -132,6 +132,13 @@ function toast(message, kind = 'ok') {
   }, 4000);
 }
 
+// كل رسالة خطأ بتظهر في بيل اللوجو فوق، مش تحت
+function setErr(box, message) {
+  const el = typeof box === 'string' ? $(box) : box;
+  if (el) el.textContent = message || '';
+  if (message) toast(message, 'error');
+}
+
 function mapError(error) {
   if (!error) return 'حصل خطأ غير متوقع.';
   const raw = String(error.message || error.error_description || error);
@@ -967,9 +974,9 @@ async function sendSupport(event) {
   const errorBox = $('#support-error');
   const button = $('#support-submit');
   const body = $('#support-body').value.trim();
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   if (body.length < 5) {
-    errorBox.textContent = 'اكتب رسالتك بالتفصيل.';
+    setErr(errorBox, 'اكتب رسالتك بالتفصيل.');
     return;
   }
   button.disabled = true;
@@ -983,7 +990,7 @@ async function sendSupport(event) {
   button.disabled = false;
   button.textContent = 'ابعت';
   if (error) {
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
   $('#support-body').value = '';
@@ -2131,19 +2138,19 @@ async function submitOrder(event) {
   event.preventDefault();
   const errorBox = $('#order-error');
   const submit = $('#order-submit');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
 
   const { answers, photos, firstError } = collectAnswers();
-  if (firstError) { errorBox.textContent = firstError; return; }
+  if (firstError) { setErr(errorBox, firstError); return; }
 
   const govId = $('#order-gov').value;
   const areaId = $('#order-area').value;
   const addressText = $('#order-address').value.trim();
-  if (!govId || !areaId) { errorBox.textContent = 'اختار المحافظة والمنطقة.'; return; }
-  if (addressText.length < 5) { errorBox.textContent = 'اكتب العنوان بالتفصيل.'; return; }
-  if (photos.length > MAX_PHOTOS) { errorBox.textContent = `أقصى عدد صور ${MAX_PHOTOS}.`; return; }
+  if (!govId || !areaId) { setErr(errorBox, 'اختار المحافظة والمنطقة.'); return; }
+  if (addressText.length < 5) { setErr(errorBox, 'اكتب العنوان بالتفصيل.'); return; }
+  if (photos.length > MAX_PHOTOS) { setErr(errorBox, `أقصى عدد صور ${MAX_PHOTOS}.`); return; }
   const tooBig = photos.find((f) => f.size > MAX_PHOTO_BYTES);
-  if (tooBig) { errorBox.textContent = 'الصورة أكبر من 5 ميجا. صغّرها وجرب تاني.'; return; }
+  if (tooBig) { setErr(errorBox, 'الصورة أكبر من 5 ميجا. صغّرها وجرب تاني.'); return; }
 
   const govName = (catalog.governorates.find((g) => String(g.id) === String(govId)) || {}).name || '';
   const areaName = (catalog.areas.find((a) => String(a.id) === String(areaId)) || {}).name || '';
@@ -2161,7 +2168,7 @@ async function submitOrder(event) {
   const address = `${govName} - ${areaName} - ${addressText}`.slice(0, 290);
 
   if (await isPhoneBanned(profile.phone)) {
-    errorBox.textContent = 'الرقم ده محظور. كلم الإدارة.';
+    setErr(errorBox, 'الرقم ده محظور. كلم الإدارة.');
     return;
   }
 
@@ -2193,7 +2200,7 @@ async function submitOrder(event) {
   if (error) {
     submit.disabled = false;
     submit.textContent = 'اتمام الطلب';
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
 
@@ -2866,9 +2873,9 @@ async function sendBroadcast(event) {
   const body = $('#broadcast-body').value.trim();
   const audience = $('#broadcast-audience').value;
 
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   if (title.length < 2 || body.length < 2) {
-    errorBox.textContent = 'اكتب عنوان ورسالة.';
+    setErr(errorBox, 'اكتب عنوان ورسالة.');
     return;
   }
 
@@ -2886,16 +2893,16 @@ async function sendBroadcast(event) {
     });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result || !result.ok) {
-      errorBox.textContent = (result && result.error === 'not_admin')
+      setErr(errorBox, (result && result.error === 'not_admin')
         ? 'الحساب ده مش أدمن.'
-        : 'الارسال مكنش ناجح، جرب تاني.';
+        : 'الارسال مكنش ناجح، جرب تاني.');
       return;
     }
     toast(`اتبعت لـ ${result.users} حساب — ${result.sent} إشعار وصل.`);
     $('#broadcast-title').value = '';
     $('#broadcast-body').value = '';
   } catch (error) {
-    errorBox.textContent = 'الشبكة مش مظبوطة، جرب تاني.';
+    setErr(errorBox, 'الشبكة مش مظبوطة، جرب تاني.');
   } finally {
     button.disabled = false;
     button.textContent = 'ابعت';
@@ -2954,17 +2961,17 @@ async function signIn(event) {
   event.preventDefault();
   const errorBox = $('#signin-error');
   const submit = $('#signin-submit');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
 
   const idRaw = $('#signin-phone').value.trim();
   const password = $('#signin-password').value;
 
   if (!idRaw || !password) {
-    errorBox.textContent = 'اكتب رقم التليفون وكلمة السر.';
+    setErr(errorBox, 'اكتب رقم التليفون وكلمة السر.');
     return;
   }
   if (!idRaw.includes('@') && !/^[0-9]{8,15}$/.test(idRaw.replace(/[^0-9]/g, ''))) {
-    errorBox.textContent = 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.';
+    setErr(errorBox, 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.');
     return;
   }
   const mode = authMode === 'technician' ? 'technician' : 'customer';
@@ -3016,7 +3023,7 @@ async function signIn(event) {
 
   submit.disabled = false;
   submit.textContent = 'تسجيل دخول';
-  if (lastError) errorBox.textContent = mapError(lastError);
+  if (lastError) setErr(errorBox, mapError(lastError));
 }
 
 let pendingRole = 'customer';
@@ -3025,7 +3032,7 @@ async function signUp(event) {
   event.preventDefault();
   const errorBox = $('#signup-error');
   const submit = $('#signup-submit');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
 
   const phoneRaw = $('#signup-phone').value.trim();
   const password = $('#signup-password').value;
@@ -3033,15 +3040,15 @@ async function signUp(event) {
 
   const phone = phoneRaw.replace(/[\s-]/g, '');
   if (!phone) {
-    errorBox.textContent = 'اكتب رقم التليفون.';
+    setErr(errorBox, 'اكتب رقم التليفون.');
     return;
   }
   if (!/^\+?[0-9]{8,15}$/.test(phone)) {
-    errorBox.textContent = 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.';
+    setErr(errorBox, 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.');
     return;
   }
   if (password.length < 6) {
-    errorBox.textContent = 'كلمة السر 6 حروف على الأقل.';
+    setErr(errorBox, 'كلمة السر 6 حروف على الأقل.');
     return;
   }
 
@@ -3067,11 +3074,11 @@ async function signUp(event) {
   submit.textContent = 'إنشاء حساب';
 
   if (error) {
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
   if (!data.session) {
-    errorBox.textContent = 'الحساب اتعمل بس محتاج تأكيد. جرب تسجيل الدخول بنفس الرقم.';
+    setErr(errorBox, 'الحساب اتعمل بس محتاج تأكيد. جرب تسجيل الدخول بنفس الرقم.');
     switchTab('signin');
     return;
   }
@@ -3085,7 +3092,7 @@ async function showProfileStep(role) {
   const tech = pendingRole === 'technician';
 
   $('#profile-name').value = '';
-  $('#profile-error').textContent = '';
+  setErr('#profile-error', '');
   $('#profile-title').textContent = tech ? 'كمّل بياناتك كفني' : 'اكتب اسمك';
   $('#profile-tech-box').classList.toggle('hidden', !tech);
 
@@ -3122,11 +3129,11 @@ async function saveProfile(event) {
   event.preventDefault();
   const errorBox = $('#profile-error');
   const submit = $('#profile-submit');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
 
   const name = $('#profile-name').value.trim().replace(/\s+/g, ' ');
   if (name.length < 3) {
-    errorBox.textContent = 'اكتب اسمك.';
+    setErr(errorBox, 'اكتب اسمك.');
     return;
   }
 
@@ -3140,22 +3147,22 @@ async function saveProfile(event) {
     govId = $('#profile-gov').value;
     areaId = $('#profile-area').value;
     if (!specialties.length) {
-      errorBox.textContent = 'اختار تخصص واحد على الأقل.';
+      setErr(errorBox, 'اختار تخصص واحد على الأقل.');
       return;
     }
     if (!govId) {
-      errorBox.textContent = 'اختار المحافظة.';
+      setErr(errorBox, 'اختار المحافظة.');
       return;
     }
     if (!areaId) {
-      errorBox.textContent = 'اختار المنطقة.';
+      setErr(errorBox, 'اختار المنطقة.');
       return;
     }
   }
 
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
-    errorBox.textContent = 'محتاج تسجل دخول تاني.';
+    setErr(errorBox, 'محتاج تسجل دخول تاني.');
     switchTab('signin');
     return;
   }
@@ -3181,7 +3188,7 @@ async function saveProfile(event) {
   submit.textContent = 'تم';
 
   if (error) {
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
 
@@ -4022,10 +4029,10 @@ async function adminBanNumber() {
   const errorBox = $('#banned-error');
   const phoneInput = $('#banned-phone');
   const reasonInput = $('#banned-reason');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   const phone = phoneInput.value.replace(/[\s-]/g, '').trim();
   if (!/^\+?[0-9]{8,15}$/.test(phone)) {
-    errorBox.textContent = 'الرقم مش مظبوط. اكتبه زي 01012345678.';
+    setErr(errorBox, 'الرقم مش مظبوط. اكتبه زي 01012345678.');
     return;
   }
   const { error } = await supabase.from('banned_numbers').insert({
@@ -4034,7 +4041,7 @@ async function adminBanNumber() {
     created_by: profile.id,
   });
   if (error) {
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
   phoneInput.value = '';
@@ -4238,7 +4245,7 @@ function closeAdminAreas() {
 async function loadAdminAreas() {
   const list = $('#admin-area-list');
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
-  $('#admin-area-error').textContent = '';
+  setErr('#admin-area-error', '');
 
   const govSelect = $('#admin-area-gov');
   if (!govSelect.options.length) {
@@ -4323,9 +4330,9 @@ async function adminAddArea() {
   const errorBox = $('#admin-area-error');
   const input = $('#admin-area-name');
   const name = input.value.trim();
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   if (name.length < 2) {
-    errorBox.textContent = 'اكتب اسم المنطقة.';
+    setErr(errorBox, 'اكتب اسم المنطقة.');
     return;
   }
   const { error } = await supabase.from('areas').insert({
@@ -4333,7 +4340,7 @@ async function adminAddArea() {
     name,
   });
   if (error) {
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
   input.value = '';
@@ -4503,7 +4510,7 @@ let autoBackupTried = false;
 
 async function loadAdminSettings() {
   const errorBox = $('#backup-error');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   const list = $('#backup-list');
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
 
@@ -4515,7 +4522,7 @@ async function loadAdminSettings() {
 
   if (error) {
     list.innerHTML = '';
-    errorBox.textContent = mapError(error);
+    setErr(errorBox, mapError(error));
     return;
   }
 
@@ -4553,13 +4560,13 @@ async function loadAdminSettings() {
 async function doBackupNow() {
   const button = $('#btn-backup-now');
   const errorBox = $('#backup-error');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   button.disabled = true;
   button.textContent = 'بياخد نسخة...';
   try {
     const { error } = await supabase.rpc('make_backup', { p_kind: 'manual' });
     if (error) {
-      errorBox.textContent = mapError(error);
+      setErr(errorBox, mapError(error));
       return;
     }
     toast('النسخة الاحتياطية اتاخدت.');
@@ -4573,7 +4580,7 @@ async function doBackupNow() {
 
 async function downloadLatestBackup() {
   const errorBox = $('#backup-error');
-  errorBox.textContent = '';
+  setErr(errorBox, '');
   const { data, error } = await supabase
     .from('backups')
     .select('id,created_at,kind,tables')
@@ -4581,7 +4588,7 @@ async function downloadLatestBackup() {
     .limit(1)
     .maybeSingle();
   if (error || !data) {
-    errorBox.textContent = error ? mapError(error) : 'مفيش نسخة تنزّلها.';
+    setErr(errorBox, error ? mapError(error) : 'مفيش نسخة تنزّلها.');
     return;
   }
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
