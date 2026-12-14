@@ -120,11 +120,16 @@ function fmtRelative(iso) {
 let toastTimer = null;
 function toast(message, kind = 'ok') {
   const box = $('#toast');
-  box.textContent = message;
+  const msg = $('#toast-msg');
+  if (msg) msg.textContent = message; else box.textContent = message;
   box.classList.remove('hidden');
   box.classList.toggle('is-error', kind === 'error');
+  document.body.classList.add('toast-on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.add('hidden'), 4000);
+  toastTimer = setTimeout(() => {
+    box.classList.add('hidden');
+    document.body.classList.remove('toast-on');
+  }, 4000);
 }
 
 function mapError(error) {
