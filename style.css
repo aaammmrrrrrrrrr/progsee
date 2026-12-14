@@ -3797,3 +3797,29 @@ body:has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .
   border-color: transparent;
   box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 4px 10px -6px #0a4fd0;
 }
+
+/* =====================  v268 — زر إغلاق الجرن بقى ✕ ، وتعطيل «رجوع» محصور في الرئيسية بس (مش كل الصفحات)  ===================== */
+.drawer-head .drawer-x,
+#notif-drawer .drawer-x {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  line-height: 1;
+  color: #0a4fd0 !important;
+}
+body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
+body:has(#technician-view:not(.hidden) #tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] {
+  opacity: .35 !important;
+  filter: grayscale(1) !important;
+  pointer-events: none !important;
+  cursor: default !important;
+}
+body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
+body:has(#technician-view:not(.hidden) #tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
+  box-shadow: none !important;
+}

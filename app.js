@@ -151,10 +151,12 @@ function mapError(error) {
 
 // «رجوع» ملهوش لازمة في الصفحة الرئيسية للعميل أو للفني
 function isBackDead() {
+  const cv = document.getElementById('customer-view');
   const dv = document.getElementById('dash-view');
-  if (dv && !dv.classList.contains('hidden')) return true;
+  if (cv && !cv.classList.contains('hidden') && dv && !dv.classList.contains('hidden')) return true;
+  const tv = document.getElementById('technician-view');
   const techMenu = document.getElementById('tech-orders-menu');
-  if (techMenu && !techMenu.classList.contains('hidden')) return true;
+  if (tv && !tv.classList.contains('hidden') && techMenu && !techMenu.classList.contains('hidden')) return true;
   return false;
 }
 
@@ -2760,7 +2762,9 @@ function renderNotifs() {
   const list = $('#notif-list');
   if (!list) return;
   if (!notifications.length) {
-    list.innerHTML = '<p class="muted notif-empty">مفيش إشعارات لحد دلوقتي.</p>';
+    list.innerHTML = notifError
+      ? '<p class="muted notif-empty">مش قادر أجيب الإشعارات دلوقتي. جرّب تحديث الصفحة.</p>'
+      : '<p class="muted notif-empty">مفيش إشعارات لحد دلوقتي.</p>';
     return;
   }
   list.innerHTML = notifications.map(notifItemHtml).join('');
@@ -2768,40 +2772,44 @@ function renderNotifs() {
 
 const NOTIF_COLS = 'id,title,body,kind,order_id,read_at,created_at';
 
+let notifError = false;
+
 async function fetchNotifBucket(client, audience) {
-  if (!client) return [];
+  if (!client) return { rows: [], ok: false };
   try {
     const { data, error } = await client
       .from('notifications')
       .select(NOTIF_COLS)
       .order('created_at', { ascending: false })
       .limit(50);
-    if (error) return [];
-    return (data || []).map((row) => ({ ...row, audience }));
+    if (error) return { rows: [], ok: false };
+    return { rows: (data || []).map((row) => ({ ...row, audience })), ok: true };
   } catch (e) {
-    return [];
+    return { rows: [], ok: false };
   }
 }
 
-// v266: بنجيب إشعارات العميل والفني مع بعض في نفس الجرن
+// v267: الجلسة الحالية الأول (زي الأول بالظبط)، وبعدها نضيف جلسة الوضع التاني لو موجودة
 async function loadNotifications() {
   if (!profile) return;
-  const cust = clientCustomer || supabase;
-  const tech = clientTech || supabase;
-  let rows = [];
-  if (!cust || !tech || cust === tech) {
-    rows = await fetchNotifBucket(cust || tech, currentMode() === 'technician' ? 'tech' : 'cust');
-  } else {
-    const [c, t] = await Promise.all([fetchNotifBucket(cust, 'cust'), fetchNotifBucket(tech, 'tech')]);
-    const seen = new Set();
-    [...c, ...t].forEach((row) => {
+  const primaryAud = currentMode() === 'technician' ? 'tech' : 'cust';
+  const primary = await fetchNotifBucket(supabase, primaryAud);
+  let rows = primary.rows;
+  let ok = primary.ok;
+  const otherClient = primaryAud === 'tech' ? clientCustomer : clientTech;
+  if (otherClient && otherClient !== supabase) {
+    const extra = await fetchNotifBucket(otherClient, primaryAud === 'tech' ? 'cust' : 'tech');
+    ok = ok || extra.ok;
+    const seen = new Set(rows.map((row) => row.id));
+    extra.rows.forEach((row) => {
       if (seen.has(row.id)) return;
       seen.add(row.id);
       rows.push(row);
     });
-    rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   }
+  rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   notifications = rows;
+  notifError = !ok;
   renderNotifs();
 }
 
