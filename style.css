@@ -3758,3 +3758,18 @@ html:not(.dark) .nav-btn .nav-ico svg {
   cursor: default !important;
 }
 #bottom-nav .nav-btn[data-nav="back"].is-off .nav-ico { box-shadow: none !important; }
+
+/* =====================  v264 — «رجوع» مطفي بالـCSS على طول في الرئيسية للعميل والرئيسية للفني (من غير ما نستنى الجافاسكريبت)  ===================== */
+body:has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
+body:has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
+body:has(#orders-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"].is-off,
+#bottom-nav .nav-btn[data-nav="back"].is-off {
+  opacity: .35 !important;
+  filter: grayscale(1) !important;
+  pointer-events: none !important;
+  cursor: default !important;
+}
+body:has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
+body:has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
+  box-shadow: none !important;
+}

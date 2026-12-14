@@ -149,17 +149,18 @@ function mapError(error) {
   return raw || 'حصل خطأ غير متوقع.';
 }
 
-// ===== v257: زر «رجوع» بيتعطل في قايمة الطلبات (التلات خانات) =====
-function isOrdersMenu() {
-  const ov = document.getElementById('orders-view');
-  if (!ov || ov.classList.contains('hidden')) return false;
-  const menu = document.querySelector('.cust-orders-card');
-  return !!(menu && !menu.classList.contains('hidden'));
+// «رجوع» ملهوش لازمة في الصفحة الرئيسية للعميل أو للفني
+function isBackDead() {
+  const dv = document.getElementById('dash-view');
+  if (dv && !dv.classList.contains('hidden')) return true;
+  const techMenu = document.getElementById('tech-orders-menu');
+  if (techMenu && !techMenu.classList.contains('hidden')) return true;
+  return false;
 }
 
 function syncBackBtn() {
   const back = document.querySelector('#bottom-nav [data-nav="back"]');
-  if (back) back.classList.toggle('is-off', isOrdersMenu());
+  if (back) back.classList.toggle('is-off', isBackDead());
 }
 
 function showView(name) {
@@ -211,6 +212,7 @@ function showTechMenu() {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
   });
+  if (typeof syncBackBtn === 'function') syncBackBtn();
 }
 
 function applyTechTab(key) {
@@ -220,6 +222,7 @@ function applyTechTab(key) {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', k !== key);
   });
+  if (typeof syncBackBtn === 'function') syncBackBtn();
 }
 
 function restoreNav(state) {
@@ -247,7 +250,7 @@ function restoreNav(state) {
 }
 
 function navBack() {
-  if (isOrdersMenu()) return;
+  if (isBackDead()) return;
   const flowEl = document.getElementById('order-flow');
   if (flowEl && !flowEl.classList.contains('hidden')) { flowBack(); return; }
   if (navHistory.length > 1) {
@@ -3502,7 +3505,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
-        if (isOrdersMenu()) return;
+        if (isBackDead()) return;
         navBack();
         return;
       }
