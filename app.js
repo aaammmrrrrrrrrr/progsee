@@ -1793,17 +1793,6 @@ function wireFlowForm() {
         adm.slice().sort((a, b) => (a.adminLevel || 0) - (b.adminLevel || 0)).forEach((a) => out.push(a.name));
       }
     } catch (e) { /* نتجاهل ونكمل */ }
-    if (!govMatch(out)) {
-      try {
-        const r2 = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng + '&accept-language=ar', { cache: 'no-store' });
-        if (r2.ok) {
-          const j2 = await r2.json();
-          const ad = j2.address || {};
-          Object.keys(ad).forEach((k) => out.push(ad[k]));
-          out.push(j2.name);
-        }
-      } catch (e) { /* نتجاهل */ }
-    }
     return out;
   }
   let govAutoBusy = false;
@@ -1931,16 +1920,22 @@ function wireFlowForm() {
   const camInput = $('#dish-photo-cam');
   const galInput = $('#dish-photo-gal');
 
+  function setPickVisible(btn, visible) {
+    if (!btn) return;
+    btn.classList.toggle('hidden', !visible);
+    btn.style.display = visible ? '' : 'none';
+  }
+
   function showPhoto(files) {
     dishPhotoFiles = Array.from(files || []).slice(0, MAX_PHOTOS);
     if (!dishPhotoFiles.length) {
       dishPhotoFiles = [];
-      if (photoPick) photoPick.classList.remove('hidden');
+      setPickVisible(photoPick, true);
       if (photoDone) photoDone.classList.add('hidden');
       return;
     }
     if (photoThumb) photoThumb.src = URL.createObjectURL(dishPhotoFiles[0]);
-    if (photoPick) photoPick.classList.add('hidden');
+    setPickVisible(photoPick, false);
     if (photoDone) photoDone.classList.remove('hidden');
   }
 
@@ -1960,7 +1955,7 @@ function wireFlowForm() {
   });
   const photoChange = $('#dish-photo-change');
   if (photoChange) photoChange.addEventListener('click', () => {
-    if (photoPick) photoPick.classList.remove('hidden');
+    setPickVisible(photoPick, true);
     if (photoDone) photoDone.classList.add('hidden');
   });
 
@@ -1974,12 +1969,12 @@ function wireFlowForm() {
     const show = (files) => {
       const list = Array.from(files || []).slice(0, MAX_PHOTOS);
       if (!list.length) {
-        if (pick) pick.classList.remove('hidden');
+        setPickVisible(pick, true);
         if (done) done.classList.add('hidden');
         return;
       }
       if (thumb) thumb.src = URL.createObjectURL(list[0]);
-      if (pick) pick.classList.add('hidden');
+      setPickVisible(pick, false);
       if (done) done.classList.remove('hidden');
     };
     if (pick) pick.addEventListener('click', () => {
@@ -1998,7 +1993,7 @@ function wireFlowForm() {
     if (input) input.addEventListener('change', () => show(input.files));
     const change = block.querySelector('[data-photo-change]');
     if (change) change.addEventListener('click', () => {
-      if (pick) pick.classList.remove('hidden');
+      setPickVisible(pick, true);
       if (done) done.classList.add('hidden');
     });
     const clear = block.querySelector('[data-photo-clear]');

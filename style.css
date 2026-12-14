@@ -2904,3 +2904,78 @@ html.dark .map-frame { filter: invert(.9) hue-rotate(185deg) saturate(1.15) brig
 .onb-role:active { background: rgba(29,126,240,.35); border-color: #1d7ef0; }
 .onb-role b { color: #fff; font-size: 18px; font-weight: 700; }
 .onb-role span { color: #cfe0ff; font-size: 13px; }
+
+/* =====================  v217 — الخانات أزرق + صفوف الحالة فيروزي 3D  ===================== */
+html.dark input:not(.file-input),
+html.dark select,
+html.dark textarea,
+html.dark .admin-tech-select,
+html.dark .admin-reply-box {
+  background: linear-gradient(180deg, #0e3f9e 0%, #082a72 100%);
+  border-color: #2f6bd6;
+  color: #eaf3ff;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .06);
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder { color: #7fa6e0; }
+
+html.dark .pick-wide {
+  background: linear-gradient(180deg, #0e3f9e 0%, #082a72 100%);
+  border-color: #2f6bd6;
+  color: #eaf3ff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+html.dark .pick-wide:active { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .45); }
+
+html.dark .dish-chips .chip {
+  background: linear-gradient(180deg, #0e3f9e 0%, #082a72 100%);
+  border-color: #2f6bd6;
+  color: #dbe9ff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+
+/* صفوف «تم …» فيروزي كامل + زر 3D */
+html.dark .ok-row {
+  background: linear-gradient(180deg, #1092b0 0%, #0b6b85 55%, #07536a 100%);
+  border-color: #6fe6f7;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -2px 4px rgba(0, 0, 0, .30);
+}
+html.dark .ok-ico { color: #d9fbff; }
+html.dark .ok-text b { color: #ffffff; }
+html.dark .ok-text small { color: #b6ecf7; }
+
+html.dark .ok-thumb {
+  width: 58px; height: 58px;
+  border-radius: 15px;
+  border: 1px solid rgba(217, 251, 255, .75);
+  background: #000;
+  box-shadow:
+    0 7px 16px rgba(0, 0, 0, .60),
+    0 2px 4px rgba(0, 0, 0, .55),
+    inset 0 2px 3px rgba(255, 255, 255, .30),
+    inset 0 -5px 10px rgba(0, 0, 0, .65),
+    0 0 0 3px rgba(111, 230, 247, .30);
+}
+
+html.dark .ok-pill {
+  background: linear-gradient(180deg, #a6f2ff 0%, #4fd8ec 45%, #14a8c2 100%);
+  border: 1px solid #c8f8ff;
+  color: #00384a;
+  box-shadow: 0 4px 0 #06758c, 0 8px 16px rgba(0, 0, 0, .50), inset 0 2px 0 rgba(255, 255, 255, .75), inset 0 -2px 0 rgba(0, 0, 0, .20);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .35);
+}
+html.dark .ok-pill:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #06758c, 0 3px 8px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .6);
+}
+html.dark .ok-row .mini-x {
+  background: #3a1020;
+  border-color: #8a2b48;
+  color: #ff9ab3;
+}
+
+html.dark .geo-coords { color: #2fdcf0; }
+html.dark .geo-coords #geo-latlng { color: #9fd8e4; }
+
+/* احتياطي: لو JS ما خبّاش الزر، CSS يخبيه طالما صف «تم …» ظاهر */
+.photo-block:has(> .ok-row:not(.hidden)) > .pick-wide { display: none; }
