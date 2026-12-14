@@ -3202,3 +3202,54 @@ html.dark .ok-row .mini-x:active {
 .photo-block > .field-label { display: block; margin: 0 0 .5rem; }
 .photo-block > .pick-wide { margin-top: 0; }
 .photo-block + .field { margin-top: .55rem; }
+
+/* =====================  v225 — الموجة فوق الزراير مش عليها  ===================== */
+.bottom-nav::after {
+  background: linear-gradient(90deg, #0a4fd0 0%, #7ab6ff 50%, #0a4fd0 100%);
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C10%20C72%2C1%20143%2C19%20215%2C10%20C287%2C1%20358%2C19%20430%2C10%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C10%20C72%2C1%20143%2C19%20215%2C10%20C287%2C1%20358%2C19%20430%2C10%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.bottom-nav::before {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C19%20C72%2C10%20143%2C28%20215%2C19%20C287%2C10%20358%2C28%20430%2C19%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C19%20C72%2C10%20143%2C28%20215%2C19%20C287%2C10%20358%2C28%20430%2C19%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+
+/* =====================  v226 — خط مموج سميك زي المرجع فوق الزراير  ===================== */
+.bottom-nav::before {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.bottom-nav::after {
+  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%234f9bff%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%239cc9ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%234f9bff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%277%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
+  background-size: 100% 100%;
+  -webkit-mask-image: none; mask-image: none;
+}
+
+/* خط أعرض + لمعة خفيفة */
+.bottom-nav::after {
+  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%236fb2ff%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%23cfe6ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%236fb2ff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%2711%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
+  background-size: 100% 100%;
+  filter: drop-shadow(0 0 6px rgba(122, 182, 255, .45));
+}
+
+/* =====================  v227 — الموجة بتمشي مع الزراير زي المرجع  ===================== */
+.bottom-nav::before {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  z-index: 1;
+}
+.bottom-nav::after {
+  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%234f9bff%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%23d6ecff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%234f9bff%27%2F%3E%3C%2FlinearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%2716%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
+  background-size: 100% 100%;
+  -webkit-mask-image: none; mask-image: none;
+  filter: drop-shadow(0 0 5px rgba(150, 200, 255, .5));
+  z-index: 0;
+}

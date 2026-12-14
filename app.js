@@ -1198,7 +1198,10 @@ function dishFormHtml(satMode, installMode) {
       <input type="text" data-field="customer_name" placeholder="اسمك">
     </label>
 ${networkBlock}${freqBlock}${problemBlock}
-${suppliesBlock}
+    <label class="field"><span class="field-label">${detailsLabel}</span>
+      <textarea data-field="details" rows="3" placeholder="${detailsPh}"></textarea>
+    </label>
+
     <div class="photo-block">
       <span class="field-label">صورة المشكلة</span>
 
@@ -1216,11 +1219,7 @@ ${suppliesBlock}
 
       <input type="file" accept="image/*" capture="environment" id="dish-photo-cam" class="hidden">
       <input type="file" accept="image/*" multiple id="dish-photo-gal" class="hidden">
-    </div>
-
-    <label class="field"><span class="field-label">${detailsLabel}</span>
-      <textarea data-field="details" rows="3" placeholder="${detailsPh}"></textarea>
-    </label>${suppliesBlock}`;
+    </div>${suppliesBlock}`;
 }
 
 // أسماء أوضح لبعض الخانات — زي الأبلكيشن القديم
