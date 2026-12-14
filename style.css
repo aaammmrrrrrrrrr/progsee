@@ -3670,3 +3670,82 @@ html.dark body:not(.on-home) #topbar:not(.hidden)::after {
   background: linear-gradient(90deg, #79b4fe 0%, #cfe6ff 50%, #79b4fe 100%) !important;
   box-shadow: 0 3px 10px -2px rgba(121, 180, 254, .55) !important;
 }
+
+/* =====================  v254 — أيقونات التخصصات بنفس لون أيقونات الشريط السفلي (أزرق)  ===================== */
+html:not(.dark) .spec-tile .spec-ico,
+html:not(.dark) .spec-tile.is-soon .spec-ico,
+html:not(.dark) .spec-tile:not(.is-soon) .spec-ico {
+  background: linear-gradient(180deg, #eef5ff 0%, #cfe2ff 100%) !important;
+  border-color: rgba(10, 79, 208, .16) !important;
+  filter: none !important;
+  opacity: 1 !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 -2px 0 rgba(10, 79, 208, .10) inset,
+    0 6px 14px -9px rgba(10, 79, 208, .40) !important;
+}
+html:not(.dark) .spec-tile .spec-ico svg,
+html:not(.dark) .spec-tile.is-soon .spec-ico svg,
+html:not(.dark) .spec-tile:not(.is-soon) .spec-ico svg {
+  color: #0a4fd0 !important;
+  filter: none !important;
+}
+
+/* =====================  v255 — المقفول «مطفي» (رمادي باهت من غير أزرق ولا نور)، والمفتوح أزرق زي الشريط السفلي  ===================== */
+html:not(.dark) .spec-tile.is-soon .spec-ico {
+  background: linear-gradient(180deg, #f2f5fa 0%, #e3e8ef 100%) !important;
+  border-color: rgba(15, 23, 42, .08) !important;
+  filter: none !important;
+  opacity: 1 !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .90) inset,
+    0 -2px 0 rgba(15, 23, 42, .05) inset,
+    0 4px 10px -9px rgba(15, 23, 42, .35) !important;
+}
+html:not(.dark) .spec-tile.is-soon .spec-ico svg {
+  color: #a7b2c2 !important;
+  filter: none !important;
+}
+html:not(.dark) .spec-tile.is-soon .spec-name { color: #9aa6b6 !important; }
+
+/* =====================  v256 — توحيد شكل الأيقونات في الوضع النهاري كله: نفس شكل الشريط السفلي (عملة فاتحة + رمز أزرق)  ===================== */
+html:not(.dark) .home-card .home-ico,
+html:not(.dark) .dash-row .home-ico,
+html:not(.dark) .dash-big .home-ico,
+html:not(.dark) .pick-icon,
+html:not(.dark) .pick-ico,
+html:not(.dark) .pick-sheet-ico,
+html:not(.dark) .photo-sheet-ico,
+html:not(.dark) .photo-ask-ico,
+html:not(.dark) .time-opt-ico,
+html:not(.dark) .geo-card .geo-ico,
+html:not(.dark) .spec-tile:not(.is-soon) .spec-ico,
+html:not(.dark) body #topbar .topbar-actions .bell,
+html:not(.dark) .nav-btn .nav-ico,
+html:not(.dark) .nav-btn.is-active .nav-ico,
+html:not(.dark) .nav-btn.nav-home .nav-ico {
+  background: linear-gradient(180deg, #eef5ff 0%, #cfe2ff 100%) !important;
+  border-color: rgba(10, 79, 208, .16) !important;
+  color: #0a4fd0 !important;
+  filter: none !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 -2px 0 rgba(10, 79, 208, .10) inset,
+    0 6px 14px -9px rgba(10, 79, 208, .40) !important;
+}
+html:not(.dark) .home-card .home-ico svg,
+html:not(.dark) .dash-row .home-ico svg,
+html:not(.dark) .dash-big .home-ico svg,
+html:not(.dark) .pick-icon svg,
+html:not(.dark) .pick-ico svg,
+html:not(.dark) .pick-sheet-ico svg,
+html:not(.dark) .photo-sheet-ico svg,
+html:not(.dark) .photo-ask-ico svg,
+html:not(.dark) .time-opt-ico svg,
+html:not(.dark) .geo-card .geo-ico svg,
+html:not(.dark) .spec-tile:not(.is-soon) .spec-ico svg,
+html:not(.dark) body #topbar .topbar-actions .bell svg,
+html:not(.dark) .nav-btn .nav-ico svg {
+  color: #0a4fd0 !important;
+  filter: none !important;
+}
