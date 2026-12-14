@@ -9,7 +9,7 @@
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="icon-180.png?v=276">
+  <link rel="apple-touch-icon" href="icon-180.png?v=278">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,12 +19,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=276">
+  <link rel="stylesheet" href="style.css?v=278">
+<style>
+  /* v278 — شاشة الافتتاح */
+  #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
+  #splash img{width:100%;height:100%;object-fit:cover;display:block}
+  #splash.is-gone{opacity:0;visibility:hidden;pointer-events:none}
+</style>
 </head>
 <body>
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=276" alt=""></div>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=278" alt="فيكس إت"></div>
+
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=278" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
-    <img class="onb-bg" src="onb-1.jpg?v=276" alt="">
+    <img class="onb-bg" src="onb-1.jpg?v=278" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
     <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
     <div class="onb-track" id="onb-track">
@@ -309,8 +317,8 @@
         <div class="account-rows">
           <div class="account-row"><span>الموبايل</span><b id="account-phone">—</b></div>
           <div class="account-row"><span>نوع الحساب</span><b id="account-kind">—</b></div>
-          <div class="account-row"><span>الوضع الليلي</span><button id="account-theme" class="btn btn-sm account-theme-btn" type="button">مفعّل</button></div>
-          <div class="account-row"><span>الإشعارات</span><button id="account-notifs" class="btn btn-sm account-theme-btn" type="button">مقفول</button></div>
+          <div class="account-row"><span>الوضع الليلي</span><button id="account-theme" class="btn btn-sm account-theme-btn" type="button">إيقاف</button></div>
+          <div class="account-row"><span>الإشعارات</span><button id="account-notifs" class="btn btn-sm account-theme-btn" type="button">تشغيل</button></div>
         </div>
       </div>
       <details class="card hidden" id="specialties-card">
@@ -556,8 +564,8 @@
   <span id="toast-msg" class="toast-msg"></span>
 </div>
 
-<script src="supabase.js?v=276"></script>
-  <script type="module" src="app.js?v=276"></script>
+<script src="supabase.js?v=278"></script>
+  <script type="module" src="app.js?v=278"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">

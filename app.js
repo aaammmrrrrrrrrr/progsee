@@ -779,7 +779,7 @@ function applyTheme(dark) {
   const btn = $('#btn-theme');
   if (btn) btn.innerHTML = dark ? SUN_SVG : MOON_SVG;
   const accBtn = $('#account-theme');
-  if (accBtn) accBtn.textContent = dark ? 'مفعّل' : 'مقفول';
+  if (accBtn) accBtn.textContent = dark ? 'إيقاف' : 'تشغيل';
   try { localStorage.setItem('fixit-theme-v2', dark ? 'dark' : 'light'); } catch (e) { /* مش مشكلة */ }
 }
 
@@ -2605,7 +2605,7 @@ async function renderPushState() {
   const subscription = supported && permission === 'granted' ? await currentPushSubscription() : null;
   const on = Boolean(subscription) && permission === 'granted';
 
-  toggle.textContent = on ? 'مفعّل' : 'مقفول';
+  toggle.textContent = on ? 'إيقاف' : 'تشغيل';
   toggle.classList.toggle('is-on', on);
   toggle.dataset.on = on ? '1' : '0';
 }
@@ -3308,6 +3308,16 @@ function openTechScreen() {
   askPushOnce().catch(() => {});
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+// v278 — شاشة الافتتاح تختفي بعد ما التطبيق يجهز
+function hideSplash() {
+  const sp = document.getElementById('splash');
+  if (!sp || sp.classList.contains('is-gone')) return;
+  sp.classList.add('is-gone');
+  setTimeout(() => sp.remove(), 650);
+}
+setTimeout(hideSplash, 1800);
+window.addEventListener('load', () => setTimeout(hideSplash, 900));
 
 async function boot() {
   useModeClient(currentMode());
