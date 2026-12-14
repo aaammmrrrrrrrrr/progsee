@@ -3866,3 +3866,54 @@ body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-b
 body:has(#technician-view:not(.hidden) #tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
   box-shadow: none !important;
 }
+
+/* =====================  v282 — ألوان الإشعارات مضبوطة في الفاتح والغامق + الإشعار قابل للضغط  ===================== */
+.notif-item {
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text);
+  cursor: default;
+}
+.notif-item.is-unread {
+  background: var(--brand-soft) !important;
+  border-color: #bcd7ff !important;
+}
+.notif-item .notif-item-top strong {
+  color: var(--text) !important;
+  font-size: .95rem;
+}
+.notif-item .notif-body {
+  color: var(--text) !important;
+  opacity: .9;
+}
+.notif-item .notif-when {
+  color: var(--muted) !important;
+  opacity: 1;
+}
+.notif-item.is-tappable { cursor: pointer; }
+.notif-item.is-tappable:active { transform: scale(.995); }
+.notif-item .notif-go {
+  position: absolute;
+  inset-inline-start: .35rem;
+  bottom: .5rem;
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
+  opacity: .75;
+}
+.notif-item .notif-go svg { width: 16px; height: 16px; display: block; }
+
+html.dark .notif-item {
+  background: #012454 !important;
+  border-color: #0c3a86 !important;
+}
+html.dark .notif-item.is-unread {
+  background: linear-gradient(180deg, #0a3a7d 0%, #062a55 100%) !important;
+  border-color: rgba(120, 170, 255, .55) !important;
+}
+html.dark .notif-item .notif-body { opacity: 1; color: #d7e5fb !important; }
+html.dark .notif-item .notif-when { color: #93b4e0 !important; }
+html.dark .notif-item .notif-go { color: #9cc4ff; }
+
+/* v284: الجرس مخفي لحد ما المستخدم يسجل دخول */
+body:not(.has-profile) #btn-bell { display: none !important; }

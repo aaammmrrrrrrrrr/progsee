@@ -2575,6 +2575,22 @@ async function savePushSubscription(subscription, silent = false) {
     if (!silent) toast(mapError(error), 'error');
     return false;
   }
+  // نفس الجهاز يستقبل إشعارات الحسابين (عميل وفني) لو الاتنين مسجلين
+  try {
+    const other = currentMode() === 'technician' ? clientCustomer : clientTech;
+    if (other && other !== supabase) {
+      const { data: { session: otherSession } } = await other.auth.getSession();
+      if (otherSession && otherSession.user) {
+        await other.from('push_subscriptions').upsert({
+          user_id: otherSession.user.id,
+          endpoint: json.endpoint,
+          p256dh: keys.p256dh,
+          auth: keys.auth,
+          created_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,endpoint' });
+      }
+    }
+  } catch (e) { /* مش مشكلة */ }
   return true;
 }
 
@@ -2751,13 +2767,14 @@ function notifItemHtml(row) {
   const unread = !row.read_at;
   const aud = notifAudience(row);
   return `
-    <div class="notif-item ${unread ? 'is-unread' : ''} ${aud === 'tech' ? 'is-tech' : 'is-cust'}">
+    <div class="notif-item is-tappable ${unread ? 'is-unread' : ''} ${aud === 'tech' ? 'is-tech' : 'is-cust'}" data-notif-id="${esc(row.id)}" role="button" tabindex="0" aria-label="${esc(row.title)}">
       <div class="notif-item-top">
         ${notifAudBadge(aud)}
         <strong>${esc(row.title)}</strong>
         <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
       </div>
       <p class="notif-body">${esc(row.body)}</p>
+      <span class="notif-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span>
     </div>`;
 }
 
@@ -2767,19 +2784,21 @@ function renderNotifs() {
   if (chip) chip.classList.add('hidden');
   const badge = $('#bell-count');
   if (badge) {
-    const unread = notifications.filter((row) => !row.read_at).length;
+    const unread = notifications.filter((row) => !row.read_at && notifAudience(row) === (currentMode() === 'technician' ? 'tech' : 'cust')).length;
     badge.textContent = unread > 9 ? '9+' : String(unread);
     badge.classList.toggle('hidden', unread === 0);
   }
   const list = $('#notif-list');
   if (!list) return;
-  if (!notifications.length) {
+  const curAudList = currentMode() === 'technician' ? 'tech' : 'cust';
+  const mine = notifications.filter((row) => notifAudience(row) === curAudList);
+  if (!mine.length) {
     list.innerHTML = notifError
       ? '<p class="muted notif-empty">مش قادر أجيب الإشعارات دلوقتي. جرّب تحديث الصفحة.</p>'
       : '<p class="muted notif-empty">مفيش إشعارات لحد دلوقتي.</p>';
     return;
   }
-  list.innerHTML = notifications.map(notifItemHtml).join('');
+  list.innerHTML = mine.map(notifItemHtml).join('');
 }
 
 const NOTIF_COLS = 'id,title,body,kind,order_id,read_at,created_at';
@@ -2852,6 +2871,81 @@ async function markAllNotifsRead() {
   notifications = notifications.map((row) => (row.read_at ? row : { ...row, read_at: stamp }));
   renderNotifs();
   closeNotifs();
+}
+
+// v282: الضغط على الإشعار يعلّمه مقروء ويفتح مكانه
+async function markNotifRead(id) {
+  const row = notifications.find((item) => item.id === id);
+  if (!row || row.read_at) return;
+  const stamp = new Date().toISOString();
+  row.read_at = stamp;
+  notifications = notifications.map((item) => (item.id === id ? { ...item, read_at: stamp } : item));
+  renderNotifs();
+  const clients = [...new Set([clientCustomer, clientTech, supabase].filter(Boolean))];
+  for (const c of clients) {
+    const { error } = await c.from('notifications').update({ read_at: stamp }).eq('id', id);
+    if (!error) break;
+  }
+}
+
+function notifTabGuess(row) {
+  const t = String((row && row.title) || '');
+  if (t.indexOf('جديد') !== -1) return 'open';
+  if (t.indexOf('اتلغى') !== -1 || t.indexOf('خلص') !== -1) return 'done';
+  return 'active';
+}
+
+async function orderStatusQuick(id) {
+  if (!id) return '';
+  try {
+    const query = supabase.from('orders').select('status').eq('id', id).maybeSingle();
+    const res = await Promise.race([
+      query,
+      new Promise((resolve) => setTimeout(() => resolve({ data: null }), 900)),
+    ]);
+    return (res && res.data && res.data.status) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+async function refineTechTab(row) {
+  if (!row || !row.order_id) return;
+  const status = await orderStatusQuick(row.order_id);
+  if (!status) return;
+  const tab = status === 'accepted' || status === 'in_progress'
+    ? 'active'
+    : (status === 'done' ? 'done' : 'open');
+  if (tab === notifTabGuess(row)) return;
+  if (!isTechScreen()) return;
+  applyTechTab(tab);
+}
+
+function openNotifTarget(row) {
+  const side = currentMode() === 'technician' ? 'tech' : 'cust';
+  closeNotifs();
+  if (side === 'tech') {
+    const tab = notifTabGuess(row);
+    showView('technician-view');
+    applyTechTab(tab);
+    pushNav(`tech:${tab}`);
+    if (typeof loadOpenOrders === 'function') loadOpenOrders().catch(() => {});
+    if (typeof loadMyJobs === 'function') loadMyJobs().catch(() => {});
+    refineTechTab(row).catch(() => {});
+  } else {
+    showView('customer-view');
+    showHomePart('orders');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function onNotifTap(event) {
+  const item = event.target.closest('[data-notif-id]');
+  if (!item) return;
+  const id = item.dataset.notifId;
+  const row = notifications.find((n) => n.id === id);
+  markNotifRead(id).catch(() => {});
+  openNotifTarget(row);
 }
 
 function startNotifPolling() {
@@ -3285,6 +3379,7 @@ function writeCachedProfile(data) {
 }
 
 function paintHeader() {
+  document.body.classList.toggle('has-profile', !!profile);
   if (!profile) return;
   $('#user-name').textContent = profile.full_name || '';
   $('#user-role').textContent = profile.is_admin ? 'مدير' : (currentMode() === 'technician' ? 'فني' : 'عميل');
@@ -3462,14 +3557,15 @@ function wireEvents() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
-  // اللوجو يفتح حسابي (الرئيسية مابقاش فيها شريط سفلي)
+  // v282: الضغط على اللوجو مالوش أي وظيفة
   const logoBtn = document.querySelector('.topbar-logo');
-  if (logoBtn) logoBtn.addEventListener('click', () => {
-    if (!profile) return;
-    showView('customer-view');
-    showHomePart('account');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
+  if (logoBtn) {
+    logoBtn.style.cursor = 'default';
+    logoBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+  }
 
   document.querySelectorAll('[data-tech-tab]').forEach((row) => {
     row.addEventListener('click', () => {
@@ -3609,6 +3705,16 @@ function wireEvents() {
   });
   $('#btn-bell').addEventListener('click', openNotifs);
   $('#notif-mark-read').addEventListener('click', markAllNotifsRead);
+  const notifList = $('#notif-list');
+  if (notifList) {
+    notifList.addEventListener('click', onNotifTap);
+    notifList.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onNotifTap(event);
+      }
+    });
+  }
   $('#form-broadcast').addEventListener('submit', sendBroadcast);
   document.querySelectorAll('[data-action="close-notifs"]').forEach((el) => {
     el.addEventListener('click', closeNotifs);
@@ -4663,6 +4769,18 @@ function start() {
   clientTech = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { storageKey: 'fixit-auth-technician', persistSession: true, autoRefreshToken: true },
   });
+  // لما الإشعار يتضغط من بره التطبيق: ?as=technician|customer&o=ORDER_ID
+  let deepLink = null;
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const as = qs.get('as');
+    if (as === 'technician' || as === 'customer') {
+      deepLink = { mode: as, orderId: qs.get('o') || null, kind: qs.get('k') || '' };
+      sessionMode = as;
+      try { localStorage.setItem('fixit-mode', as); } catch (e) { /* مش مشكلة */ }
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  } catch (e) { deepLink = null; }
   supabase = clientForMode(currentMode());
 
   window.addEventListener('beforeinstallprompt', (event) => {
@@ -4695,7 +4813,11 @@ function start() {
     }
   });
 
-  boot();
+  boot().then(() => {
+    if (deepLink && profile && currentMode() === deepLink.mode) {
+      openNotifTarget({ kind: deepLink.kind, order_id: deepLink.orderId });
+    }
+  }).catch(() => {});
 }
 
 start();
