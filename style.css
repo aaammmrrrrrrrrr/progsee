@@ -3662,3 +3662,11 @@ html:not(.dark) .nav-btn .nav-ico svg {
   color: #0a4fd0 !important;
   filter: none !important;
 }
+
+/* =====================  v253 — الخط تحت الشريط العلوي زي المويجة اللي تحت بس مستقيم  ===================== */
+body:not(.on-home) #topbar:not(.hidden)::after,
+html.dark body:not(.on-home) #topbar:not(.hidden)::after {
+  height: 8px !important;
+  background: linear-gradient(90deg, #79b4fe 0%, #cfe6ff 50%, #79b4fe 100%) !important;
+  box-shadow: 0 3px 10px -2px rgba(121, 180, 254, .55) !important;
+}
