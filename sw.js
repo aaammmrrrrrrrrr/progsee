@@ -7,7 +7,7 @@
    =================================================================== */
 
 const DEFAULT_TITLE = 'فيكس إت';
-const DEFAULT_ICON = 'icon-192.png';
+const DEFAULT_ICON = 'app-icon-192.png';
 
 // نستلم التحديثات على طول بدل ما نستنى كل التابات تتقفل.
 self.addEventListener('install', () => {
