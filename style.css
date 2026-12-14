@@ -3177,3 +3177,28 @@ html.dark .ok-row .mini-x:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #0a3fa8, 0 3px 8px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .4);
 }
+
+/* =====================  v223 — الخط المموج تحت اتظبط  ===================== */
+.bottom-nav::after {
+  background: linear-gradient(90deg, #0a4fd0 0%, #7ab6ff 50%, #0a4fd0 100%);
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C30%20C72%2C6%20143%2C54%20215%2C30%20C287%2C6%20358%2C54%20430%2C30%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C30%20C72%2C6%20143%2C54%20215%2C30%20C287%2C6%20358%2C54%20430%2C30%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.bottom-nav::before {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C35%20C72%2C11%20143%2C59%20215%2C35%20C287%2C11%20358%2C59%20430%2C35%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C35%20C72%2C11%20143%2C59%20215%2C35%20C287%2C11%20358%2C59%20430%2C35%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* صورة المشكلة: مسافة مضمونة قبل التفاصيل */
+.photo-block { margin: 0 0 .55rem; }
+.photo-block > .field-label { display: block; margin: 0 0 .5rem; }
+.photo-block > .pick-wide { margin-top: 0; }
+.photo-block + .field { margin-top: .55rem; }
