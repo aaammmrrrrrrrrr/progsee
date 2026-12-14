@@ -11,3 +11,11 @@
 
 export const SUPABASE_URL = 'https://fsegylgpqpsmtbwnbstv.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_YUNdrhLqItQ6qjTq_p29_g_b4dtalHH';
+
+// -------------------------------------------------------------------
+//  تحديد المحافظة أوتوماتيك من اللوكيشن:
+//  لو true، التطبيق بيبعت الإحداثيات الدقيقة لخدمة خارجية (BigDataCloud)
+//  عشان يعرف اسم المحافظة. لو false، مفيش أي إحداثيات بتخرج بره التطبيق
+//  والمستخدم بيختار المحافظة والمنطقة بنفسه، والخريطة شغالة عادي.
+// -------------------------------------------------------------------
+export const GEO_AUTOFILL = false;

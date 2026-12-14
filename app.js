@@ -13,7 +13,7 @@ if (!createClient) {
   document.body.innerHTML = '<p style="padding:2rem;font-family:sans-serif">مكتبة سوبابيز مش اتحمّلت. اتأكد إن ملف supabase.js موجود جنب index.html.</p>';
   throw new Error('supabase.js missing');
 }
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, GEO_AUTOFILL } from './config.js';
 
 // ---------------------------------------------------------------
 //  ثوابت لازم تفضل مطابقة لـ schema.sql
@@ -1017,6 +1017,10 @@ function flowBack() {
 }
 
 const ROOT_EMOJI = { 'صيانة': '🔧', 'تركيب': '🛠️' };
+const ROOT_ICONS = {
+  'صيانة': ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>'),
+  'تركيب': ICO('<path d="M15 3l6 6-3 3-6-6z"/><path d="M12 6 3 15v6h6l9-9"/>')
+};
 
 function rootEmojiFor(cat) {
   const key = String(cat.name || '').trim();
@@ -1793,6 +1797,8 @@ function wireFlowForm() {
     return null;
   }
   async function reverseNames(lat, lng) {
+    // مفيش إرسال إحداثيات لخدمة خارجية غير لو GEO_AUTOFILL = true في config.js
+    if (!GEO_AUTOFILL) return [];
     const out = [];
     try {
       const r = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=ar', { cache: 'no-store' });
@@ -1809,6 +1815,7 @@ function wireFlowForm() {
   async function autoFillGovernorate(lat, lng) {
     const note = $('#geo-auto');
     const say = (t) => { if (note) { note.textContent = t; note.classList.toggle('hidden', !t); } };
+    if (!GEO_AUTOFILL) { say(''); return; }
     if (govAutoBusy) return;
     govAutoBusy = true;
     say('بندور على المحافظة...');

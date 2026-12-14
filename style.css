@@ -3307,3 +3307,151 @@ body.on-home #topbar.hidden,
 body.on-home #topbar.scrolled {
   display: none !important;
 }
+
+/* =====================  v237 — نفس لون ولمعة الأيقونات في كل الأقسام  ===================== */
+html.dark .home-card .home-ico,
+html.dark .dash-row .home-ico,
+html.dark .pick-icon,
+html.dark .spec-ico {
+  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, .35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -2px 0 rgba(0, 0, 0, .18),
+    0 8px 16px -8px #4f9bff,
+    0 0 0 1px rgba(120, 180, 255, .18);
+}
+html.dark .home-card .home-ico svg,
+html.dark .dash-row .home-ico svg,
+html.dark .pick-icon svg,
+html.dark .spec-ico svg {
+  color: #ffffff;
+  filter: none;
+}
+
+/* =====================  v238 — دائرة صيانة/تركيب بنفس أزرق الأيقونات مع نفس رسمة اللوجو  ===================== */
+html.dark .pick-icon {
+  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, .35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -2px 0 rgba(0, 0, 0, .18),
+    0 8px 16px -8px #4f9bff,
+    0 0 0 1px rgba(120, 180, 255, .18);
+}
+html.dark .pick-icon svg { color: #ffffff; }
+
+/* =====================  v239 — الأيقونات زي الشريط السفلي بالظبط + المربع نفس أزرق الشريط  ===================== */
+html.dark .spec-ico,
+html.dark .home-card .home-ico,
+html.dark .dash-row .home-ico,
+html.dark .pick-icon {
+  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  border-color: transparent;
+  color: #001030;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .35) inset,
+    0 -3px 0 rgba(0, 0, 0, .25) inset,
+    0 10px 20px -10px #4f9bff;
+}
+html.dark .spec-ico svg,
+html.dark .home-card .home-ico svg,
+html.dark .dash-row .home-ico svg,
+html.dark .pick-icon svg {
+  color: #001030;
+  filter: none;
+}
+html.dark .spec-tile,
+html.dark .spec-tile.is-soon,
+html.dark .pick-card,
+html.dark .dash-row,
+html.dark .home-card {
+  background: #001964;
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .10),
+    inset 0 -3px 8px rgba(0, 0, 0, .40),
+    0 10px 18px -14px rgba(0, 0, 0, .85);
+}
+
+/* =====================  v240 — نظام أيقونات واحد في كل التطبيق  ===================== */
+:root {
+  --ico-grad: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  --ico-ink: #001030;
+  --ico-line: #4f9bff;
+  --ico-panel: #001964;
+  --ico-coin-shadow:
+    0 1px 0 rgba(255, 255, 255, .35) inset,
+    0 -3px 0 rgba(0, 0, 0, .25) inset,
+    0 10px 20px -10px #4f9bff;
+}
+
+/* ١) كل أيقونة جوّه دايرة أو مربع = نفس عملة الشريط السفلي */
+.spec-ico,
+.home-card .home-ico,
+.dash-row .home-ico,
+.dash-big .home-ico,
+.pick-icon,
+.geo-card .geo-ico,
+.photo-ask-ico,
+body #topbar .topbar-actions .bell,
+html:not(.dark) body #topbar .topbar-actions .bell {
+  background: var(--ico-grad) !important;
+  border-color: transparent !important;
+  color: var(--ico-ink) !important;
+  box-shadow: var(--ico-coin-shadow) !important;
+}
+.photo-ask-ico,
+.geo-card .geo-ico { border-radius: 50% !important; }
+
+.spec-ico svg,
+.home-card .home-ico svg,
+.dash-row .home-ico svg,
+.dash-big .home-ico svg,
+.pick-icon svg,
+.geo-card .geo-ico svg,
+.photo-ask-ico svg,
+body #topbar .topbar-actions .bell svg,
+body #topbar .topbar-actions .bell .bell-icon {
+  color: var(--ico-ink) !important;
+  filter: none !important;
+}
+
+/* ٢) الأيقونات الخطية الصغيرة = نفس الأزرق الفاتح في كل الشاشات */
+.pick-ico,
+.ok-ico,
+.photo-ico,
+.pick-sheet-ico,
+.photo-sheet-ico,
+.card-head-title svg {
+  color: var(--ico-line) !important;
+}
+.pick-ico svg,
+.ok-ico svg,
+.photo-ico svg,
+.pick-sheet-ico svg,
+.photo-sheet-ico svg,
+.card-head-title svg {
+  color: var(--ico-line) !important;
+}
+
+/* صف «تم …» خلفيته فاتحة، فأيقونته غامقه عشان تبان */
+.ok-ico, .ok-ico svg { color: #04122e !important; }
+
+/* ٣) الشريط السفلي نفسه يدخل نفس النظام، فمفيش أي أيقونة بلون مختلف في أي شاشة */
+.nav-btn .nav-ico,
+.nav-btn.is-active .nav-ico,
+.nav-btn.nav-home .nav-ico,
+.nav-btn:active .nav-ico {
+  background: var(--ico-grad) !important;
+  border-color: transparent !important;
+  color: var(--ico-ink) !important;
+  box-shadow: var(--ico-coin-shadow) !important;
+}
+.nav-btn .nav-ico svg,
+.nav-btn.is-active .nav-ico svg,
+.nav-btn.nav-home .nav-ico svg {
+  color: var(--ico-ink) !important;
+}
