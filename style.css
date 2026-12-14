@@ -3759,18 +3759,18 @@ html:not(.dark) .nav-btn .nav-ico svg {
 }
 #bottom-nav .nav-btn[data-nav="back"].is-off .nav-ico { box-shadow: none !important; }
 
-/* =====================  v264 — «رجوع» مطفي بالـCSS على طول في الرئيسية للعميل والرئيسية للفني (من غير ما نستنى الجافاسكريبت)  ===================== */
-body:has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
-body:has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
-body:has(#orders-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"].is-off,
+/* =====================  v270 — «رجوع» مطفي بس في الرئيسية للعميل والرئيسية للفني (كل قاعدة مربوطة بالـview بتاعها)  ===================== */
+body:has(#customer-view:not(.hidden)):has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
+body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
 #bottom-nav .nav-btn[data-nav="back"].is-off {
   opacity: .35 !important;
   filter: grayscale(1) !important;
   pointer-events: none !important;
   cursor: default !important;
 }
-body:has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
-body:has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
+body:has(#customer-view:not(.hidden)):has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
+body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
+#bottom-nav .nav-btn[data-nav="back"].is-off .nav-ico {
   box-shadow: none !important;
 }
 
