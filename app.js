@@ -240,7 +240,16 @@ function navBack() {
     restoreNav(navHistory[navHistory.length - 1]);
     return;
   }
-  if (isTechScreen()) { goHome(); return; }
+  // جوه شاشة الفني: «رجوع» بيرجع خطوة جوه الشاشة، ومش بيخرج للصفحة الرئيسية
+  if (isTechScreen()) {
+    const menu = document.getElementById('tech-orders-menu');
+    if (menu && menu.classList.contains('hidden')) { showTechMenu(); return; }
+    showView('customer-view');
+    showHomePart('dash');
+    resetNav('dash');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
