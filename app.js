@@ -1225,7 +1225,7 @@ ${networkBlock}${freqBlock}${problemBlock}
 
       <div id="dish-photo-done" class="ok-row hidden">
         <img id="dish-photo-thumb" class="ok-thumb" alt="">
-        <span class="ok-text"><b>تم إرفاق صورة المشكلة ✓</b><small>اضغط على تغيير لتغيير الصورة</small></span>
+        <span class="ok-text"><b>تم إرفاق صورة المشكلة ✓</b></span>
         <button type="button" class="ok-pill" id="dish-photo-change">تغيير</button>
         <button type="button" class="mini-x" id="dish-photo-clear">✕</button>
       </div>
@@ -1310,7 +1310,7 @@ function plainFieldHtml(field) {
       </button>
       <div class="ok-row hidden" data-photo-done>
         <img class="ok-thumb" data-photo-thumb alt="">
-        <span class="ok-text"><b>تم إرفاق صورة المشكلة ✓</b><small>اضغط على تغيير لتغيير الصورة</small></span>
+        <span class="ok-text"><b>تم إرفاق صورة المشكلة ✓</b></span>
         <button type="button" class="ok-pill" data-photo-change>تغيير</button>
         <button type="button" class="mini-x" data-photo-clear>✕</button>
       </div>
@@ -1610,7 +1610,7 @@ function renderForm() {
 
         <div id="geo-done" class="ok-row hidden">
           <span class="ok-ico">${ICO('<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/>')}</span>
-          <span class="ok-text"><b>تم تحديد اللوكيشن ✓</b><small>اضغط على تحديث لتحديث موقعك</small></span>
+          <span class="ok-text"><b>تم تحديد اللوكيشن ✓</b></span>
           <button type="button" class="ok-pill" id="geo-change">تحديث</button>
           <button type="button" class="mini-x" id="geo-clear">✕</button>
         </div>
