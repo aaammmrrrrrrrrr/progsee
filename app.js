@@ -149,6 +149,19 @@ function mapError(error) {
   return raw || 'حصل خطأ غير متوقع.';
 }
 
+// ===== v257: زر «رجوع» بيتعطل في قايمة الطلبات (التلات خانات) =====
+function isOrdersMenu() {
+  const ov = document.getElementById('orders-view');
+  if (!ov || ov.classList.contains('hidden')) return false;
+  const menu = document.querySelector('.cust-orders-card');
+  return !!(menu && !menu.classList.contains('hidden'));
+}
+
+function syncBackBtn() {
+  const back = document.querySelector('#bottom-nav [data-nav="back"]');
+  if (back) back.classList.toggle('is-off', isOrdersMenu());
+}
+
 function showView(name) {
   ['setup-view', 'auth-view', 'customer-view', 'technician-view', 'admin-view'].forEach((id) => {
     $(`#${id}`).classList.toggle('hidden', id !== name);
@@ -164,6 +177,7 @@ function showView(name) {
     $('#bottom-nav').classList.remove('hidden');
     document.body.classList.add('has-nav');
   }
+  syncBackBtn();
 }
 
 function isTechScreen() {
@@ -233,6 +247,7 @@ function restoreNav(state) {
 }
 
 function navBack() {
+  if (isOrdersMenu()) return;
   const flowEl = document.getElementById('order-flow');
   if (flowEl && !flowEl.classList.contains('hidden')) { flowBack(); return; }
   if (navHistory.length > 1) {
@@ -888,6 +903,7 @@ function showHomePart(part) {
   }
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
   pushNav(part === 'orders' && ordersFilter ? `orders:${ordersFilter}` : part);
+  syncBackBtn();
 }
 
 function fillAccount() {
@@ -1214,7 +1230,7 @@ ${networkBlock}${freqBlock}${problemBlock}
     <label class="field"><span class="field-label">${detailsLabel}</span>
       <textarea data-field="details" rows="3" placeholder="${detailsPh}"></textarea>
     </label>
-
+${suppliesBlock}
     <div class="photo-block">
       <span class="field-label">صورة المشكلة</span>
 
@@ -1232,7 +1248,7 @@ ${networkBlock}${freqBlock}${problemBlock}
 
       <input type="file" accept="image/*" capture="environment" id="dish-photo-cam" class="hidden">
       <input type="file" accept="image/*" multiple id="dish-photo-gal" class="hidden">
-    </div>${suppliesBlock}`;
+    </div>`;
 }
 
 // أسماء أوضح لبعض الخانات — زي الأبلكيشن القديم
@@ -3486,6 +3502,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
+        if (isOrdersMenu()) return;
         navBack();
         return;
       }

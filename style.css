@@ -3749,3 +3749,12 @@ html:not(.dark) .nav-btn .nav-ico svg {
   color: #0a4fd0 !important;
   filter: none !important;
 }
+
+/* =====================  v257 — زر «رجوع» معطّل في قايمة الطلبات  ===================== */
+#bottom-nav .nav-btn[data-nav="back"].is-off {
+  opacity: .35 !important;
+  filter: grayscale(1) !important;
+  pointer-events: none !important;
+  cursor: default !important;
+}
+#bottom-nav .nav-btn[data-nav="back"].is-off .nav-ico { box-shadow: none !important; }
