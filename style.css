@@ -4375,3 +4375,57 @@ html.dark .step.is-now .step-dot {
 }
 html.dark .step.is-now .step-label { color: #4ade80; }
 html.dark .step.is-done .step-label { color: #c7d4e8; }
+
+/* =====================  v300 — كل سطر في تفاصيل الطلب في مربع لوحده + إلغاء الطلب أحمر  ===================== */
+#order-details-box .meta {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin: 0 0 .7rem;
+}
+#order-details-box .meta li {
+  margin: 0;
+  padding: .5rem .7rem;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fbff 0%, #e4edfb 100%);
+  border: 1px solid rgba(4, 24, 64, .1);
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 0 #cfdcf0, 0 6px 12px -10px rgba(4, 24, 64, .6);
+  line-height: 1.5;
+}
+#order-details-box .meta li b {
+  display: block;
+  font-size: .7rem;
+  font-weight: 700;
+  color: #6b7a94;
+  margin-bottom: .1rem;
+}
+#order-details-box .desc {
+  margin: 0 0 .7rem;
+  padding: .55rem .75rem;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fbff 0%, #e4edfb 100%);
+  border: 1px solid rgba(4, 24, 64, .1);
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 0 #cfdcf0;
+}
+
+html.dark #order-details-box .meta li,
+html.dark #order-details-box .desc {
+  background: linear-gradient(180deg, #0f3358 0%, #08203f 100%);
+  border-color: rgba(255, 255, 255, .13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 0 #04162e;
+  color: #dbe8fa;
+}
+html.dark #order-details-box .meta li b { color: #8fb0d6; }
+
+/* إلغاء الطلب: الكلمة حمرا */
+#order-details-box .btn-ghost[data-action="cancel"] {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, .45);
+  background: linear-gradient(180deg, #fff5f5 0%, #ffe4e4 100%);
+  font-weight: 700;
+}
+html.dark #order-details-box .btn-ghost[data-action="cancel"] {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, .4);
+  background: rgba(248, 113, 113, .08);
+}
