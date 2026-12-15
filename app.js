@@ -459,46 +459,87 @@ function timelineHtml(order) {
 // ---------------------------------------------------------------
 //  الشاشة: عميل
 // ---------------------------------------------------------------
+// v318 — ملاحظة العميل بتتكتب مع التقييم في order_ratings.note، والتقييم بقى له خانة ملاحظة وزر إرسال.
+// اختيار النجوم الأول، وبعدين الإرسال مع الملاحظة. نجمة ١ على اليمين.
+function selectRating(button) {
+  const box = button.closest('.rating-box');
+  if (!box) return;
+  const stars = Number(button.dataset.rate) || 0;
+  box.dataset.selected = String(stars);
+  box.querySelectorAll('.star-btn').forEach((b) => {
+    b.classList.toggle('is-selected', Number(b.dataset.rate) <= stars);
+  });
+  const send = box.querySelector('[data-rating-send]');
+  if (send) send.disabled = false;
+}
+
 function ratingHtml(order) {
   const mine = myRatings[order.id];
   if (mine) {
-    return `<div class="rating-done">قيّمت الفني: ${'★'.repeat(mine.stars)}${'☆'.repeat(5 - mine.stars)}</div>`;
+    return `<div class="rating-done">
+      <span class="rating-done-line">قيّمت الفني: ${mineStarsHtml(mine.stars)}</span>
+      ${mine.note ? `<p class="rating-done-note">${esc(mine.note)}</p>` : ''}
+    </div>`;
   }
-  return `<div class="rating-box">
+  // ملاحظة العميل عن الفني بتتكتب مع التقييم نفسه، والعمود في order_ratings.
+  return `<div class="rating-box" data-rating-box="${esc(order.id)}">
     <span class="rating-q">قيّم الفني:</span>
     <span class="rating-stars">
       ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-rate="${n}" data-order="${esc(order.id)}" type="button" aria-label="${n}">★</button>`).join('')}
     </span>
+    <textarea class="rating-note" data-rating-note="${esc(order.id)}" maxlength="200" rows="2" placeholder="ملاحظتك عن الفني (اختياري): مثال فني محترم، جه في الميعاد"></textarea>
+    <button class="btn btn-primary btn-sm rating-send" data-rating-send="${esc(order.id)}" type="button" disabled>إرسال التقييم</button>
   </div>`;
+}
+
+// عمود note لسه مش متضاف في قاعدة البيانات قبل ما يتشغل ملف الـSQL،
+// فالتقييم لازم يفضل شغال من غيره لحد ما يتضاف.
+function isMissingNoteColumn(error) {
+  if (!error) return false;
+  const msg = String(error.message || '');
+  return error.code === '42703' || (msg.includes('note') && msg.toLowerCase().includes('column'));
 }
 
 async function loadMyRatings(orders) {
   const ids = orders.filter((o) => o.status === 'done').map((o) => o.id);
   if (!ids.length) return;
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('order_ratings')
-    .select('order_id,stars')
+    .select('order_id,stars,note')
     .in('order_id', ids);
+  if (error && isMissingNoteColumn(error)) {
+    ({ data, error } = await supabase
+      .from('order_ratings')
+      .select('order_id,stars')
+      .in('order_id', ids));
+  }
   if (error) return;
   myRatings = Object.fromEntries((data || []).map((r) => [r.order_id, r]));
 }
 
-async function rateOrder(orderId, stars, button) {
+async function rateOrder(orderId, stars, note, button) {
   const order = (customerOrders || []).find((o) => o.id === orderId);
   if (!order || !order.technician_id) return;
   button.disabled = true;
-  const { error } = await supabase.from('order_ratings').insert({
+  const text = String(note || '').trim().slice(0, 200);
+  const payload = {
     order_id: orderId,
     customer_id: profile.id,
     technician_id: order.technician_id,
     stars,
-  });
+  };
+  let { error } = await supabase.from('order_ratings').insert({ ...payload, note: text || null });
+  let noteDropped = false;
+  if (error && isMissingNoteColumn(error)) {
+    noteDropped = true;
+    ({ error } = await supabase.from('order_ratings').insert(payload));
+  }
   if (error) {
     toast(mapError(error), 'error');
     button.disabled = false;
     return;
   }
-  toast('شكرًا على التقييم.');
+  toast(noteDropped ? 'شكرًا على التقييم. ملاحظتك هتتحفظ بعد تحديث قاعدة البيانات.' : 'شكرًا على التقييم.');
   await loadCustomerOrders();
 }
 
@@ -522,6 +563,7 @@ let detailOrderId = '';
 
 function openOrderDetail(id) {
   if (!id) return;
+  if (detailOrderId !== id) detailOpenStep = -1;
   detailOrderId = id;
   showHomePart('order');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -537,13 +579,228 @@ function orderStep(order, offerCount) {
   return 0;
 }
 
-function stepsHtml(order, offerCount) {
+function stepsHtml(order, offerCount, tap) {
   const now = orderStep(order, offerCount);
-  return `<div class="steps">${STEP_LABELS.map((label, i) => {
+  const tag = tap ? 'button' : 'div';
+  return `<div class="steps${tap ? ' is-tap' : ''}">${STEP_LABELS.map((label, i) => {
     const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
     const inner = i <= now ? '✓' : String(i + 1);
-    return `<div class="step ${cls}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
+    const a = tap ? ` type="button" data-step="${i}" aria-controls="step-panel" aria-expanded="false"` : '';
+    return `<${tag} class="step ${cls}"${a}><span class="step-dot">${inner}</span><span class="step-label">${label}</span></${tag}>`;
   }).join('')}</div>`;
+}
+
+// v317 — الضغط على أي خطوة في كارت التفاصيل بيفتح تحتها بياناتها
+let detailOpenStep = -1;
+let stepPanelRequest = 0;
+
+// Labels reuse the wording of the technician's own orders screen (قيد/تم التنفيذ).
+// That screen has no cancellation cell, so red uses the app's existing status label.
+const TECH_ORDER_COUNT_STATES = [
+  { key: 'cancelled', label: STATUS_LABELS.cancelled },
+  { key: 'in_progress', label: STATUS_LABELS.in_progress },
+  { key: 'done', label: STATUS_LABELS.done },
+];
+
+function techOrderCountsHtml(counts) {
+  if (!counts || !TECH_ORDER_COUNT_STATES.every(({ key }) => Number.isSafeInteger(counts[key]) && counts[key] >= 0)) return '';
+  return `<span class="step-tech-counts" dir="rtl" role="list" aria-label="طلبات الفني حسب الحالة">
+    ${TECH_ORDER_COUNT_STATES.map(({ key, label }) => `<span class="step-tech-count" data-status="${key}" role="listitem" aria-label="${label}: ${counts[key]}"><span class="step-tech-count-label" aria-hidden="true">${esc(label)}</span><span class="step-tech-count-number" aria-hidden="true">${counts[key]}</span></span>`).join('')}
+  </span>`;
+}
+
+function stepRowsHtml(rows, extraClass) {
+  if (!rows.length) return '<p class="muted">مفيش بيانات هنا لسه.</p>';
+  return `<ul class="step-list${extraClass ? ' ' + extraClass : ''}">${rows.map((r) => {
+    if (r[3] === 'order-counts') return `<li class="step-order-count-row"><b>طلبات الفني</b>${r[1]}</li>`;
+    if (r[3] === 'offers') return `<li class="step-offers-row">${r[1]}</li>`;
+    if (r[3] === 'rating-chip') return `<li class="step-rating-row"><b>التقييم</b>${r[1]}</li>`;
+    if (r[3] === 'block') return `<li class="step-block-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
+    return `<li><b>${esc(r[0])}${r[2] || ''}</b><span>${r[1]}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+const RATING_LEVELS = [1, 2, 3, 4, 5];
+
+async function loadTechRatingBreakdown(techId) {
+  // Exact counts per level, including when row limits would truncate a list.
+  const counts = await Promise.all(RATING_LEVELS.map(async (stars) => {
+    const { count, error } = await supabase.from('order_ratings')
+      .select('*', { count: 'exact', head: true })
+      .eq('technician_id', techId)
+      .eq('stars', stars);
+    return error || !Number.isInteger(count) ? null : count;
+  })).catch(() => null);
+  return counts && counts.every((count) => count !== null) ? counts : null;
+}
+
+// عدد التقييمات لكل نجمة لكل فني، في استعلام واحد.
+async function loadTechRatingBreakdowns(ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
+  if (error || !data) return {};
+  const out = {};
+  unique.forEach((id) => {
+    const mine = data.filter((r) => r.technician_id === id);
+    out[id] = RATING_LEVELS.map((level) => mine.filter((r) => Number(r.stars) === level).length);
+  });
+  return out;
+}
+
+function ratingBreakdownHtml(counts) {
+  if (!counts) return 'التقييم مش متاح دلوقتي';
+  return `<span class="step-rating-breakdown" dir="rtl" role="list" aria-label="عدد تقييمات العملاء حسب النجوم">
+    ${RATING_LEVELS.map((level, i) => `<span class="step-rating-level" data-level="${level}" role="listitem" aria-label="${level} من 5 نجوم: ${counts[i]} تقييم">
+      <svg viewBox="0 0 24 24" aria-hidden="true">${level === 5 ? '<defs><linearGradient id="step-star-gold" x1="0%" y1="0%" x2="85%" y2="100%"><stop offset="0%" stop-color="#fff5b3"/><stop offset="36%" stop-color="#ffd84a"/><stop offset="68%" stop-color="#f5ae13"/><stop offset="100%" stop-color="#ce7f08"/></linearGradient></defs>' : ''}<path d="M12 2.6l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 16.93l-5.62 2.97 1.07-6.27L2.9 9.2l6.3-.9z"/></svg>
+      <span aria-hidden="true">${counts[i]}</span>
+    </span>`).join('')}
+  </span>`;
+}
+
+async function stepPanelRows(order, i) {
+  if (i === 0) {
+    const rows = [['نوع العطل', esc(orderTitle(order))]];
+    const a = order.answers || {};
+    Object.entries(a).forEach(([k, v]) => {
+      if (!v || k === 'photo') return;
+      rows.push([FIELD_LABELS[k] || k, esc(String(v))]);
+    });
+    if (order.address) rows.push(['العنوان', esc(order.address)]);
+    rows.push(['اتعمل', esc(fmtDate(order.created_at))]);
+    return rows;
+  }
+  if (i === 1) {
+    const { data, error } = await supabase
+      .from('order_offers')
+      .select('id,price,arrival,note,technician_id')
+      .eq('order_id', order.id)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+    if (!error && data && data.length) {
+      const techs = await loadOfferTechs(data.map((o) => o.technician_id));
+      const breakdowns = await loadTechRatingBreakdowns(data.map((o) => o.technician_id));
+      return [['', offerListHtml(data.map((o) => {
+        const t = techs[o.technician_id];
+        return {
+          name: t && t.full_name ? t.full_name : 'فني',
+          stars: breakdowns[o.technician_id] || null,
+          price: o.price,
+          note: o.note,
+        };
+      })), '', 'offers']];
+    }
+    // بعد ما العميل يختار: الخانة تعرض العرض المختار بدل رسالة «لسه مفيش عروض».
+    const { data: chosen, error: chosenErr } = await supabase
+      .from('order_offers')
+      .select('price,note,technician_id')
+      .eq('order_id', order.id)
+      .eq('status', 'chosen')
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (chosenErr || !chosen || !chosen.length) return [];
+    const pick = chosen[0];
+    const picked = await loadOfferTechs([pick.technician_id]);
+    const pt = picked[pick.technician_id];
+    const pickedBreakdowns = await loadTechRatingBreakdowns([pick.technician_id]);
+    return [['', offerListHtml([{
+      name: pt && pt.full_name ? pt.full_name.trim().split(/\s+/)[0] : 'الفني',
+      stars: pickedBreakdowns[pick.technician_id] || null,
+      price: pick.price,
+      note: pick.note,
+      chosen: true,
+    }]), '', 'offers']];
+  }
+  if (i === 2) {
+    if (!order.technician_id) return [];
+    const t = (customerOrderNames || {})[order.technician_id];
+    if (!t) return [];
+    // Only registered service-area IDs from the approved technician data for this order.
+    // Do not fall back to a profile address, order address, or location coordinates.
+    const area = t.area_id == null ? null : catalog.areas.find((item) => String(item.id) === String(t.area_id));
+    const govId = t.governorate_id ?? area?.governorate_id;
+    const gov = govId == null ? null : catalog.governorates.find((item) => String(item.id) === String(govId));
+    const areaName = area && String(area.governorate_id) === String(govId) ? area.name : '';
+    const coverage = [areaName, gov?.name].filter(Boolean).join('، ');
+    const knownSpecialties = new Map(specialtyChoices().map(({ slug, name }) => [slug, name]));
+    const specs = Array.isArray(t.specialties) ? [...new Set(t.specialties.map((key) =>
+      CATEGORIES.find(({ id }) => id === key)?.label || knownSpecialties.get(key)).filter(Boolean))] : [];
+    // Use only pre-authorized aggregates supplied for this assigned technician.
+    const rows = [['الفني', esc(t.full_name || 'فني')]];
+    if (t.phone) rows.push(['الجوال', `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+    if (coverage) rows.push(['منطقة العمل', esc(coverage)]);
+    if (specs.length) rows.push(['تخصص الفني', esc(specs.join(' · '))]);
+    const orderCounts = techOrderCountsHtml(t.order_counts);
+    if (orderCounts) rows.push(['', orderCounts, '', 'order-counts']);
+    // التقييم في مربع لوحده: «التقييم» على اليمين والنجوم وعددها على الشمال.
+    const counts = await loadTechRatingBreakdown(order.technician_id);
+    rows.push(['التقييم', counts ? `<div class="step-star-chip">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+    return rows;
+  }
+  if (order.status !== 'done') return [];
+  const rows = [];
+  const doneEv = (order.order_events || []).filter((e) => e.to_status === 'done').pop();
+  if (doneEv) rows.push(['تم الإصلاح', esc(fmtDate(doneEv.created_at))]);
+  const mine = myRatings[order.id];
+  if (mine) {
+    rows.push(['تقييمك', mineStarsHtml(mine.stars)]);
+    // ملاحظة العميل عن الفني، من عمود note في order_ratings (loadMyRatings بترجّعه).
+    if (mine.note) rows.push(['ملاحظتك', esc(mine.note), '', 'block']);
+  }
+  return rows;
+}
+
+function offerListHtml(items) {
+  return `<div class="step-offer-list" role="list">
+    ${items.map((o) => `<div class="step-offer${o.chosen ? ' is-chosen' : ''}" role="listitem">
+      <div class="step-offer-head">
+        <b class="step-offer-name">${o.chosen ? `اخترت ${esc(o.name)} —` : esc(o.name)}</b>
+        <span class="step-offer-price">${esc(fmtPrice(o.price))} ج.م</span>
+      </div>
+      ${o.note ? `<p class="step-offer-note">${esc(o.note)}</p>` : ''}
+      ${o.stars ? `<div class="step-star-chip step-offer-rating">${ratingBreakdownHtml(o.stars)}</div>` : ''}
+    </div>`).join('')}
+  </div>`;
+}
+
+
+// نفس قاعدة النجوم: نجمة ١ على اليمين مطفية، ونجمة ٥ على الشمال.
+function mineStarsHtml(stars) {
+  const n = Math.max(0, Math.min(5, Number(stars) || 0));
+  return `<span class="step-mine-stars" dir="rtl" aria-label="${n} من 5 نجوم"><span class="is-off">${'★'.repeat(5 - n)}</span><span class="is-on">${'★'.repeat(n)}</span></span>`;
+}
+
+async function stepPanelHtml(order, i) {
+  const rows = await stepPanelRows(order, i).catch(() => []);
+  if (i === 1 && !rows.length) return '<p class="muted">لسه مفيش عروض على الطلب ده.</p>';
+  if (i === 2 && !rows.length) return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
+  if (i === 3 && !rows.length) return '<p class="muted">الطلب لسه ما اتقفلش.</p>';
+  // الخانة التالتة: كل بيان في مربع 3D لوحده.
+  return stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
+}
+
+async function toggleStepPanel(i) {
+  const panel = $('#step-panel');
+  const order = (customerOrders || []).find((o) => o.id === detailOrderId);
+  if (!panel || !order) return;
+  const request = ++stepPanelRequest;
+  const wasOpen = detailOpenStep === i;
+  detailOpenStep = wasOpen ? -1 : i;
+  document.querySelectorAll('#order-detail-body .steps.is-tap .step').forEach((btn) => {
+    const expanded = Number(btn.dataset.step) === detailOpenStep;
+    btn.classList.toggle('is-open', expanded);
+    btn.setAttribute('aria-expanded', String(expanded));
+  });
+  if (detailOpenStep < 0) {
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+    return;
+  }
+  panel.style.setProperty('--step-pointer', `${12.5 + 25 * i}%`);
+  panel.classList.remove('hidden');
+  panel.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  const html = await stepPanelHtml(order, i);
+  if (request === stepPanelRequest && panel.isConnected) panel.innerHTML = html;
 }
 
 function renderOrderDetail() {
@@ -569,7 +826,7 @@ function renderOrderDetail() {
       <strong>${esc(orderTitle(order))}</strong>
       <span class="order-num-pill">رقم الطلب ${esc(no)}</span>
     </div>
-    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offers)}
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : `${stepsHtml(order, offers, true)}<div class="step-panel hidden" id="step-panel" aria-live="polite"></div>`}
   </article>
   <div class="seg">
     <button class="seg-btn is-on" data-order-tab="offers" type="button" id="seg-offers">عروض الفنيين</button>
@@ -593,6 +850,10 @@ function renderOrderDetail() {
     </article>
   </div>`;
   setOrderTab(activeTab);
+  box.querySelectorAll('.steps.is-tap .step').forEach((btn) => {
+    btn.addEventListener('click', () => toggleStepPanel(Number(btn.dataset.step)));
+  });
+  if (detailOpenStep >= 0) { const keep = detailOpenStep; detailOpenStep = -1; toggleStepPanel(keep); }
   loadOrderOffers(order.id).catch(() => {});
   loadOfferTimes(order.id).then((got) => {
     if (got && detailOrderId === order.id) renderOrderDetail();
@@ -4280,7 +4541,17 @@ function wireEvents() {
 
     const starBtn = event.target.closest('[data-rate]');
     if (starBtn) {
-      rateOrder(starBtn.dataset.order, Number(starBtn.dataset.rate), starBtn);
+      selectRating(starBtn);
+      return;
+    }
+
+    const rateSend = event.target.closest('[data-rating-send]');
+    if (rateSend) {
+      const box = rateSend.closest('.rating-box');
+      const stars = Number(box?.dataset.selected || 0);
+      if (!stars) return;
+      const noteEl = box.querySelector('[data-rating-note]');
+      rateOrder(rateSend.dataset.ratingSend, stars, noteEl ? noteEl.value : '', rateSend);
       return;
     }
 
