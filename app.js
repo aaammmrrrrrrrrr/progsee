@@ -1708,6 +1708,8 @@ function fillAccount() {
   put('account-kind', profile.is_admin ? 'مدير' : (techMode ? 'فني' : 'عميل'));
   put('account-role', profile.is_admin ? 'مدير النظام' : (techMode ? 'فني صيانة' : 'عميل'));
   renderPushState().catch(() => {});
+  // v334 — التقييم وعدد الأعمال وحالاتها في كارت «حسابي» (للفني بس)
+  loadAccountStats().catch(() => {});
   const spCard = document.getElementById('specialties-card');
   if (spCard) {
     const isTech = techMode;
@@ -1721,6 +1723,55 @@ function fillAccount() {
   if (profile.avatar_path && !avatarUrlFor(profile.avatar_path)) {
     collectAvatarUrls([profile]).then(renderAccountPhoto).catch(() => {});
   }
+}
+
+// v334 — بلوك «حسابي»: التقييم بالنجوم الموجودة + عدد الأعمال + عدّاد لكل حالة.
+// الحالات حقيقية من orders.status: accepted = تحت التنفيذ، in_progress = قيد التنفيذ، done = تم التنفيذ.
+const ACCOUNT_STATES = [
+  { key: 'accepted', label: 'تحت التنفيذ' },
+  { key: 'in_progress', label: 'قيد التنفيذ' },
+  { key: 'done', label: 'تم التنفيذ' },
+];
+let accountStatsRequest = 0;
+
+async function loadAccountStats() {
+  const box = document.getElementById('acct-stats');
+  if (!box || !profile) return;
+  const isTech = !profile.is_admin && currentMode() === 'technician';
+  box.classList.toggle('hidden', !isTech);
+  if (!isTech) return;
+  const request = ++accountStatsRequest;
+  const techId = profile.id;
+  // عدّ دقيق من السيرفر (head + count) عشان أي limit ما يقصّش الرقم
+  const countJobs = async (status) => {
+    const { count, error } = await supabase.from('orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('technician_id', techId)
+      .eq('status', status);
+    return error || !Number.isInteger(count) ? null : count;
+  };
+  const [jobs, ratingCounts] = await Promise.all([
+    Promise.all(ACCOUNT_STATES.map(({ key }) => countJobs(key))).catch(() => [null, null, null]),
+    loadTechRatingBreakdown(techId).catch(() => null),
+  ]);
+  if (request !== accountStatsRequest) return;
+
+  // التقييم: عدد التقييمات لكل نجمة من order_ratings.stars، بنفس شكل نجوم التطبيق
+  // (5 على الشمال وألمع، لحد 1 على اليمين)، وكل نجمة تحتها عددها، والصفر بيظهر 0.
+  const ratingEl = document.getElementById('acct-rating');
+  if (ratingEl) {
+    ratingEl.innerHTML = ratingBreakdownHtml(ratingCounts);
+    ratingEl.setAttribute('aria-label', ratingCounts
+      ? `تقييمات العملاء: ${ratingCounts.map((n, i) => `${i + 1} نجوم ${n}`).join('، ')}`
+      : 'التقييم مش متاح دلوقتي');
+  }
+
+  ACCOUNT_STATES.forEach(({ key, label }, i) => {
+    const num = document.getElementById(`acct-count-${key}`);
+    if (num) num.textContent = jobs[i] === null ? '—' : String(jobs[i]);
+    const tile = num && num.closest('.acct-tile');
+    if (tile) tile.setAttribute('aria-label', `${label}: ${jobs[i] === null ? '—' : jobs[i]}`);
+  });
 }
 
 function renderAccountPhoto() {
@@ -1825,6 +1876,52 @@ async function savePendingAvatar(userId) {
   avatarUrls.delete(path);
   if (profile && profile.id === userId) profile.avatar_path = path;
   return true;
+}
+
+// v336 — «تغيير الرقم السري»: بنتأكد من الرقم القديم بتسجيل دخول بالحساب اللي داخل دلوقتي،
+// وبعدين بنحدّث رقمه هو بس (نفس رقم الدخول، ومش بنلمس أي حساب تاني).
+function closePassForm(close) {
+  const form = $('#account-pass-form');
+  if (!form) return;
+  if (close) {
+    form.classList.add('hidden');
+    ['#account-pass-old', '#account-pass-new'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
+    setErr($('#account-pass-error'), '');
+  } else {
+    form.classList.remove('hidden');
+    const oldEl = $('#account-pass-old');
+    if (oldEl) oldEl.focus();
+  }
+}
+
+async function changeAccountPassword() {
+  const oldEl = $('#account-pass-old');
+  const newEl = $('#account-pass-new');
+  const errBox = $('#account-pass-error');
+  const save = $('#account-pass-save');
+  if (!oldEl || !newEl) return;
+  const oldPass = oldEl.value;
+  const newPass = newEl.value;
+  setErr(errBox, '');
+  if (!oldPass) { setErr(errBox, 'اكتب الرقم السري القديم.'); return; }
+  if (!newPass || newPass.length < 6) { setErr(errBox, 'الرقم السري الجديد 6 حروف على الأقل.'); return; }
+  if (newPass === oldPass) { setErr(errBox, 'الرقم السري الجديد لازم يختلف عن القديم.'); return; }
+  if (save) { save.disabled = true; save.textContent = 'بيتحفظ...'; }
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const email = session && session.user && session.user.email;
+    if (!email) { setErr(errBox, 'مش عارفين الحساب. سجّل خروج وادخل تاني.'); return; }
+    const { error: signErr } = await supabase.auth.signInWithPassword({ email, password: oldPass });
+    if (signErr) { setErr(errBox, 'الرقم السري القديم غلط.'); return; }
+    const { error } = await supabase.auth.updateUser({ password: newPass });
+    if (error) { setErr(errBox, mapError(error)); return; }
+    closePassForm(true);
+    toast('الرقم السري اتغير.');
+  } catch (err) {
+    setErr(errBox, 'مش عارفين نغيّر الرقم السري دلوقتي.');
+  } finally {
+    if (save) { save.disabled = false; save.textContent = 'حفظ'; }
+  }
 }
 
 // v325 — رفع صورة الفني: تصغير، رفع على bucket «avatars» في فولدر الـ uid، وحفظ المسار في profiles.avatar_path.
@@ -4782,9 +4879,30 @@ function wireEvents() {
   if (accTheme) accTheme.addEventListener('click', () => {
     applyTheme(!document.documentElement.classList.contains('dark'));
   });
+  // v336 — تغيير الرقم السري من «حسابي»
+  const passToggle = $('#account-pass-toggle');
+  if (passToggle) passToggle.addEventListener('click', () => {
+    const form = $('#account-pass-form');
+    closePassForm(!!(form && !form.classList.contains('hidden')));
+  });
+  const passCancel = $('#account-pass-cancel');
+  if (passCancel) passCancel.addEventListener('click', () => closePassForm(true));
+  const passSave = $('#account-pass-save');
+  if (passSave) passSave.addEventListener('click', () => { changeAccountPassword().catch(() => {}); });
   // v325 — اختيار صورة الحساب
+  // v336 — الضغط على الصورة نفسها بيفتح خانة «تغيير الصورة»
+  const accPhotoTap = $('#account-photo-tap');
+  const accPhotoPop = $('#account-photo-pop');
+  const closePhotoPop = () => { if (accPhotoPop) accPhotoPop.classList.add('hidden'); };
+  if (accPhotoTap) accPhotoTap.addEventListener('click', () => {
+    if (!accPhotoPop || currentMode() !== 'technician') return;
+    accPhotoPop.classList.toggle('hidden');
+  });
+  const accPhotoCancel = $('#account-photo-cancel');
+  if (accPhotoCancel) accPhotoCancel.addEventListener('click', closePhotoPop);
   const accPhotoPick = $('#account-photo-pick');
   if (accPhotoPick) accPhotoPick.addEventListener('click', () => {
+    closePhotoPop();
     const input = $('#account-photo-file');
     if (input) input.click();
   });
