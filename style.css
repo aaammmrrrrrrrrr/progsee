@@ -5798,3 +5798,134 @@ html.dark #tech-order-detail-body .visit-opt.is-on {
   background: rgba(255, 255, 255, .08);
   border-color: rgba(255, 255, 255, .12);
 }
+
+/* v371 — «هجيلك» و«السعر (جنيه)» بقوا في سطر واحد: هجيلك على اليمين بخانته الكبيرة،
+   والسعر على الشمال بخانة أصغر (عرض وارتفاع أقل)، واللابل الصغير فوق كل واحد. */
+#tech-order-detail-body .offer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: .5rem;
+}
+#tech-order-detail-body .offer-row > .field { margin: 0; min-width: 0; }
+#tech-order-detail-body .offer-field-visit { flex: 1 1 auto; }
+#tech-order-detail-body .offer-field-price { flex: 0 0 92px; }
+#tech-order-detail-body .offer-row .field-label { font-size: .8rem; margin-bottom: .2rem; }
+#tech-order-detail-body .offer-field-price input {
+  min-height: 51px;
+  height: 51px;
+  padding: .6rem .6rem;
+  font-size: .95rem;
+  text-align: center;
+}
+
+/* v373 — خانة «السعر شامل» بقت أقصر (52px) وبتكبر لوحدها لو الكلام زاد. */
+#tech-order-detail-body .offer-form textarea[data-offer-note] {
+  min-height: 52px;
+  height: 52px;
+  overflow-y: auto;
+  resize: none;
+  transition: none;
+}
+
+/* v374 — مودال من جوه التطبيق بدل رسايل المتصفح: خلفية غامقة ورا كارت ستايل 1. */
+.app-modal { position: fixed; inset: 0; z-index: 400; display: none; }
+.app-modal.is-open { display: grid; place-items: center; padding: 18px; }
+.app-modal-backdrop { position: absolute; inset: 0; background: rgba(2, 8, 20, .72); }
+.app-modal-card {
+  position: relative;
+  width: min(92vw, 340px);
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #051a49;
+  color: #ffffff;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, .85);
+}
+.app-modal-text {
+  margin: 0 0 14px;
+  font-size: .92rem;
+  font-weight: 700;
+  line-height: 1.7;
+  text-align: right;
+  color: #ffffff;
+}
+.app-modal-input {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: .6rem .7rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #051026;
+  color: #ffffff;
+  font: inherit;
+  font-size: .92rem;
+  font-weight: 700;
+  text-align: right;
+}
+.app-modal-input:focus { outline: 2px solid #3f7ad0; outline-offset: 1px; }
+.app-modal-actions { display: flex; gap: .5rem; }
+.app-modal-actions .btn { flex: 1 1 0; min-width: 0; }
+html:not(.dark) .app-modal-backdrop { background: rgba(4, 24, 64, .45); }
+html:not(.dark) .app-modal-card {
+  border-color: rgba(4, 24, 64, .12);
+  background: #ffffff;
+  color: #0d1b33;
+  box-shadow: 0 24px 48px -24px rgba(4, 24, 64, .55);
+}
+html:not(.dark) .app-modal-text { color: #0d1b33; }
+html:not(.dark) .app-modal-input {
+  border-color: rgba(4, 24, 64, .16);
+  background: #ffffff;
+  color: #0d1b33;
+}
+
+/* v375 — شيت تقييم إجباري على الرئيسية: مفيش إغلاق، بيغطي الشاشة كلها. */
+body.rate-open { overflow: hidden; }
+.rate-sheet { position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; padding: 18px; }
+.rate-sheet-backdrop { position: absolute; inset: 0; background: rgba(2, 8, 20, .78); }
+.rate-card {
+  position: relative;
+  width: min(92vw, 340px);
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #051a49;
+  color: #ffffff;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, .85);
+  display: grid;
+  gap: 10px;
+}
+.rate-sheet-title { margin: 0; font-size: 1rem; font-weight: 800; text-align: right; }
+.rate-sheet-order { margin: 0; font-size: .78rem; font-weight: 600; color: #a9bcd8; text-align: right; }
+.rate-sheet-stars { display: flex; justify-content: center; gap: .35rem; direction: rtl; }
+.rate-sheet-stars .star-btn { font-size: 2rem; color: #46587a; padding: 0 .1rem; }
+.rate-sheet-stars .star-btn.is-selected { color: #f0a500; }
+.rate-sheet-note {
+  width: 100%;
+  padding: .55rem .7rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #051026;
+  color: #ffffff;
+  font: inherit;
+  font-size: .88rem;
+  text-align: right;
+  resize: none;
+}
+.rate-sheet-note::placeholder { color: #6c86a8; }
+.rate-sheet-send { width: 100%; }
+html:not(.dark) .rate-sheet-backdrop { background: rgba(4, 24, 64, .5); }
+html:not(.dark) .rate-card {
+  border-color: rgba(4, 24, 64, .12);
+  background: #ffffff;
+  color: #0d1b33;
+  box-shadow: 0 24px 48px -24px rgba(4, 24, 64, .55);
+}
+html:not(.dark) .rate-sheet-order { color: #5b6072; }
+html:not(.dark) .rate-sheet-stars .star-btn { color: #cbd5e1; }
+html:not(.dark) .rate-sheet-stars .star-btn.is-selected { color: #f0a500; }
+html:not(.dark) .rate-sheet-note {
+  border-color: rgba(4, 24, 64, .16);
+  background: #ffffff;
+  color: #0d1b33;
+}

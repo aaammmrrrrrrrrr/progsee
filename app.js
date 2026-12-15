@@ -696,6 +696,163 @@ async function rateOrder(orderId, stars, note, button) {
   await loadCustomerOrders();
 }
 
+// ---------------------------------------------------------------
+//  v375 — شيت تقييم إجباري على الرئيسية (العميل يقيّم الفني / الفني يقيّم العميل)
+//  مفيش إغلاق: لا X ولا «بعدين» ولا ضغط بره ولا Esc. ميقفلش غير بعد الإرسال.
+// ---------------------------------------------------------------
+let rateSheet = null;
+let techDoneOrdersCache = [];
+let techRatedOrders = new Set();
+let ratingSheetNoticeShown = false; // v376: رسالة تنبيه خاصة بالشيت متتغطاش برسالة «شكرًا»
+
+function techRatedKey(id) { return `fixit.customer-rated.${id}`; }
+function techRatedLocally(id) {
+  try { return window.localStorage.getItem(techRatedKey(id)) === '1'; } catch { return false; }
+}
+function markTechRated(id) {
+  techRatedOrders.add(id);
+  try { window.localStorage.setItem(techRatedKey(id), '1'); } catch { /* ignore */ }
+}
+
+async function loadTechRatedOrders(ids) {
+  techRatedOrders = new Set((ids || []).filter(techRatedLocally));
+  if (!ids || !ids.length) return;
+  const { data, error } = await supabase
+    .from('order_customer_ratings')
+    .select('order_id')
+    .in('order_id', ids);
+  if (error) return; // الجدول لسه مش متشغّل — بنعتمد على علامة الجهاز
+  (data || []).forEach((row) => techRatedOrders.add(row.order_id));
+}
+
+function ratingSheetOrderLabel(order) {
+  const no = orderNumberValue(order, 0);
+  const title = orderTitle(order);
+  return [title, no ? `طلب رقم (${no})` : ''].filter(Boolean).join(' — ');
+}
+
+function openRatingSheet(role, order) {
+  closeRatingSheet();
+  const isCustomer = role === 'customer';
+  const wrap = document.createElement('div');
+  wrap.className = 'rate-sheet';
+  wrap.id = 'rate-sheet';
+  wrap.innerHTML = `
+    <div class="rate-sheet-backdrop"></div>
+    <div class="rate-card" role="dialog" aria-modal="true" aria-labelledby="rate-sheet-title">
+      <p class="rate-sheet-title" id="rate-sheet-title">${isCustomer ? 'قيّم الفني' : 'قيّم العميل'}</p>
+      <p class="rate-sheet-order">${esc(ratingSheetOrderLabel(order))}</p>
+      <div class="rate-sheet-stars" data-rate-stars>
+        ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-sheet-rate="${n}" type="button" aria-label="${n} من 5">★</button>`).join('')}
+      </div>
+      <textarea class="rate-sheet-note" data-rate-note maxlength="200" rows="2" placeholder="${isCustomer ? 'ملاحظتك عن الفني (اختياري)' : 'ملاحظتك عن العميل (اختياري)'}"></textarea>
+      <button class="btn btn-primary btn-sm rate-sheet-send" data-rate-submit type="button" disabled>إرسال التقييم</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('rate-open');
+  rateSheet = { role, order, stars: 0 };
+  ratingSheetNoticeShown = false;
+  wrap.querySelectorAll('[data-sheet-rate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!rateSheet) return;
+      rateSheet.stars = Number(btn.dataset.sheetRate) || 0;
+      wrap.querySelectorAll('[data-sheet-rate]').forEach((b) => {
+        b.classList.toggle('is-selected', Number(b.dataset.sheetRate) <= rateSheet.stars);
+      });
+      const send = wrap.querySelector('[data-rate-submit]');
+      if (send) send.disabled = false;
+    });
+  });
+  const submit = wrap.querySelector('[data-rate-submit]');
+  if (submit) submit.addEventListener('click', submitRatingSheet);
+}
+
+function closeRatingSheet() {
+  const wrap = document.getElementById('rate-sheet');
+  if (wrap) wrap.remove();
+  document.body.classList.remove('rate-open');
+  rateSheet = null;
+}
+
+async function saveCustomerRating(order, stars, note) {
+  const payload = {
+    order_id: order.id,
+    customer_id: profile.id,
+    technician_id: order.technician_id,
+    stars,
+  };
+  let { error } = await supabase.from('order_ratings').insert({ ...payload, note: note || null });
+  if (error && isMissingNoteColumn(error)) {
+    ({ error } = await supabase.from('order_ratings').insert(payload));
+  }
+  if (error) { toast(mapError(error), 'error'); return false; }
+  myRatings[order.id] = { order_id: order.id, stars, note: note || null };
+  return true;
+}
+
+async function saveTechRating(order, stars, note) {
+  const payload = {
+    order_id: order.id,
+    technician_id: profile.id,
+    customer_id: order.customer_id || null,
+    stars,
+  };
+  let { error } = await supabase.from('order_customer_ratings').insert({ ...payload, note: note || null });
+  if (error && isMissingNoteColumn(error)) {
+    ({ error } = await supabase.from('order_customer_ratings').insert(payload));
+  }
+  if (error) {
+    const msg = String(error.message || '');
+    if (error.code === '42P01' || /relation .* does not exist/i.test(msg)) {
+      // الجدول لسه مش متشغّل: منقفلش الشيت في وش الفني للأبد.
+      markTechRated(order.id);
+      ratingSheetNoticeShown = true;
+      toast('تقييم العميل محتاج جدول order_customer_ratings — كلّم الإدارة تشغّل الـSQL.');
+      return true;
+    }
+    if (error.code === '42501' || /row-level security|permission denied/i.test(msg)) {
+      // صلاحية الإدخال في الجدول مش مظبوطة: منقفلش الشيت في وش الفني للأبد.
+      markTechRated(order.id);
+      ratingSheetNoticeShown = true;
+      toast('تقييم العميل محتاج إذن في قاعدة البيانات — كلّم الإدارة.');
+      return true;
+    }
+    toast(mapError(error), 'error');
+    return false;
+  }
+  markTechRated(order.id);
+  return true;
+}
+
+async function submitRatingSheet() {
+  if (!rateSheet) return;
+  const { role, order, stars } = rateSheet;
+  if (!stars) return;
+  const wrap = document.getElementById('rate-sheet');
+  const btn = wrap ? wrap.querySelector('[data-rate-submit]') : null;
+  const noteEl = wrap ? wrap.querySelector('[data-rate-note]') : null;
+  const note = noteEl ? noteEl.value.trim().slice(0, 200) : '';
+  if (btn) btn.disabled = true;
+  const ok = role === 'customer'
+    ? await saveCustomerRating(order, stars, note)
+    : await saveTechRating(order, stars, note);
+  if (!ok) { if (btn) btn.disabled = false; return; }
+  closeRatingSheet();
+  if (!ratingSheetNoticeShown) toast('شكرًا على التقييم.');
+  if (role === 'customer') renderOrderDetail();
+}
+
+function maybeShowRatingSheet(role) {
+  if (rateSheet) return;
+  if (role === 'customer') {
+    const order = (customerOrders || []).find((o) => o.status === 'done' && o.technician_id && !myRatings[o.id]);
+    if (order) openRatingSheet('customer', order);
+    return;
+  }
+  const order = (techDoneOrdersCache || []).find((o) => o.status === 'done' && !techRatedOrders.has(o.id));
+  if (order) openRatingSheet('technician', order);
+}
+
 // v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
 // وزرار «تفاصيل» بيفتح صفحة تفاصيل الطلب.
 function customerCard(order, names, orderNo, offerCount) {
@@ -860,8 +1017,11 @@ async function techDetailRows(techId, options) {
   const orderCounts = techOrderCountsHtml(t.order_counts);
   if (orderCounts) rows.push(['', orderCounts, '', 'order-counts']);
   // التقييم في مربع لوحده: «التقييم» على اليمين والنجوم وعددها على الشمال.
-  const counts = await loadTechRatingBreakdown(techId);
-  rows.push(['التقييم', counts ? `<div class="step-star-chip">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+  // v375 — في شاشة الطلب بيظهر بس في خانة «تم الإصلاح» (withRating: false قبل كده).
+  if (opts.withRating !== false) {
+    const counts = await loadTechRatingBreakdown(techId);
+    rows.push(['التقييم', counts ? `<div class="step-star-chip">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+  }
   return rows;
 }
 
@@ -945,12 +1105,17 @@ async function stepPanelRows(order, i) {
   }
   if (i === 2) {
     if (!order.technician_id) return [];
-    return techDetailRows(order.technician_id, { callablePhone: true, linkName: true });
+    return techDetailRows(order.technician_id, { callablePhone: true, linkName: true, withRating: false });
   }
   if (order.status !== 'done') return [];
   const rows = [];
   const doneEv = (order.order_events || []).filter((e) => e.to_status === 'done').pop();
   if (doneEv) rows.push(['تم الإصلاح', esc(fmtDate(doneEv.created_at))]);
+  // v375 — تقييم الفني بقى هنا بس: في خانة «تم الإصلاح».
+  if (order.technician_id) {
+    const techCounts = await loadTechRatingBreakdown(order.technician_id);
+    rows.push(['التقييم', techCounts ? `<div class="step-star-chip">${ratingBreakdownHtml(techCounts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+  }
   const mine = myRatings[order.id];
   if (mine) {
     rows.push(['تقييمك', mineStarsHtml(mine.stars)]);
@@ -1013,8 +1178,11 @@ async function renderTechProfile() {
 }
 
 function offerListHtml(items) {
+  // v374 — بعد التأكيد مع فني: كارت الفني ده هو الوحيد اللي يفضل، ومفيش شريط «العرض المختار».
+  const picked = items.filter((o) => o.chosen);
+  const list = picked.length ? picked : items;
   return `<div class="step-offer-list" role="list">
-    ${items.map((o) => `<div class="step-offer${o.chosen ? ' is-chosen' : ''}" role="listitem">
+    ${list.map((o) => `<div class="step-offer${o.chosen ? ' is-chosen' : ''}" role="listitem">
       <div class="oc-head">
         ${offerWhoHtml(o)}
         <span class="oc-price">${esc(fmtPrice(o.price))} ج.م</span>
@@ -1022,7 +1190,7 @@ function offerListHtml(items) {
       ${o.note ? `<p class="oc-note">${esc(o.note)}</p>` : ''}
       ${o.visit ? `<div class="oc-visit">${OFFER_CALENDAR_ICON}<span>هجيك ${esc(o.visit)}</span></div>` : ''}
       ${o.chosen
-        ? `<div class="oc-chosen"><span aria-hidden="true">✓</span> العرض المختار</div>`
+        ? ''
         : `<div class="oc-actions">
         <button class="btn btn-primary oc-accept" data-offer-choose="${esc(o.id)}" type="button"><span aria-hidden="true">✓</span> قبول العرض</button>
         <button class="btn btn-quiet oc-reject" data-offer-reject="${esc(o.id)}" type="button">رفض</button>
@@ -1064,7 +1232,10 @@ async function stepPanelHtml(order, i) {
   if (i === 2 && !rows.length) return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
   if (i === 3 && !rows.length) return '<p class="muted">الطلب لسه ما اتقفلش.</p>';
   // الخانة التالتة: كل بيان في مربع 3D لوحده.
-  return stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
+  const list = stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
+  // v375 — التقييم بقى في خانة «تم الإصلاح» (نجوم تتضغط + حفظ)، ومش بيظهر قبل كده.
+  if (i === 3 && order.status === 'done' && order.technician_id) return list + ratingHtml(order);
+  return list;
 }
 
 async function toggleStepPanel(i) {
@@ -1111,7 +1282,6 @@ function orderFieldsCardHtml(order) {
       </ul>
       ${photosHtml(order)}
       ${timelineHtml(order)}
-      ${order.status === 'done' && order.technician_id ? ratingHtml(order) : ''}
       ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
     </article>
   </div>`;
@@ -1342,8 +1512,72 @@ async function assignFromCall(offerId) {
   renderOrderDetail();
 }
 
+// v374 — مودال من جوه التطبيق بدل رسايل المتصفح (confirm/alert/prompt).
+let appModalEl = null;
+
+function appModal() {
+  if (appModalEl) return appModalEl;
+  const wrap = document.createElement('div');
+  wrap.className = 'app-modal';
+  wrap.innerHTML = `
+    <div class="app-modal-backdrop" data-modal-backdrop></div>
+    <div class="app-modal-card" role="dialog" aria-modal="true">
+      <p class="app-modal-text" data-modal-text></p>
+      <input class="app-modal-input" type="text" data-modal-input hidden>
+      <div class="app-modal-actions">
+        <button class="btn btn-primary btn-sm" type="button" data-modal-ok>حسنًا</button>
+        <button class="btn btn-quiet btn-sm" type="button" data-modal-cancel>إلغاء</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  appModalEl = wrap;
+  return wrap;
+}
+
+function appAsk(message, opts = {}) {
+  return new Promise((resolve) => {
+    const wrap = appModal();
+    const textEl = wrap.querySelector('[data-modal-text]');
+    const inputEl = wrap.querySelector('[data-modal-input]');
+    const okBtn = wrap.querySelector('[data-modal-ok]');
+    const cancelBtn = wrap.querySelector('[data-modal-cancel]');
+    const withInput = Boolean(opts.input);
+    textEl.textContent = message;
+    inputEl.hidden = !withInput;
+    inputEl.value = withInput ? String(opts.value || '') : '';
+    okBtn.textContent = opts.okText || 'حسنًا';
+    cancelBtn.textContent = opts.cancelText || 'إلغاء';
+    const done = (value) => {
+      wrap.classList.remove('is-open');
+      document.removeEventListener('keydown', onKey);
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      resolve(value);
+    };
+    const submit = () => done(withInput ? inputEl.value.trim() : true);
+    const onKey = (event) => {
+      if (event.key === 'Escape') done(withInput ? null : false);
+      if (event.key === 'Enter' && withInput) submit();
+    };
+    okBtn.onclick = submit;
+    cancelBtn.onclick = () => done(withInput ? null : false);
+    wrap.querySelector('[data-modal-backdrop]').onclick = () => done(withInput ? null : false);
+    document.addEventListener('keydown', onKey);
+    wrap.classList.add('is-open');
+    setTimeout(() => (withInput ? inputEl.focus() : okBtn.focus()), 30);
+  });
+}
+
+function appConfirm(message, opts = {}) {
+  return appAsk(message, opts);
+}
+
+function appPrompt(message, value) {
+  return appAsk(message, { input: true, value, okText: 'حفظ', cancelText: 'إلغاء' });
+}
+
 async function chooseOffer(offerId, button) {
-  if (!window.confirm('تختار العرض ده؟ باقي العروض هتتشال والطلب هيبقى على الفني ده.')) return;
+  if (!(await appConfirm('تختار العرض ده؟ باقي العروض هتتشال والطلب هيبقى على الفني ده.'))) return;
   button.disabled = true;
   const { error } = await supabase.rpc('choose_offer', { p_offer_id: offerId });
   if (error) {
@@ -1478,6 +1712,8 @@ async function loadCustomerOrders() {
   newOfferOrderIds = computeNewOffers(offerLatestCache);
   paintOfferDots();
   startNewOfferWatch();
+  // v375 — تقييم إجباري: أول طلب «تم الإصلاح» لسه ما اتقيّمش بيفتح شيت التقييم.
+  maybeShowRatingSheet('customer');
 }
 
 let customerOrderNames = {};
@@ -3518,10 +3754,8 @@ function offerFormHtml(order, mine) {
   const id = esc(order.id);
   return `
     <div class="offer-form hidden" data-offer-form="${id}">
-      <label class="field"><span class="field-label">السعر (جنيه)</span>
-        <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
-      </label>
-      <div class="field"><span class="field-label">هجيلك</span>
+      <div class="offer-row">
+      <div class="field offer-field-visit"><span class="field-label">هجيلك</span>
         <div class="visit-select-wrap" data-visit-choice data-visit-day="${visitChoiceDefault(mine)}">
           <button class="visit-select" type="button" data-visit-open aria-haspopup="listbox" aria-expanded="false">
             <span data-visit-current>${esc(visitChoiceLabel(visitChoiceDefault(mine)))}</span>
@@ -3533,6 +3767,10 @@ function offerFormHtml(order, mine) {
             <button class="visit-opt${visitChoiceDefault(mine) === '2' ? ' is-on' : ''}" data-visit-day="2" type="button" role="option">${esc(visitChoiceLabel(2))}</button>
           </div>
         </div>
+      </div>
+      <label class="field offer-field-price"><span class="field-label">السعر (جنيه)</span>
+        <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
+      </label>
       </div>
       <label class="field"><span class="field-label">السعر شامل</span>
         <textarea rows="2" data-offer-note maxlength="200" placeholder="مثال: هجيب معايا كابل جديد">${mine && mine.note ? esc(mine.note) : 'السعر شامل المصنعيه فقط'}</textarea>
@@ -3818,7 +4056,7 @@ async function saveOffer(orderId, button) {
 async function withdrawOffer(orderId, button) {
   const mine = techOffers[orderId];
   if (!mine) return;
-  if (!window.confirm('تسحب عرضك؟ العميل مش هيشوفه.')) return;
+  if (!(await appConfirm('تسحب عرضك؟ العميل مش هيشوفه.', { okText: 'سحب', cancelText: 'إلغاء' }))) return;
   button.disabled = true;
   const { error } = await supabase
     .from('order_offers')
@@ -3870,6 +4108,10 @@ async function loadMyJobs() {
   doneBox.innerHTML = doneRows.length
     ? doneRows.map((o) => jobCard(o, names[o.customer_id])).join('')
     : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
+  // v375 — تقييم إجباري للفني: أول طلب «تم الإصلاح» لسه ما قيّمش العميل بيفتح الشيت.
+  techDoneOrdersCache = doneRows;
+  await loadTechRatedOrders(doneRows.map((o) => o.id));
+  maybeShowRatingSheet('technician');
 }
 
 function renderSpecialtiesForm() {
@@ -3923,7 +4165,7 @@ const ACTION_SUCCESS = {
 };
 
 async function runAction(action, id, button) {
-  if (action === 'cancel' && !window.confirm('متأكد إنك عايز تلغي الطلب؟')) return;
+  if (action === 'cancel' && !(await appConfirm('متأكد إنك عايز تلغي الطلب؟'))) return;
   button.disabled = true;
   const { error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
   if (error) {
@@ -4345,7 +4587,7 @@ function toggleSelectAllNotifs() {
 async function deleteSelectedNotifs() {
   const ids = [...notifSelection];
   if (!ids.length) return;
-  if (!window.confirm(`تحذف ${ids.length} إشعار؟`)) return;
+  if (!(await appConfirm(`تحذف ${ids.length} إشعار؟`, { okText: 'حذف', cancelText: 'إلغاء' }))) return;
   const rows = notifications.filter((row) => ids.includes(row.id));
   const buckets = { cust: [], tech: [] };
   rows.forEach((row) => buckets[notifAudience(row)].push(row.id));
@@ -5477,6 +5719,13 @@ function wireEvents() {
   });
   document.addEventListener('click', onOrderOpen);
   document.addEventListener('click', onOfferClick);
+  // v373 — خانة «السعر شامل» بتطول لوحدها لو الكلام زاد.
+  document.addEventListener('input', (event) => {
+    const note = event.target.closest('[data-offer-note]');
+    if (!note) return;
+    note.style.height = '0px';
+    note.style.height = `${Math.min(Math.max(note.scrollHeight, 52), 160)}px`;
+  });
   // v366 — أي دوسة برّه خانة «هجيلك» بتقفل قايمة الاختيارات.
   document.addEventListener('click', (event) => {
     if (event.target.closest('.visit-select-wrap')) return;
@@ -6221,7 +6470,7 @@ async function adminToggleArea(id) {
 async function adminEditArea(id) {
   const area = adminAreas.find((a) => String(a.id) === String(id));
   if (!area) return;
-  const next = window.prompt('اسم المنطقة الجديد:', area.name);
+  const next = await appPrompt('اسم المنطقة الجديد:', area.name);
   if (next === null) return;
   const name = next.trim();
   if (name.length < 2) {
@@ -6367,7 +6616,7 @@ async function renderAdminOrders() {
 }
 
 async function adminCancelOrder(id, button) {
-  if (!window.confirm('متأكد إنك عايز تلغي الطلب؟')) return;
+  if (!(await appConfirm('متأكد إنك عايز تلغي الطلب؟'))) return;
   button.disabled = true;
   const { error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'cancel' });
   if (error) {
