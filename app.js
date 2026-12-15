@@ -1775,10 +1775,10 @@ let pendingAvatarFile = null;
 let profilePhotoPreviewUrl = '';
 
 // «تم» في فورم الفني مش بيتفعّل غير لما يكون فيه صورة.
+// v330 — «تم» بيفضل شغال، والتحقق كله بيحصل عند الضغط برسالة واضحة تحت الحقل (زي الصورة والتخصص وغيره).
 function syncProfileSubmit() {
-  const btn = $('#profile-submit');
-  if (!btn) return;
-  btn.disabled = pendingRole === 'technician' && !pendingAvatarFile;
+  const btn = $('#tsu-submit');
+  if (btn) btn.disabled = false;
 }
 
 function renderProfilePhotoPick() {
@@ -4160,15 +4160,21 @@ function switchTab(name) {
   const isSignin = name === 'signin';
   const isSignup = name === 'signup';
   const isProfile = name === 'profile';
+  const isTechSignup = name === 'techsignup';
   const tabIn = $('#tab-signin');
   const tabUp = $('#tab-signup');
   if (tabIn) tabIn.classList.toggle('active', isSignin);
-  if (tabUp) tabUp.classList.toggle('active', isSignup || isProfile);
+  if (tabUp) tabUp.classList.toggle('active', isSignup || isProfile || isTechSignup);
   $('#pane-signin').classList.toggle('hidden', !isSignin);
   const paneUp = $('#pane-signup');
   if (paneUp) paneUp.classList.toggle('hidden', !isSignup);
   const paneProfile = $('#pane-profile');
   if (paneProfile) paneProfile.classList.toggle('hidden', !isProfile);
+  // v330 — صفحة تسجيل الفني، وزر «إنشاء حساب» بيظهر في شاشة الدخول بس
+  const paneTechSignup = $('#pane-signup-tech');
+  if (paneTechSignup) paneTechSignup.classList.toggle('hidden', !isTechSignup);
+  const goBtn = $('#go-signup');
+  if (goBtn) goBtn.classList.toggle('hidden', !isSignin);
 }
 
 function selectedSignupRole() {
@@ -4180,7 +4186,7 @@ function renderSignupSpecialties() {
   const html = specialtyChoices().map((c) => (
     `<label class="chk"><input type="checkbox" value="${esc(c.slug)}"> ${esc(c.name)}</label>`
   )).join('');
-  ['#signup-specialties', '#profile-specialties'].forEach((sel) => {
+  ['#signup-specialties', '#profile-specialties', '#tsu-specialties'].forEach((sel) => {
     const box = $(sel);
     if (box) box.innerHTML = html;
   });
@@ -4205,18 +4211,31 @@ async function signIn(event) {
   event.preventDefault();
   const errorBox = $('#signin-error');
   const submit = $('#signin-submit');
+  if (errorBox) errorBox.classList.remove('is-inline');
   setErr(errorBox, '');
 
   const idRaw = $('#signin-phone').value.trim();
   const password = $('#signin-password').value;
 
-  if (!idRaw || !password) {
-    setErr(errorBox, 'اكتب رقم التليفون وكلمة السر.');
-    return;
-  }
-  if (!idRaw.includes('@') && !/^[0-9]{8,15}$/.test(idRaw.replace(/[^0-9]/g, ''))) {
-    setErr(errorBox, 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.');
-    return;
+  const signinDigits = idRaw.replace(/[^0-9]/g, '');
+  const signinIsEmail = idRaw.includes('@');
+  if (authMode === 'technician') {
+    // v329 — رسالة واحدة واضحة على شاشة «دخول كفني»: رقم 11 خانة وكلمة سر.
+    // التطبيق من v276 بيخفي رسايل [id$="-error"] وبيعرضها في بيل اللوجو؛ هنا بنعرضها تحت الحقل كمان.
+    if (!idRaw || !password || (!signinIsEmail && signinDigits.length !== 11)) {
+      errorBox.classList.add('is-inline');
+      setErr(errorBox, 'اكتب رقمك وكلمة سر');
+      return;
+    }
+  } else {
+    if (!idRaw || !password) {
+      setErr(errorBox, 'اكتب رقم التليفون وكلمة السر.');
+      return;
+    }
+    if (!signinIsEmail && !/^[0-9]{8,15}$/.test(signinDigits)) {
+      setErr(errorBox, 'رقم التليفون مش مظبوط. اكتبه زي 01012345678.');
+      return;
+    }
   }
   const mode = authMode === 'technician' ? 'technician' : 'customer';
   const emails = idRaw.includes('@')
@@ -4331,6 +4350,91 @@ async function signUp(event) {
   await showProfileStep(role);
 }
 
+// v330 — صفحة «إنشاء حساب» للفني: كل البيانات في صفحة واحدة بدل خطوتين.
+async function openTechSignup() {
+  authMode = 'technician';
+  pendingRole = 'technician';
+  pendingAvatarFile = null;
+  profilePhotoPreviewUrl = '';
+  ['#tsu-name', '#tsu-phone', '#tsu-password'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
+  setErr('#tsu-error', '');
+  setErr('#profile-photo-error', '');
+  renderProfilePhotoPick();
+  showView('auth-view');
+  switchTab('techsignup');
+  await loadCatalog().catch(() => {});
+  renderSignupSpecialties();
+  fillGovSelect('#tsu-gov');
+  const area = $('#tsu-area');
+  if (area) area.innerHTML = '<option value="">اختار المحافظة الأول</option>';
+  window.scrollTo({ top: 0 });
+}
+
+async function signUpTech(event) {
+  event.preventDefault();
+  const errorBox = $('#tsu-error');
+  const submit = $('#tsu-submit');
+  setErr(errorBox, '');
+
+  const name = ($('#tsu-name').value || '').trim().replace(/\s+/g, ' ');
+  const phone = ($('#tsu-phone').value || '').replace(/[^0-9]/g, '');
+  const password = $('#tsu-password').value || '';
+  const specialties = Array.from(document.querySelectorAll('#tsu-specialties input:checked')).map((i) => i.value);
+  const govId = $('#tsu-gov').value;
+  const areaId = $('#tsu-area').value;
+
+  if (name.length < 3) { setErr(errorBox, 'اكتب اسمك.'); return; }
+  if (phone.length !== 11) { setErr(errorBox, 'اكتب رقمك وكلمة سر'); return; }
+  if (password.length < 6) { setErr(errorBox, 'كلمة السر 6 حروف على الأقل.'); return; }
+  if (!specialties.length) { setErr(errorBox, 'اختار تخصص واحد على الأقل.'); return; }
+  if (!govId) { setErr(errorBox, 'اختار المحافظة.'); return; }
+  if (!areaId) { setErr(errorBox, 'اختار المنطقة.'); return; }
+  if (!pendingAvatarFile) { setErr(errorBox, 'لازم تحط صورة شخصية واضحة لوجهك قبل ما تكمّل.'); return; }
+
+  submit.disabled = true;
+  submit.textContent = 'بيعمل الحساب...';
+  setSessionMode('technician');
+  const signupOptions = { data: { phone, role: 'technician', full_name: name, specialties } };
+  let { data, error } = await supabase.auth.signUp({
+    email: phoneToEmail(phone, 'technician'),
+    password,
+    options: signupOptions,
+  });
+  if (error && /already registered/i.test(String(error.message || ''))) {
+    const retry = await supabase.auth.signUp({
+      email: altEmail(phone, 'technician'),
+      password,
+      options: signupOptions,
+    });
+    data = retry.data;
+    error = retry.error;
+  }
+  submit.disabled = false;
+  submit.textContent = 'تم';
+
+  if (error) { setErr(errorBox, mapError(error)); return; }
+  if (!data || !data.session) {
+    setErr(errorBox, 'الحساب اتعمل بس محتاج تأكيد. جرب تسجيل الدخول بنفس الرقم.');
+    switchTab('signin');
+    return;
+  }
+
+  const userId = data.session.user.id;
+  const payload = { full_name: name, specialties, governorate_id: Number(govId), area_id: Number(areaId) };
+  let { error: profileError } = await supabase.from('profiles').update(payload).eq('id', userId);
+  if (profileError && /governorate_id|area_id|specialties/.test(String(profileError.message || ''))) {
+    const retry = await supabase.from('profiles').update({ full_name: name, specialties }).eq('id', userId);
+    profileError = retry.error;
+  }
+  if (profileError) { setErr(errorBox, mapError(profileError)); return; }
+
+  const avatarSaved = await savePendingAvatar(userId);
+  if (!avatarSaved) toast('الحساب اتعمل، بس صورتك مش اترفعت. لازم تضيفها من «حسابي» عشان ملفك يبقى كامل.', 'error');
+
+  await boot();
+  if (currentMode() === 'technician') openTechScreen();
+}
+
 async function showProfileStep(role) {
   pendingRole = role === 'technician' ? 'technician' : 'customer';
   const tech = pendingRole === 'technician';
@@ -4355,22 +4459,30 @@ async function showProfileStep(role) {
   window.scrollTo({ top: 0 });
 }
 
-function fillProfileGovernorates() {
-  const gov = $('#profile-gov');
+function fillGovSelect(sel) {
+  const gov = $(sel);
   if (!gov) return;
   gov.innerHTML = '<option value="">اختار المحافظة</option>'
     + catalog.governorates.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
-  const area = $('#profile-area');
-  if (area) area.innerHTML = '<option value="">اختار المحافظة الأول</option>';
 }
 
-function fillProfileAreas(govId) {
-  const area = $('#profile-area');
+function fillAreaSelect(sel, govId) {
+  const area = $(sel);
   if (!area) return;
   const list = sortAreasFor(govId, catalog.areas.filter((a) => String(a.governorate_id) === String(govId) && a.is_open !== false));
   area.innerHTML = list.length
     ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
     : '<option value="">مفيش مناطق</option>';
+}
+
+function fillProfileGovernorates() {
+  fillGovSelect('#profile-gov');
+  const area = $('#profile-area');
+  if (area) area.innerHTML = '<option value="">اختار المحافظة الأول</option>';
+}
+
+function fillProfileAreas(govId) {
+  fillAreaSelect('#profile-area', govId);
 }
 
 async function saveProfile(event) {
@@ -4643,7 +4755,17 @@ async function boot() {
 // ---------------------------------------------------------------
 function wireEvents() {
   const goSignup = $('#go-signup');
-  if (goSignup) goSignup.addEventListener('click', () => switchTab('signup'));
+  if (goSignup) goSignup.addEventListener('click', () => {
+    // v330 — الفني بيروح لصفحة تسجيل كاملة، العميل زي ما هو
+    if (authMode === 'technician') { openTechSignup(); return; }
+    switchTab('signup');
+  });
+  const formSignupTech = $('#form-signup-tech');
+  if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
+  const tsuBack = $('#tsu-back');
+  if (tsuBack) tsuBack.addEventListener('click', () => switchTab('signin'));
+  const tsuGov = $('#tsu-gov');
+  if (tsuGov) tsuGov.addEventListener('change', () => fillAreaSelect('#tsu-area', tsuGov.value));
   const backToSignin = $('#signup-back');
   if (backToSignin) backToSignin.addEventListener('click', () => switchTab('signin'));
   $('#form-signin').addEventListener('submit', signIn);

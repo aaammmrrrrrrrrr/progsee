@@ -7,16 +7,16 @@
   <title>فيكس إت — صيانة عندك</title>
 
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
-  <link rel="manifest" href="manifest.json?v=328">
-  <link rel="icon" href="app-icon-192.png?v=328" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="app-icon-180.png?v=328">
+  <link rel="manifest" href="manifest.json?v=333">
+  <link rel="icon" href="app-icon-192.png?v=333" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="app-icon-180.png?v=333">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="فيكس إت">
 
 
-  <link rel="stylesheet" href="style.css?v=328"><link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css?v=333"><link rel="stylesheet" href="fonts.css">
 <style>
   /* v278 — شاشة الافتتاح */
   #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img src="splash.jpg?v=328" alt="فيكس إت"></div>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=333" alt="فيكس إت"></div>
 <script>
   (function () {
     var done = false;
@@ -44,9 +44,9 @@
   })();
 </script>
 
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=328" alt=""></div>
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=333" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
-    <img class="onb-bg" src="onb-1.jpg?v=328" alt="">
+    <img class="onb-bg" src="onb-1.jpg?v=333" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
     <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
     <div class="onb-track" id="onb-track">
@@ -84,7 +84,7 @@
 <header id="topbar" class="topbar hidden">
   <div class="topbar-inner">
     <div class="topbar-user">
-      <img class="topbar-logo" src="app-icon-192.png?v=328" alt="فيكس إت" width="46" height="46">
+      <img class="topbar-logo" src="app-icon-192.png?v=333" alt="فيكس إت" width="46" height="46">
       <div id="user-name" class="topbar-name"></div>
       <div id="user-role" class="topbar-role"></div>
     </div>
@@ -132,9 +132,11 @@
         </label>
         <p id="signin-error" class="error"></p>
         <button id="signin-submit" class="btn btn-primary btn-auth" type="submit">تسجيل دخول</button>
-        <button id="go-signup" class="btn btn-green btn-auth" type="button">إنشاء حساب</button>
       </form>
     </div>
+
+    <!-- v330 — «إنشاء حساب» بره الكارت، تحت خالص -->
+    <button id="go-signup" class="btn btn-green btn-signup btn-auth auth-signup-bottom" type="button">إنشاء حساب</button>
 
     <div id="pane-signup" class="card hidden">
       <form id="form-signup" novalidate>
@@ -152,8 +154,55 @@
         </label>
 
         <p id="signup-error" class="error"></p>
-        <button id="signup-submit" class="btn btn-green btn-auth" type="submit">إنشاء حساب</button>
-        <button id="signup-back" class="auth-back" type="button">عندك حساب؟ تسجيل دخول</button>
+        <button id="signup-submit" class="btn btn-green btn-signup btn-auth" type="submit">إنشاء حساب</button>
+        <button id="signup-back" class="btn btn-primary btn-auth" type="button">تسجيل دخول</button>
+      </form>
+    </div>
+
+    <!-- v330 — صفحة «إنشاء حساب» للفني: كل البيانات في صفحة واحدة -->
+    <div id="pane-signup-tech" class="card hidden">
+      <form id="form-signup-tech" novalidate>
+        <p class="block-title">إنشاء حساب فني</p>
+
+        <label class="field"><span class="field-label">الاسم</span>
+          <input id="tsu-name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العيلة">
+        </label>
+
+        <label class="field"><span class="field-label">رقم التليفون</span>
+          <input id="tsu-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+        </label>
+
+        <label class="field"><span class="field-label">كلمة السر (6 حروف على الأقل)</span>
+          <input id="tsu-password" type="password" autocomplete="new-password">
+        </label>
+
+        <p class="field-label">تخصصك (اختار حاجة أو أكتر)</p>
+        <div id="tsu-specialties" class="chips"></div>
+
+        <label class="field"><span class="field-label">المحافظة</span>
+          <select id="tsu-gov"><option value="">اختار المحافظة</option></select>
+        </label>
+        <label class="field"><span class="field-label">المنطقة</span>
+          <select id="tsu-area"><option value="">اختار المحافظة الأول</option></select>
+        </label>
+
+          <!-- v327 — صورة الفني مطلوبة وقت التسجيل -->
+          <div class="field profile-photo-field">
+            <span class="field-label">صورة شخصية واضحة لوجهك</span>
+            <div class="profile-photo-box">
+              <span class="profile-photo-thumb" id="profile-photo-thumb"></span>
+              <span class="profile-photo-actions">
+                <button type="button" class="btn btn-quiet btn-sm" id="profile-photo-pick">اختار صورة</button>
+                <button type="button" class="mini-x hidden" id="profile-photo-clear" aria-label="شيل الصورة">✕</button>
+              </span>
+            </div>
+            <p id="profile-photo-error" class="error"></p>
+            <input type="file" accept="image/*" id="profile-photo-file" class="hidden">
+          </div>
+
+        <p id="tsu-error" class="error"></p>
+        <button id="tsu-submit" class="btn btn-green btn-signup btn-auth" type="submit">تم</button>
+        <button id="tsu-back" class="btn btn-primary btn-auth" type="button">تسجيل دخول</button>
       </form>
     </div>
 
@@ -176,19 +225,6 @@
             <select id="profile-area"><option value="">اختار المحافظة الأول</option></select>
           </label>
 
-          <!-- v327 — صورة الفني مطلوبة وقت التسجيل -->
-          <div class="field profile-photo-field">
-            <span class="field-label">صورة شخصية واضحة لوجهك</span>
-            <div class="profile-photo-box">
-              <span class="profile-photo-thumb" id="profile-photo-thumb"></span>
-              <span class="profile-photo-actions">
-                <button type="button" class="btn btn-quiet btn-sm" id="profile-photo-pick">اختار صورة</button>
-                <button type="button" class="mini-x hidden" id="profile-photo-clear" aria-label="شيل الصورة">✕</button>
-              </span>
-            </div>
-            <p id="profile-photo-error" class="error"></p>
-            <input type="file" accept="image/*" id="profile-photo-file" class="hidden">
-          </div>
         </div>
 
         <p id="profile-error" class="error"></p>
@@ -624,12 +660,12 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite">
-  <span class="toast-logo"><img src="app-icon-192.png?v=328" alt=""></span>
+  <span class="toast-logo"><img src="app-icon-192.png?v=333" alt=""></span>
   <span id="toast-msg" class="toast-msg"></span>
 </div>
 
-<script src="supabase.js?v=328"></script>
-  <script type="module" src="app.js?v=328"></script>
+<script src="supabase.js?v=333"></script>
+  <script type="module" src="app.js?v=333"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">
