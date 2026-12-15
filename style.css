@@ -4638,19 +4638,11 @@ html.dark .order-row .order-row-no { color: #8fc0ff; }
     0 0 0 7px rgba(31, 157, 85, .18),
     0 4px 9px -2px rgba(23, 134, 74, .55);
 }
-/* v320: الخانة المختارة تبان مختارة بوضوح — خلفية خفيفة حوالين الخانة كلها */
+/* v325 — شيلنا المربع الأخضر حوالين الخانة المختارة: الاختيار بيتقرأ من النقطة والاسم بس */
 .steps.is-tap .step {
   padding: .3rem .25rem;
   border-radius: 12px;
-  transition: background-color .15s ease, box-shadow .15s ease;
-}
-.steps.is-tap .step.is-open {
-  background: rgba(31, 157, 85, .12);
-  box-shadow: inset 0 0 0 1px rgba(31, 157, 85, .30);
-}
-html.dark .steps.is-tap .step.is-open {
-  background: rgba(53, 199, 125, .16);
-  box-shadow: inset 0 0 0 1px rgba(53, 199, 125, .34);
+  transition: transform .15s ease;
 }
 .steps.is-tap .step.is-open .step-label { color: #17864a; font-weight: 700; }
 html.dark .steps.is-tap .step.is-open .step-dot {
@@ -5073,73 +5065,40 @@ html.dark .step-list.step-list-boxed li > span { color: #f7fbff; }
 .step-mine-stars { color: #f0a500; font-size: .95rem; letter-spacing: .1em; white-space: nowrap; }
 .step-mine-stars .is-off { color: rgba(240, 165, 0, .3); }
 
-/* v324 — ورقة بيانات الفني من كارت العرض: شيت من تحت بنفس لغة الرئيسية،
-   وجواه نفس مربعات خانة «جاري التنفيذ» (step-list-boxed) */
-.tech-sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  background: rgba(4, 24, 64, .48);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-}
-.tech-sheet-card {
-  display: grid;
-  gap: .7rem;
-  max-height: 88vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: .85rem .85rem 1.1rem;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  border: 1px solid var(--home-glass-border);
-  border-bottom: 0;
-  background: var(--card);
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 -2px 0 var(--home-glass-edge),
-    0 -10px 30px -12px rgba(4, 24, 64, .5),
-    0 -3px 0 var(--home-glass-base);
-}
-html.dark .tech-sheet-card {
-  box-shadow:
-    inset 0 1px 0 rgba(120, 200, 255, .22),
-    inset 0 -2px 0 rgba(0, 0, 0, .45),
-    0 -10px 30px -12px #000a1f,
-    0 -3px 0 var(--home-glass-base);
-}
-.tech-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
-.tech-sheet-title { font-size: .95rem; font-weight: 800; color: var(--text); }
-.tech-sheet-x {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
+/* v325 — صفحة بيانات الفني وصور الفنيين */
+.tech-profile-card { display: grid; gap: .5rem; }
+.step-tech-name { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; }
+.step-tech-open {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
   font: inherit;
-  font-size: .95rem;
-  line-height: 1;
-  color: var(--text);
-  border-radius: 50%;
-  border: 1px solid var(--home-glass-border);
-  background: var(--home-glass-bg);
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 -2px 0 var(--home-glass-edge),
-    var(--home-glass-shadow);
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-html.dark .tech-sheet-x {
-  box-shadow:
-    inset 0 1px 0 rgba(120, 200, 255, .22),
-    inset 0 -2px 0 rgba(0, 0, 0, .45),
-    var(--home-glass-shadow);
+.step-tech-open:active { transform: translateY(1px); }
+.step-tech-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 10px; }
+.step-tech-phone-off { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.oc-avatar.has-photo { padding: 0; overflow: hidden; border-color: rgba(255, 255, 255, .6); }
+html.dark .oc-avatar.has-photo { border-color: rgba(255, 255, 255, .45); }
+.oc-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.oc-avatar.is-sm { width: 30px; height: 30px; }
+.oc-avatar.is-sm .oc-avatar-icon { width: 15px; height: 15px; }
+.admin-tech-name { display: inline-flex; align-items: center; gap: .45rem; }
+/* حسابي: صورة الحساب */
+.account-photo-wrap { display: grid; place-items: center; }
+.account-photo-img {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: .35rem;
+  border: 2px solid rgba(255, 255, 255, .85);
+  box-shadow: inset 0 1px 0 #ffffff, 0 10px 20px -10px var(--brand);
 }
-.tech-sheet-x:active {
-  transform: translateY(1px);
-  box-shadow: inset 0 2px 4px rgba(4, 24, 64, .3);
-}
-.tech-sheet-body { display: grid; gap: .5rem; min-width: 0; }
-.tech-sheet-body .step-list { margin: 0; }
+html.dark .account-photo-img { border-color: rgba(255, 255, 255, .35); }
+.account-photo-btn { margin-bottom: .4rem; }

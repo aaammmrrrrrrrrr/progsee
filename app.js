@@ -38,6 +38,10 @@ const STATUS_LABELS = {
 };
 
 const PHOTO_BUCKET = 'order-photos';
+// v325 — صور الفنيين: bucket خاص، والمسار بيتخزن في profiles.avatar_path
+const AVATAR_BUCKET = 'avatars';
+const AVATAR_URL_SECONDS = 3600;
+const AVATAR_MAX_PX = 512;
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 3600;
@@ -309,6 +313,10 @@ function restoreNav(state) {
       ordersFilter = name.slice(7);
       showView('customer-view');
       showHomePart('orders');
+    } else if (name.indexOf('techprofile:') === 0) {
+      techProfileId = name.slice(11);
+      showView('customer-view');
+      showHomePart('techprofile');
     } else if (name.indexOf('order:') === 0) {
       detailOrderId = name.slice(6);
       showView('customer-view');
@@ -454,6 +462,73 @@ async function collectPhotoUrls(orders) {
   }
 }
 
+// v325 — صور الفنيين: المسارات في profiles.avatar_path، والقراءة بلينكات موقّعة لأن الـ bucket خاص.
+// لو العمود أو الـ bucket لسه مش موجودين، بنرجع لأيقونة العدة عادي من غير ما نكسر حاجة.
+const avatarUrls = new Map(); // path -> { url, at }
+const AVATAR_URL_TTL_MS = 50 * 60 * 1000;
+
+function avatarUrlFor(path) {
+  if (!path) return '';
+  const hit = avatarUrls.get(path);
+  if (!hit) return '';
+  return (Date.now() - hit.at < AVATAR_URL_TTL_MS) ? hit.url : '';
+}
+
+async function collectAvatarUrls(items) {
+  if (!supabase || !supabase.storage) return;
+  const paths = [];
+  for (const item of items || []) {
+    const path = item && item.avatar_path;
+    if (!path) continue;
+    const hit = avatarUrls.get(path);
+    if (!hit || Date.now() - hit.at > AVATAR_URL_TTL_MS) paths.push(path);
+  }
+  const unique = [...new Set(paths)];
+  if (!unique.length) return;
+  try {
+    const { data, error } = await supabase.storage.from(AVATAR_BUCKET).createSignedUrls(unique, AVATAR_URL_SECONDS);
+    if (error) return;
+    for (const row of data || []) {
+      if (row && row.path && row.signedUrl) avatarUrls.set(row.path, { url: row.signedUrl, at: Date.now() });
+    }
+  } catch (err) { /* الـ bucket لسه مش موجود: بنفضل على أيقونة العدة */ }
+}
+
+// أيقونة الفني: صورة لو عنده، وإلا أيقونة العدة زي ما هي.
+function avatarCoinHtml(path, extraClass) {
+  const url = avatarUrlFor(path);
+  const cls = `oc-avatar${extraClass ? ' ' + extraClass : ''}${url ? ' has-photo' : ''}`;
+  if (url) return `<span class="${cls}"><img class="oc-avatar-img" src="${esc(url)}" alt=""></span>`;
+  return `<span class="${cls}">${OFFER_TOOLS_ICON}</span>`;
+}
+
+function techAvatarHtml(t, extraClass) {
+  return avatarCoinHtml(t ? t.avatar_path : '', extraClass);
+}
+
+// v325 — تصغير الصورة قبل الرفع (صورة الموبايل 3-5 ميجا).
+function resizeImageFile(file, maxPx, quality) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxPx / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('resize'))), 'image/jpeg', quality);
+      } catch (err) { URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}
+
 function photosHtml(order) {
   const urls = (order.order_photos || []).map((p) => photoUrls.get(p.path)).filter(Boolean);
   if (!urls.length) return '';
@@ -465,11 +540,15 @@ function photosHtml(order) {
 async function loadProfileNames(ids) {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return {};
-  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id').in('id', unique);
-  if (error && /governorate_id|area_id/.test(String(error.message || ''))) {
+  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id, avatar_path').in('id', unique);
+  if (error) {
+    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id').in('id', unique));
+  }
+  if (error) {
     ({ data, error } = await supabase.from('profiles').select('id, full_name, phone').in('id', unique));
   }
   if (error) return {};
+  await collectAvatarUrls(data || []);
   return Object.fromEntries((data || []).map((row) => [row.id, row]));
 }
 
@@ -723,9 +802,10 @@ function ratingBreakdownHtml(counts) {
   </span>`;
 }
 
-// v324 — بيانات الفني في صفوف واحدة: نفسها بتغذّي خانة «جاري التنفيذ» وورقة بيانات الفني اللي بتفتح
-// من كارت العرض، فالاتنين بيعرضوا نفس المربعات بالظبط، وكل واحد ببيانات الفني بتاعه.
-async function techDetailRows(techId) {
+// v325 — بيانات الفني في صفوف واحدة: نفسها بتغذّي صفحة بيانات الفني وخانة «جاري التنفيذ».
+// options: { callablePhone, linkName } — الرقم في صفحة الفني معطّل، وفي «جاري التنفيذ» بيتصل.
+async function techDetailRows(techId, options) {
+  const opts = options || {};
   if (!techId) return [];
   const known = (customerOrderNames || {})[techId] || null;
   let t = known;
@@ -746,8 +826,16 @@ async function techDetailRows(techId) {
   const specs = Array.isArray(t.specialties) ? [...new Set(t.specialties.map((key) =>
     CATEGORIES.find(({ id }) => id === key)?.label || knownSpecialties.get(key)).filter(Boolean))] : [];
   // Use only pre-authorized aggregates supplied for this technician.
-  const rows = [['الفني', esc(t.full_name || 'فني')]];
-  if (t.phone) rows.push(['الجوال', `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+  const nameInner = `<span class="step-tech-name">${esc(t.full_name || 'فني')}${techAvatarHtml(t, 'is-sm')}</span>`;
+  const nameHtml = opts.linkName
+    ? `<button class="step-tech-open" type="button" data-tech-open="${esc(techId)}">${nameInner}</button>`
+    : nameInner;
+  const rows = [['الفني', nameHtml]];
+  if (t.phone) {
+    rows.push(['الجوال', opts.callablePhone === false
+      ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
+      : `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+  }
   if (coverage) rows.push(['منطقة العمل', esc(coverage)]);
   if (specs.length) rows.push(['تخصص الفني', esc(specs.join(' · '))]);
   const orderCounts = techOrderCountsHtml(t.order_counts);
@@ -793,6 +881,7 @@ async function stepPanelRows(order, i) {
         return {
           id: o.id,
           techId: o.technician_id,
+          avatarPath: t ? t.avatar_path : '',
           name: t && t.full_name ? t.full_name : 'فني',
           area: techAreaLabel(t),
           price: o.price,
@@ -826,6 +915,7 @@ async function stepPanelRows(order, i) {
     return [['', offerListHtml([{
       id: pick.id,
       techId: pick.technician_id,
+      avatarPath: pt ? pt.avatar_path : '',
       name: pt && pt.full_name ? pt.full_name : 'فني',
       area: techAreaLabel(pt),
       price: pick.price,
@@ -836,7 +926,7 @@ async function stepPanelRows(order, i) {
   }
   if (i === 2) {
     if (!order.technician_id) return [];
-    return techDetailRows(order.technician_id);
+    return techDetailRows(order.technician_id, { callablePhone: true, linkName: true });
   }
   if (order.status !== 'done') return [];
   const rows = [];
@@ -863,9 +953,9 @@ const OFFER_CALENDAR_ICON = `<svg class="oc-visit-icon" viewBox="0 0 24 24" aria
       <path d="M7.8 13h2.4M13.8 13h2.4M7.8 16.6h2.4M13.8 16.6h2.4" stroke-width="1.5"/>
     </svg>`;
 
-// v324 — الضغط على الأفاتار أو اسم الفني (نفس الهدف) بيفتح بيانات الفني.
+// v324 — الضغط على الأفاتار أو اسم الفني (نفس الهدف) بيفتح صفحة بيانات الفني.
 function offerWhoHtml(o) {
-  const inner = `<span class="oc-avatar">${OFFER_TOOLS_ICON}</span>
+  const inner = `${avatarCoinHtml(o.avatarPath)}
         <span class="oc-who">
           <span class="oc-name">${esc(o.name)}</span>
           ${o.area ? `<span class="oc-area">${esc(o.area)}</span>` : ''}
@@ -874,32 +964,27 @@ function offerWhoHtml(o) {
   return `<button class="oc-who-btn" type="button" data-tech-open="${esc(o.techId)}" aria-label="بيانات الفني ${esc(o.name)}">${inner}</button>`;
 }
 
-// v324 — ورقة بيانات الفني: نفس صفوف خانة «جاري التنفيذ»، لبيانات الفني اللي اتضغط عليه بس.
-async function openTechSheet(techId) {
+// v325 — صفحة بيانات الفني (صفحة جوة التطبيق، مش شيت)، بتفتح من أي مكان بيظهر فيه اسم الفني.
+let techProfileId = '';
+
+function openTechProfile(techId) {
   if (!techId) return;
-  document.getElementById('tech-sheet')?.remove();
-  const wrap = document.createElement('div');
-  wrap.id = 'tech-sheet';
-  wrap.className = 'tech-sheet';
-  wrap.innerHTML = `
-    <div class="tech-sheet-card" role="dialog" aria-modal="true" aria-labelledby="tech-sheet-title">
-      <div class="tech-sheet-head">
-        <span class="tech-sheet-title" id="tech-sheet-title">بيانات الفني</span>
-        <button type="button" class="tech-sheet-x" id="tech-sheet-close" aria-label="إغلاق">✕</button>
-      </div>
-      <div class="tech-sheet-body" id="tech-sheet-body"><p class="muted">بيتحمّل...</p></div>
-    </div>`;
-  document.body.appendChild(wrap);
-  document.body.classList.add('sheet-open');
-  const close = () => { wrap.remove(); document.body.classList.remove('sheet-open'); };
-  wrap.querySelector('#tech-sheet-close').addEventListener('click', close);
-  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
-  const rows = await techDetailRows(techId).catch(() => []);
-  const body = wrap.querySelector('#tech-sheet-body');
-  if (!body) return;
-  body.innerHTML = rows.length
-    ? stepRowsHtml(rows, 'step-list-boxed')
-    : '<p class="muted">بيانات الفني مش متاحة دلوقتي.</p>';
+  techProfileId = techId;
+  showHomePart('techprofile');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function renderTechProfile() {
+  const box = $('#tech-profile-body');
+  if (!box) return;
+  if (!techProfileId) { box.innerHTML = '<div class="empty">مفيش فني محدد.</div>'; return; }
+  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  // الرقم هنا بيظهر بس ومش بيتصل — الاتصال متاح من كارت «جاري التنفيذ».
+  const rows = await techDetailRows(techProfileId, { callablePhone: false }).catch(() => []);
+  if (!box.isConnected) return;
+  box.innerHTML = rows.length
+    ? `<div class="card tech-profile-card">${stepRowsHtml(rows, 'step-list-boxed')}</div>`
+    : '<div class="empty">بيانات الفني مش متاحة دلوقتي.</div>';
 }
 
 function offerListHtml(items) {
@@ -995,7 +1080,7 @@ function orderFieldsCardHtml(order) {
         <li><b>العنوان:</b> ${esc(order.address)}</li>
         ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
         <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
-        ${technician ? `<li><b>الفني:</b> ${esc(technician.full_name)}${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
+        ${technician ? `<li><b>الفني:</b> <button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
       </ul>
       ${photosHtml(order)}
       ${timelineHtml(order)}
@@ -1058,11 +1143,16 @@ async function loadOfferCounts(orderIds) {
 async function loadOfferTechs(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length) return {};
-  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties, governorate_id, area_id').in('id', unique);
-  if (error && /governorate_id|area_id/.test(String(error.message || ''))) {
+  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties, governorate_id, area_id, avatar_path').in('id', unique);
+  if (error) {
+    // الأعمدة الجديدة لسه مش متضافة: بننزل درجة درجة بدل ما الصفحة تقف
+    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties, governorate_id, area_id').in('id', unique));
+  }
+  if (error) {
     ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties').in('id', unique));
   }
   if (error) return {};
+  await collectAvatarUrls(data || []);
   return Object.fromEntries((data || []).map((row) => [row.id, row]));
 }
 
@@ -1094,7 +1184,7 @@ async function chooseOffer(offerId, button) {
 
 function onOfferClick(event) {
   const techBtn = event.target.closest('[data-tech-open]');
-  if (techBtn) { openTechSheet(techBtn.dataset.techOpen); return; }
+  if (techBtn) { openTechProfile(techBtn.dataset.techOpen); return; }
   const callBtn = event.target.closest('[data-offer-call]');
   if (callBtn) { assignFromCall(callBtn.dataset.offerCall); return; }
   const visitBtn = event.target.closest('[data-visit-day]');
@@ -1565,6 +1655,10 @@ function showHomePart(part) {
   const orderDetailView = $('#order-detail-view');
   if (orderDetailView) orderDetailView.classList.toggle('hidden', part !== 'order');
   if (part === 'order') renderOrderDetail();
+  // v325 — صفحة بيانات الفني
+  const techProfileView = $('#tech-profile-view');
+  if (techProfileView) techProfileView.classList.toggle('hidden', part !== 'techprofile');
+  if (part === 'techprofile') renderTechProfile();
   if (part === 'account') fillAccount();
   if (part === 'notifs') {
     renderAllNotifs();
@@ -1588,6 +1682,7 @@ function showHomePart(part) {
   }
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
   if (part === 'order') pushNav(`order:${detailOrderId}`);
+  else if (part === 'techprofile') pushNav(`techprofile:${techProfileId}`);
   else pushNav(part === 'orders' && ordersFilter ? `orders:${ordersFilter}` : part);
   syncBackBtn();
 }
@@ -1613,6 +1708,59 @@ function fillAccount() {
   }
   const avatar = document.getElementById('account-avatar');
   if (avatar) avatar.textContent = name ? name.charAt(0) : '؟';
+  // v325 — صورة الحساب: بتظهر لو موجودة، وإلا أول حرف من الاسم
+  renderAccountPhoto();
+  if (profile.avatar_path && !avatarUrlFor(profile.avatar_path)) {
+    collectAvatarUrls([profile]).then(renderAccountPhoto).catch(() => {});
+  }
+}
+
+function renderAccountPhoto() {
+  const img = document.getElementById('account-photo-img');
+  const letter = document.getElementById('account-avatar');
+  const btn = document.getElementById('account-photo-pick');
+  if (!img || !letter) return;
+  const url = avatarUrlFor(profile && profile.avatar_path);
+  if (url) {
+    img.src = url;
+    img.classList.remove('hidden');
+    letter.classList.add('hidden');
+  } else {
+    img.removeAttribute('src');
+    img.classList.add('hidden');
+    letter.classList.remove('hidden');
+  }
+  if (btn) btn.classList.toggle('hidden', currentMode() !== 'technician');
+}
+
+// v325 — رفع صورة الفني: تصغير، رفع على bucket «avatars» في فولدر الـ uid، وحفظ المسار في profiles.avatar_path.
+async function handleAvatarFile(file) {
+  if (!file || !profile || !profile.id) return;
+  if (!/^image\//.test(String(file.type || ''))) { toast('اختار صورة.', 'error'); return; }
+  const btn = $('#account-photo-pick');
+  const setBusy = (busy) => { if (btn) { btn.disabled = busy; btn.textContent = busy ? 'بيرفع...' : 'تغيير الصورة'; } };
+  setBusy(true);
+  let blob = file;
+  try { blob = await resizeImageFile(file, AVATAR_MAX_PX, 0.85); } catch (err) { blob = file; }
+  if (!supabase || !supabase.storage) { setBusy(false); toast('الصور مش متاحة دلوقتي.', 'error'); return; }
+  const path = `${profile.id}/avatar.jpg`;
+  let uploadError = null;
+  try {
+    ({ error: uploadError } = await supabase.storage.from(AVATAR_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true }));
+  } catch (err) { uploadError = err; }
+  if (uploadError) { setBusy(false); toast(mapError(uploadError), 'error'); return; }
+  const { error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', profile.id);
+  if (error) {
+    setBusy(false);
+    toast('الصورة اترفعت بس مسارها مش اتحفظ. لو عمود avatar_path لسه مش متضاف، ضيفه.', 'error');
+    return;
+  }
+  profile.avatar_path = path;
+  avatarUrls.delete(path);
+  await collectAvatarUrls([profile]);
+  setBusy(false);
+  renderAccountPhoto();
+  toast('صورتك اتحدثت.');
 }
 
 async function loadSupportThread() {
@@ -4398,6 +4546,18 @@ function wireEvents() {
   if (accTheme) accTheme.addEventListener('click', () => {
     applyTheme(!document.documentElement.classList.contains('dark'));
   });
+  // v325 — اختيار صورة الحساب
+  const accPhotoPick = $('#account-photo-pick');
+  if (accPhotoPick) accPhotoPick.addEventListener('click', () => {
+    const input = $('#account-photo-file');
+    if (input) input.click();
+  });
+  const accPhotoFile = $('#account-photo-file');
+  if (accPhotoFile) accPhotoFile.addEventListener('change', () => {
+    const file = accPhotoFile.files && accPhotoFile.files[0];
+    accPhotoFile.value = '';
+    handleAvatarFile(file);
+  });
   $('#btn-admin-panel').addEventListener('click', () => {
     showView('admin-view');
     pushNav('admin');
@@ -5126,8 +5286,12 @@ async function loadAdminTechnicians() {
   const list = $('#admin-tech-list');
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
 
-  const [profilesRes, ordersRes, ratingsRes] = await Promise.all([
-    supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500),
+  // v325 — صور الفنيين في قايمة الأدمن (مع رجوع تلقائي لو العمود لسه مش متضاف)
+  let profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at,avatar_path').eq('role', 'technician').limit(500);
+  if (profilesRes.error && /avatar_path/.test(String(profilesRes.error.message || ''))) {
+    profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500);
+  }
+  const [ordersRes, ratingsRes] = await Promise.all([
     supabase.from('orders').select('technician_id,status').limit(2000),
     supabase.from('order_ratings').select('technician_id,stars').limit(5000),
   ]);
@@ -5159,6 +5323,7 @@ async function loadAdminTechnicians() {
     rating: rateCount[t.id] ? rateSum[t.id] / rateCount[t.id] : null,
     ratingCount: rateCount[t.id] || 0,
   }));
+  await collectAvatarUrls(adminTechRows);
   renderAdminTechnicians();
 }
 
@@ -5180,7 +5345,7 @@ function renderAdminTechnicians() {
     ? rows.map((t) => `
       <div class="area-row tech-row">
         <div class="tech-main">
-          <strong>${esc(t.full_name || 'بدون اسم')}</strong>
+          <strong class="admin-tech-name">${techAvatarHtml(t, 'is-sm')} <span>${esc(t.full_name || 'بدون اسم')}</span></strong>
           <small>${(t.specialties || []).length ? esc(t.specialties.join('، ')) : 'مفيش تخصصات'}</small>
           ${t.phone ? `<a class="tech-phone" href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}
         </div>
