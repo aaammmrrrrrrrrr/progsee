@@ -4429,3 +4429,35 @@ html.dark #order-details-box .btn-ghost[data-action="cancel"] {
   border-color: rgba(248, 113, 113, .4);
   background: rgba(248, 113, 113, .08);
 }
+
+/* =====================  v304 — رقم الفني مش بيظهر قبل قبول العرض  ===================== */
+.offer-accept {
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: .55rem 1rem;
+  background: linear-gradient(180deg, #2fbf6a 0%, #17864a 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: .88rem;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -2px 0 rgba(0, 60, 25, .45), 0 3px 7px -2px rgba(16, 120, 60, .6);
+}
+.offer-accept:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 2px 4px rgba(0, 40, 18, .5); }
+html.dark .offer-accept { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); color: #04240f; }
+
+/* =====================  v305 — أي زرار إلغاء بقى أحمر  ===================== */
+.btn-ghost[data-action="cancel"],
+.btn[data-action="cancel"] {
+  color: #dc2626 !important;
+  border-color: rgba(220, 38, 38, .45) !important;
+  background: linear-gradient(180deg, #fff5f5 0%, #ffe4e4 100%) !important;
+  font-weight: 700;
+}
+html.dark .btn-ghost[data-action="cancel"],
+html.dark .btn[data-action="cancel"] {
+  color: #f87171 !important;
+  border-color: rgba(248, 113, 113, .4) !important;
+  background: rgba(248, 113, 113, .08) !important;
+}

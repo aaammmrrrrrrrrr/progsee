@@ -413,14 +413,47 @@ async function loadProfileNames(ids) {
   return Object.fromEntries((data || []).map((row) => [row.id, row]));
 }
 
+const TIMELINE_LABELS = {
+  open: 'تم الطلب',
+  accepted: 'قبلت عرض',
+  in_progress: 'قيد التنفيذ',
+  done: 'تم الإصلاح',
+  cancelled: 'تم الإلغاء',
+};
+
+let offerTimesCache = {};
+let offerTimesLoaded = new Set();
+
+async function loadOfferTimes(orderId) {
+  if (offerTimesLoaded.has(orderId)) return false;
+  offerTimesLoaded.add(orderId);
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('created_at')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: true });
+  if (error) return false;
+  offerTimesCache[orderId] = (data || []).map((r) => r.created_at).filter(Boolean);
+  return true;
+}
+
 function timelineHtml(order) {
-  const events = (order.order_events || []).slice()
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  if (!events.length) return '';
-  const rows = events.map((e) => (
-    `<li>${esc(STATUS_LABELS[e.to_status] || e.to_status)} — ${esc(fmtDate(e.created_at))}</li>`
-  )).join('');
-  return `<details class="timeline"><summary>سجل الطلب</summary><ul>${rows}</ul></details>`;
+  const rows = (order.order_events || []).map((e) => ({
+    t: new Date(e.created_at).getTime(),
+    label: TIMELINE_LABELS[e.to_status] || STATUS_LABELS[e.to_status] || e.to_status,
+    when: e.created_at,
+  }));
+  if (!rows.some((r) => r.label === TIMELINE_LABELS.open)) {
+    rows.push({ t: new Date(order.created_at).getTime(), label: TIMELINE_LABELS.open, when: order.created_at });
+  }
+  const offers = offerTimesCache[order.id] || [];
+  if (offers.length) {
+    rows.push({ t: new Date(offers[0]).getTime(), label: 'عرض فني', when: offers[0] });
+  }
+  if (!rows.length) return '';
+  rows.sort((a, b) => a.t - b.t);
+  const items = rows.map((r) => `<li>${esc(r.label)} — ${esc(fmtDate(r.when))}</li>`).join('');
+  return `<details class="timeline"><summary>سجل الطلب</summary><ul>${items}</ul></details>`;
 }
 
 // ---------------------------------------------------------------
@@ -525,12 +558,13 @@ function renderOrderDetail() {
   }
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
-  const canCancel = order.status === 'open' || order.status === 'accepted';
+  const canCancel = order.status === 'open';
   const byAge = (customerOrders || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
   const idx = byAge.findIndex((o) => o.id === order.id);
   const no = idx >= 0 ? `(${idx + 1})` : '';
   const offers = offerCountsCache[order.id] || 0;
   const cancelled = order.status === 'cancelled';
+  const activeTab = document.querySelector('[data-order-tab].is-on')?.dataset?.orderTab || 'offers';
   box.innerHTML = `
   <article class="card order-head-card">
     <div class="order-head-top">
@@ -560,7 +594,11 @@ function renderOrderDetail() {
       ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
     </article>
   </div>`;
+  setOrderTab(activeTab);
   loadOrderOffers(order.id).catch(() => {});
+  loadOfferTimes(order.id).then((got) => {
+    if (got && detailOrderId === order.id) renderOrderDetail();
+  }).catch(() => {});
 }
 
 let offerCountsCache = {};
@@ -608,7 +646,6 @@ async function loadTechRatings(ids) {
 
 function offerCardHtml(offer, tech, rate) {
   const name = tech && tech.full_name ? tech.full_name : 'فني';
-  const phone = tech && tech.phone ? String(tech.phone) : '';
   const specs = Array.isArray(tech && tech.specialties) ? tech.specialties.slice(0, 2).map((k) => categoryLabel(k)).filter(Boolean) : [];
   return `
   <article class="card offer-card">
@@ -623,10 +660,7 @@ function offerCardHtml(offer, tech, rate) {
     ${offer.note ? `<p class="offer-note">ملاحظة: ${esc(offer.note)}</p>` : ''}
     ${offer.arrival ? `<p class="offer-note">الوصول: ${esc(offer.arrival)}</p>` : ''}
     <div class="offer-call">
-      ${phone
-        ? `<a class="call-btn" href="tel:${esc(phone)}" data-offer-call="${esc(offer.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 3.5h3l1.5 4-2 1.4a11 11 0 0 0 5 5l1.4-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg>اتصال بالفني</a>
-           <span class="call-num">${esc(phone)}</span>`
-        : `<span class="call-num">مفيش رقم</span>`}
+      <button class="offer-accept" data-offer-choose="${esc(offer.id)}" type="button">قبول العرض</button>
     </div>
   </article>`;
 }
