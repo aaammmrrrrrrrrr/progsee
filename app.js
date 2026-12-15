@@ -510,13 +510,11 @@ function customerCard(order, names, orderNo, offerCount) {
   return `
   <article class="card order-head-card order-row" data-order-card="${esc(order.id)}">
     <div class="order-head-top">
-      <strong>${esc(orderTitle(order))}</strong>
-      <span class="order-num-pill">رقم الطلب ${esc(no)}</span>
-    </div>
-    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount)}
-    <div class="order-row-actions">
+      <span class="order-row-no">${esc(no)}</span>
+      <strong class="order-row-title">${esc(orderTitle(order))}</strong>
       <button class="btn btn-quiet btn-sm" data-order-open="${esc(order.id)}" type="button">تفاصيل</button>
     </div>
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount)}
   </article>`;
 }
 
@@ -529,7 +527,7 @@ function openOrderDetail(id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-const STEP_LABELS = ['تم الإرسال', 'وصل عرض', 'جاري التنفيذ', 'تم الإصلاح'];
+const STEP_LABELS = ['تم الطلب', 'وصل عرض', 'جاري التنفيذ', 'تم الإصلاح'];
 
 function orderStep(order, offerCount) {
   const s = String(order.status || '');
