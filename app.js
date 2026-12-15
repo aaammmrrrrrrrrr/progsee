@@ -42,6 +42,8 @@ const PHOTO_BUCKET = 'order-photos';
 const AVATAR_BUCKET = 'avatars';
 const AVATAR_URL_SECONDS = 3600;
 const AVATAR_MAX_PX = 512;
+// v327 — صورة الفني مطلوبة، وبنرفض الصور الصغيرة أو اللي مش صور
+const AVATAR_MIN_PX = 200;
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 3600;
@@ -947,6 +949,12 @@ const OFFER_TOOLS_ICON = `<svg class="oc-avatar-icon" viewBox="0 0 24 24" aria-h
       <path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>
     </svg>`;
 
+// v328 — أيقونة شخص (رأس وكتفين) لمكان الصورة الفاضي في فورم تسجيل الفني
+const PROFILE_PERSON_ICON = `<svg class="profile-photo-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <circle cx="12" cy="8.2" r="3.7"/>
+      <path d="M12 14c-4.1 0-7.4 2.6-7.4 5.8 0 .9.7 1.7 1.6 1.7h11.6c.9 0 1.6-.8 1.6-1.7 0-3.2-3.3-5.8-7.4-5.8z"/>
+    </svg>`;
+
 const OFFER_CALENDAR_ICON = `<svg class="oc-visit-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
       <rect x="3.2" y="5" width="17.6" height="15.6" rx="3.2"/>
       <path d="M7.6 3.2v3.4M16.4 3.2v3.4M3.2 9.6h17.6"/>
@@ -1733,10 +1741,98 @@ function renderAccountPhoto() {
   if (btn) btn.classList.toggle('hidden', currentMode() !== 'technician');
 }
 
+// v327 — فحص بسيط قبل الرفع: لازم صورة، ومش أقل من 200×200.
+function imageSize(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ w: img.naturalWidth || 0, h: img.naturalHeight || 0 });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}
+
+async function checkAvatarFile(file) {
+  if (!file) return { ok: false, message: 'اختار صورة.' };
+  if (!/^image\//.test(String(file.type || ''))) {
+    return { ok: false, message: 'الملف ده مش صورة. اختار صورة من الجاليري.' };
+  }
+  let dims;
+  try { dims = await imageSize(file); } catch (err) {
+    return { ok: false, message: 'الصورة مش مقروءة. جرّب صورة تانية.' };
+  }
+  if (dims.w < AVATAR_MIN_PX || dims.h < AVATAR_MIN_PX) {
+    return { ok: false, message: `الصورة صغيرة (${dims.w}×${dims.h}). اختار صورة أوضح وأكبر من ${AVATAR_MIN_PX}×${AVATAR_MIN_PX}.` };
+  }
+  return { ok: true };
+}
+
+// v326 — صورة اختيارية في فورم تسجيل الفني: بتفضل في الذاكرة لحد ما الحساب يتعمل.
+let pendingAvatarFile = null;
+let profilePhotoPreviewUrl = '';
+
+// «تم» في فورم الفني مش بيتفعّل غير لما يكون فيه صورة.
+function syncProfileSubmit() {
+  const btn = $('#profile-submit');
+  if (!btn) return;
+  btn.disabled = pendingRole === 'technician' && !pendingAvatarFile;
+}
+
+function renderProfilePhotoPick() {
+  const thumb = $('#profile-photo-thumb');
+  const pick = $('#profile-photo-pick');
+  const clear = $('#profile-photo-clear');
+  if (!thumb || !pick) return;
+  if (profilePhotoPreviewUrl) { URL.revokeObjectURL(profilePhotoPreviewUrl); profilePhotoPreviewUrl = ''; }
+  if (pendingAvatarFile) {
+    try {
+      profilePhotoPreviewUrl = URL.createObjectURL(pendingAvatarFile);
+      thumb.innerHTML = `<img src="${profilePhotoPreviewUrl}" alt="">`;
+      thumb.classList.add('has-photo');
+    } catch (err) {
+      thumb.innerHTML = PROFILE_PERSON_ICON;
+      thumb.classList.remove('has-photo');
+    }
+    pick.textContent = 'تغيير الصورة';
+    if (clear) clear.classList.remove('hidden');
+  } else {
+    thumb.innerHTML = PROFILE_PERSON_ICON;
+    thumb.classList.remove('has-photo');
+    pick.textContent = 'اختار صورة';
+    if (clear) clear.classList.add('hidden');
+  }
+  syncProfileSubmit();
+}
+
+// بعد ما الحساب يتعمل: بنرفع الصورة ونحفظ مسارها. أي فشل هنا مش بيوقف التسجيل.
+async function savePendingAvatar(userId) {
+  const file = pendingAvatarFile;
+  if (!file || !userId || !supabase || !supabase.storage) return false;
+  let blob = file;
+  try { blob = await resizeImageFile(file, AVATAR_MAX_PX, 0.85); } catch (err) { blob = file; }
+  const path = `${userId}/avatar.jpg`;
+  let uploadError = null;
+  try {
+    ({ error: uploadError } = await supabase.storage.from(AVATAR_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true }));
+  } catch (err) { uploadError = err; }
+  if (uploadError) return false;
+  const { error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', userId);
+  if (error) return false;
+  pendingAvatarFile = null;
+  avatarUrls.delete(path);
+  if (profile && profile.id === userId) profile.avatar_path = path;
+  return true;
+}
+
 // v325 — رفع صورة الفني: تصغير، رفع على bucket «avatars» في فولدر الـ uid، وحفظ المسار في profiles.avatar_path.
 async function handleAvatarFile(file) {
   if (!file || !profile || !profile.id) return;
-  if (!/^image\//.test(String(file.type || ''))) { toast('اختار صورة.', 'error'); return; }
+  // v327 — نفس الفحص البسيط في «حسابي» كمان
+  const check = await checkAvatarFile(file);
+  if (!check.ok) { toast(check.message, 'error'); return; }
   const btn = $('#account-photo-pick');
   const setBusy = (busy) => { if (btn) { btn.disabled = busy; btn.textContent = busy ? 'بيرفع...' : 'تغيير الصورة'; } };
   setBusy(true);
@@ -4241,6 +4337,10 @@ async function showProfileStep(role) {
 
   $('#profile-name').value = '';
   setErr('#profile-error', '');
+  // v326 — أي صورة اتاختارت قبل كده تتشال
+  pendingAvatarFile = null;
+  setErr('#profile-photo-error', '');
+  renderProfilePhotoPick();
   $('#profile-title').textContent = tech ? 'كمّل بياناتك كفني' : 'اكتب اسمك';
   $('#profile-tech-box').classList.toggle('hidden', !tech);
 
@@ -4306,6 +4406,11 @@ async function saveProfile(event) {
       setErr(errorBox, 'اختار المنطقة.');
       return;
     }
+    // v327 — الصورة مطلوبة للفني
+    if (!pendingAvatarFile) {
+      setErr($('#profile-photo-error'), 'لازم تحط صورة شخصية واضحة لوجهك قبل ما تكمّل.');
+      return;
+    }
   }
 
   const { data: { session } } = await supabase.auth.getSession();
@@ -4334,10 +4439,19 @@ async function saveProfile(event) {
   }
   submit.disabled = false;
   submit.textContent = 'تم';
+  syncProfileSubmit();
 
   if (error) {
     setErr(errorBox, mapError(error));
     return;
+  }
+
+  // v327 — الصورة مطلوبة: لو رفعها فشل، الحساب بيفضل بس ملفه مش كامل وبنقوله بصراحة.
+  if (tech && pendingAvatarFile) {
+    const avatarSaved = await savePendingAvatar(session.user.id);
+    if (!avatarSaved) {
+      toast('الحساب اتعمل، بس صورتك مش اترفعت. لازم تضيفها من «حسابي» عشان ملفك يبقى كامل.', 'error');
+    }
   }
 
   await boot();
@@ -4557,6 +4671,37 @@ function wireEvents() {
     const file = accPhotoFile.files && accPhotoFile.files[0];
     accPhotoFile.value = '';
     handleAvatarFile(file);
+  });
+  // v326 — صورة اختيارية في فورم تسجيل الفني
+  const profPhotoPick = $('#profile-photo-pick');
+  if (profPhotoPick) profPhotoPick.addEventListener('click', () => {
+    const input = $('#profile-photo-file');
+    if (input) input.click();
+  });
+  const profPhotoFile = $('#profile-photo-file');
+  if (profPhotoFile) profPhotoFile.addEventListener('change', async () => {
+    const file = profPhotoFile.files && profPhotoFile.files[0];
+    setErr('#profile-photo-error', '');
+    if (!file) return;
+    // v327 — فحص بسيط قبل ما نقبل الصورة
+    const check = await checkAvatarFile(file);
+    if (!check.ok) {
+      pendingAvatarFile = null;
+      profPhotoFile.value = '';
+      renderProfilePhotoPick();
+      setErr('#profile-photo-error', check.message);
+      return;
+    }
+    pendingAvatarFile = file;
+    renderProfilePhotoPick();
+  });
+  const profPhotoClear = $('#profile-photo-clear');
+  if (profPhotoClear) profPhotoClear.addEventListener('click', () => {
+    pendingAvatarFile = null;
+    const input = $('#profile-photo-file');
+    if (input) input.value = '';
+    renderProfilePhotoPick();
+    setErr('#profile-photo-error', 'لازم تحط صورة شخصية واضحة لوجهك قبل ما تكمّل.');
   });
   $('#btn-admin-panel').addEventListener('click', () => {
     showView('admin-view');
