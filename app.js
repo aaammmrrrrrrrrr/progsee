@@ -252,6 +252,10 @@ function restoreNav(state) {
       ordersFilter = name.slice(7);
       showView('customer-view');
       showHomePart('orders');
+    } else if (name.indexOf('order:') === 0) {
+      detailOrderId = name.slice(6);
+      showView('customer-view');
+      showHomePart('order');
     } else {
       if (name === 'orders') ordersFilter = '';
       showView('customer-view');
@@ -465,28 +469,267 @@ async function rateOrder(orderId, stars, button) {
   await loadCustomerOrders();
 }
 
-function customerCard(order, names) {
+// v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
+// وزرار «تفاصيل» بيفتح صفحة تفاصيل الطلب.
+function customerCard(order, names, orderNo, offerCount) {
+  const no = orderNo ? `(${esc(String(orderNo))})` : '';
+  const cancelled = order.status === 'cancelled';
+  return `
+  <article class="card order-head-card order-row" data-order-card="${esc(order.id)}">
+    <div class="order-head-top">
+      <strong>${esc(orderTitle(order))}</strong>
+      <span class="order-num-pill">رقم الطلب ${esc(no)}</span>
+    </div>
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount)}
+    <div class="order-row-actions">
+      <button class="btn btn-quiet btn-sm" data-order-open="${esc(order.id)}" type="button">تفاصيل</button>
+    </div>
+  </article>`;
+}
+
+let detailOrderId = '';
+
+function openOrderDetail(id) {
+  if (!id) return;
+  detailOrderId = id;
+  showHomePart('order');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+const STEP_LABELS = ['تم الإرسال', 'وصل عرض', 'جاري التنفيذ', 'تم الإصلاح'];
+
+function orderStep(order, offerCount) {
+  const s = String(order.status || '');
+  if (s === 'done') return 3;
+  if (s === 'accepted' || s === 'in_progress') return 2;
+  if (offerCount > 0) return 1;
+  return 0;
+}
+
+function stepsHtml(order, offerCount) {
+  const now = orderStep(order, offerCount);
+  return `<div class="steps">${STEP_LABELS.map((label, i) => {
+    const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
+    const inner = i <= now ? '✓' : String(i + 1);
+    return `<div class="step ${cls}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
+  }).join('')}</div>`;
+}
+
+function renderOrderDetail() {
+  const box = $('#order-detail-body');
+  if (!box) return;
+  const order = (customerOrders || []).find((o) => o.id === detailOrderId);
+  if (!order) {
+    box.innerHTML = '<div class="empty">الطلب مش موجود.</div>';
+    return;
+  }
+  const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
   const canCancel = order.status === 'open' || order.status === 'accepted';
-  return `
-  <article class="card">
-    <div class="card-head">
+  const byAge = (customerOrders || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+  const idx = byAge.findIndex((o) => o.id === order.id);
+  const no = idx >= 0 ? `(${idx + 1})` : '';
+  const offers = offerCountsCache[order.id] || 0;
+  const cancelled = order.status === 'cancelled';
+  box.innerHTML = `
+  <article class="card order-head-card">
+    <div class="order-head-top">
       <strong>${esc(orderTitle(order))}</strong>
-      ${statusBadge(order.status)}
+      <span class="order-num-pill">رقم الطلب ${esc(no)}</span>
     </div>
-    ${answersHtml(order)}
-    ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
-    <ul class="meta">
-      <li><b>العنوان:</b> ${esc(order.address)}</li>
-      ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
-      <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
-      ${technician ? `<li><b>الفني:</b> ${esc(technician.full_name)}${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
-    </ul>
-    ${photosHtml(order)}
-    ${timelineHtml(order)}
-    ${order.status === 'done' && order.technician_id ? ratingHtml(order) : ''}
-    ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offers)}
+  </article>
+  <div class="seg">
+    <button class="seg-btn is-on" data-order-tab="offers" type="button" id="seg-offers">عروض الفنيين</button>
+    <button class="seg-btn" data-order-tab="details" type="button">تفاصيل الطلب</button>
+  </div>
+  <div id="order-offers-box" class="offers-box"></div>
+  <div id="order-details-box" class="hidden">
+    <article class="card">
+      ${answersHtml(order)}
+      ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
+      <ul class="meta">
+        <li><b>العنوان:</b> ${esc(order.address)}</li>
+        ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+        <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
+        ${technician ? `<li><b>الفني:</b> ${esc(technician.full_name)}${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
+      </ul>
+      ${photosHtml(order)}
+      ${timelineHtml(order)}
+      ${order.status === 'done' && order.technician_id ? ratingHtml(order) : ''}
+      ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
+    </article>
+  </div>`;
+  loadOrderOffers(order.id).catch(() => {});
+}
+
+let offerCountsCache = {};
+
+async function loadOfferCounts(orderIds) {
+  if (!orderIds || !orderIds.length) return {};
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('order_id')
+    .in('order_id', orderIds)
+    .eq('status', 'pending');
+  if (error) return {};
+  const out = {};
+  (data || []).forEach((row) => { out[row.order_id] = (out[row.order_id] || 0) + 1; });
+  offerCountsCache = out;
+  return out;
+}
+
+function setOrderTab(tab) {
+  document.querySelectorAll('[data-order-tab]').forEach((btn) => {
+    btn.classList.toggle('is-on', btn.dataset.orderTab === tab);
+  });
+  const offersBox = $('#order-offers-box');
+  const detailsBox = $('#order-details-box');
+  if (offersBox) offersBox.classList.toggle('hidden', tab !== 'offers');
+  if (detailsBox) detailsBox.classList.toggle('hidden', tab !== 'details');
+}
+
+async function loadTechRatings(ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
+  if (error) return {};
+  const acc = {};
+  (data || []).forEach((r) => {
+    const cur = acc[r.technician_id] || { sum: 0, count: 0 };
+    cur.sum += Number(r.stars) || 0;
+    cur.count += 1;
+    acc[r.technician_id] = cur;
+  });
+  const out = {};
+  Object.entries(acc).forEach(([k, v]) => { out[k] = { avg: v.sum / v.count, count: v.count }; });
+  return out;
+}
+
+function offerCardHtml(offer, tech, rate) {
+  const name = tech && tech.full_name ? tech.full_name : 'فني';
+  const phone = tech && tech.phone ? String(tech.phone) : '';
+  const specs = Array.isArray(tech && tech.specialties) ? tech.specialties.slice(0, 2).map((k) => categoryLabel(k)).filter(Boolean) : [];
+  return `
+  <article class="card offer-card">
+    <div class="offer-top">
+      <span class="offer-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5a4.6 4.6 0 0 0-5.9 5.9L3.5 14.5l6 6 5.1-5.1a4.6 4.6 0 0 0 5.9-5.9l-2.9 2.9-2.6-2.6z"/></svg></span>
+      <div class="offer-who">
+        <strong>${esc(name)}${rate ? `<span class="offer-stars">★ ${rate.avg.toFixed(1)}</span>` : ''}</strong>
+        ${specs.length ? `<span class="offer-area">${esc(specs.join(' · '))}</span>` : ''}
+      </div>
+      <span class="offer-price">${esc(fmtPrice(offer.price))} ج.م</span>
+    </div>
+    ${offer.note ? `<p class="offer-note">ملاحظة: ${esc(offer.note)}</p>` : ''}
+    ${offer.arrival ? `<p class="offer-note">الوصول: ${esc(offer.arrival)}</p>` : ''}
+    <div class="offer-call">
+      ${phone
+        ? `<a class="call-btn" href="tel:${esc(phone)}" data-offer-call="${esc(offer.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 3.5h3l1.5 4-2 1.4a11 11 0 0 0 5 5l1.4-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg>اتصال بالفني</a>
+           <span class="call-num">${esc(phone)}</span>`
+        : `<span class="call-num">مفيش رقم</span>`}
+    </div>
   </article>`;
+}
+
+async function loadOrderOffers(orderId) {
+  const box = $('#order-offers-box');
+  if (!box) return;
+  const seg = $('#seg-offers');
+  box.innerHTML = '<p class="muted">بيتحمّل العروض...</p>';
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('id,price,arrival,note,created_at,status,technician_id')
+    .eq('order_id', orderId)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true });
+  if (error) {
+    box.innerHTML = '';
+    if (seg) seg.textContent = 'عروض الفنيين';
+    return;
+  }
+  if (seg) seg.textContent = data.length ? `عروض الفنيين (${data.length})` : 'عروض الفنيين';
+  if (!data.length) {
+    box.innerHTML = '<div class="empty">لسه مفيش عروض على الطلب ده. هنبلغك أول ما فني يبعت عرض.</div>';
+    return;
+  }
+  const ids = data.map((o) => o.technician_id);
+  const techs = await loadOfferTechs(ids);
+  const rates = await loadTechRatings(ids);
+  box.innerHTML = data.map((o) => offerCardHtml(o, techs[o.technician_id], rates[o.technician_id])).join('');
+}
+
+async function loadOfferTechs(ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties').in('id', unique);
+  if (error) return {};
+  return Object.fromEntries((data || []).map((row) => [row.id, row]));
+}
+
+// v293: العميل بيتصل بالفني، والطلب بيتقفل عليه في نفس اللحظة
+async function assignFromCall(offerId) {
+  if (!offerId) return;
+  const { error } = await supabase.rpc('choose_offer', { p_offer_id: offerId });
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  await loadCustomerOrders();
+  renderOrderDetail();
+}
+
+async function chooseOffer(offerId, button) {
+  if (!window.confirm('تختار العرض ده؟ باقي العروض هتتشال والطلب هيبقى على الفني ده.')) return;
+  button.disabled = true;
+  const { error } = await supabase.rpc('choose_offer', { p_offer_id: offerId });
+  if (error) {
+    toast(mapError(error), 'error');
+    button.disabled = false;
+    return;
+  }
+  toast('تمام، الفني ده هو اللي هيشتغل على طلبك.');
+  await loadCustomerOrders();
+  renderOrderDetail();
+}
+
+function onOfferClick(event) {
+  const tabBtn = event.target.closest('[data-order-tab]');
+  if (tabBtn) { setOrderTab(tabBtn.dataset.orderTab); return; }
+  const callBtn = event.target.closest('[data-offer-call]');
+  if (callBtn) { assignFromCall(callBtn.dataset.offerCall); return; }
+  const newBtn = event.target.closest('[data-offer-new], [data-offer-edit]');
+  if (newBtn) {
+    const id = newBtn.dataset.offerNew || newBtn.dataset.offerEdit;
+    const form = offerFormFor(id);
+    if (form) {
+      form.classList.remove('hidden');
+      newBtn.classList.add('hidden');
+      const priceEl = form.querySelector('[data-offer-price]');
+      if (priceEl) priceEl.focus();
+    }
+    return;
+  }
+  const closeBtn = event.target.closest('[data-offer-close]');
+  if (closeBtn) {
+    const id = closeBtn.dataset.offerClose;
+    const form = offerFormFor(id);
+    if (form) form.classList.add('hidden');
+    const trigger = document.querySelector(`[data-offer-new="${id}"], [data-offer-edit="${id}"]`);
+    if (trigger) trigger.classList.remove('hidden');
+    return;
+  }
+  const saveBtn = event.target.closest('[data-offer-save]');
+  if (saveBtn) { saveOffer(saveBtn.dataset.offerSave, saveBtn); return; }
+  const withBtn = event.target.closest('[data-offer-withdraw]');
+  if (withBtn) { withdrawOffer(withBtn.dataset.offerWithdraw, withBtn); return; }
+  const chooseBtn = event.target.closest('[data-offer-choose]');
+  if (chooseBtn) { chooseOffer(chooseBtn.dataset.offerChoose, chooseBtn); }
+}
+
+function onOrderOpen(event) {
+  const btn = event.target.closest('[data-order-open]');
+  if (!btn) return;
+  openOrderDetail(btn.dataset.orderOpen);
 }
 
 async function loadCustomerOrders() {
@@ -515,8 +758,12 @@ async function loadCustomerOrders() {
   customerOrderNames = names;
   updateDashCounts(data);
   const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
+  // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
+  const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const numbers = new Map(byAge.map((o, i) => [o.id, i + 1]));
+  const offerCounts = await loadOfferCounts(data.map((o) => o.id));
   box.innerHTML = shown.length
-    ? shown.map((order) => customerCard(order, names)).join('')
+    ? shown.map((order) => customerCard(order, names, numbers.get(order.id), offerCounts[order.id])).join('')
     : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
 }
 
@@ -904,6 +1151,9 @@ function showHomePart(part) {
   // v287: صفحة «كل الإشعارات» جوه حسابي — قايمة كاملة بتحديد وحذف
   const notifsView = $('#all-notifs-view');
   if (notifsView) notifsView.classList.toggle('hidden', part !== 'notifs');
+  const orderDetailView = $('#order-detail-view');
+  if (orderDetailView) orderDetailView.classList.toggle('hidden', part !== 'order');
+  if (part === 'order') renderOrderDetail();
   if (part === 'account') fillAccount();
   if (part === 'notifs') {
     renderAllNotifs();
@@ -926,7 +1176,8 @@ function showHomePart(part) {
     loadCustomerOrders();
   }
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
-  pushNav(part === 'orders' && ordersFilter ? `orders:${ordersFilter}` : part);
+  if (part === 'order') pushNav(`order:${detailOrderId}`);
+  else pushNav(part === 'orders' && ordersFilter ? `orders:${ordersFilter}` : part);
   syncBackBtn();
 }
 
@@ -2279,7 +2530,57 @@ function orderTitle(order) {
   return `${rootName} ${spec}`;
 }
 
+// v292: الفني مش بيقبل الطلب — بيبعت عرض، والعميل هو اللي يختار
+let techOffers = {};
+
+function fmtPrice(v) {
+  const n = Number(v || 0);
+  return n % 1 === 0 ? String(n) : n.toFixed(2);
+}
+
+function offerFormHtml(order, mine) {
+  const id = esc(order.id);
+  return `
+    <div class="offer-form hidden" data-offer-form="${id}">
+      <div class="offer-grid">
+        <label class="field"><span class="field-label">السعر (جنيه)</span>
+          <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
+        </label>
+        <label class="field"><span class="field-label">مدة الوصول</span>
+          <input type="text" data-offer-arrival maxlength="40" value="${mine && mine.arrival ? esc(mine.arrival) : ''}" placeholder="بعد ساعة">
+        </label>
+      </div>
+      <label class="field"><span class="field-label">كلمة للعميل (اختياري)</span>
+        <textarea rows="2" data-offer-note maxlength="200" placeholder="مثال: هجيب معايا كابل جديد">${mine && mine.note ? esc(mine.note) : ''}</textarea>
+      </label>
+      <p class="error" data-offer-error></p>
+      <div class="card-actions">
+        <button class="btn btn-primary btn-sm" data-offer-save="${id}" type="button">${mine ? 'حفظ العرض' : 'ابعت العرض'}</button>
+        <button class="btn btn-quiet btn-sm" data-offer-close="${id}" type="button">إلغاء</button>
+      </div>
+    </div>`;
+}
+
+function offerMineHtml(order, mine) {
+  if (!mine) return '';
+  const state = mine.status === 'chosen'
+    ? 'العميل اختارك'
+    : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار');
+  return `
+    <div class="offer-mine">
+      <div class="offer-mine-top">
+        <span>عرضك: <b>${esc(fmtPrice(mine.price))} جنيه</b>${mine.arrival ? ` — ${esc(mine.arrival)}` : ''}</span>
+        <span class="offer-state">${state}</span>
+      </div>
+      ${mine.status === 'pending' ? `<div class="card-actions">
+        <button class="btn btn-quiet btn-sm" data-offer-edit="${esc(order.id)}" type="button">تعديل العرض</button>
+        <button class="btn btn-ghost btn-sm" data-offer-withdraw="${esc(order.id)}" type="button">سحب العرض</button>
+      </div>` : ''}
+    </div>`;
+}
+
 function openOrderCard(order) {
+  const mine = techOffers[order.id];
   return `
   <article class="card">
     <div class="card-head">
@@ -2294,9 +2595,11 @@ function openOrderCard(order) {
       <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
     </ul>
     ${photosHtml(order)}
-    <div class="card-actions">
-      <button class="btn btn-primary btn-sm" data-action="accept" data-id="${esc(order.id)}" type="button">اقبل الطلب</button>
-    </div>
+    ${offerMineHtml(order, mine)}
+    ${mine && mine.status !== 'withdrawn'
+      ? ''
+      : `<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`}
+    ${offerFormHtml(order, mine && mine.status === 'pending' ? mine : null)}
   </article>`;
 }
 
@@ -2355,15 +2658,88 @@ async function loadOpenOrders() {
   await collectPhotoUrls(data);
   setCount('#count-open', data.length);
   if (!data.length) {
+    techOffers = {};
     box.innerHTML = '<div class="empty">مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.</div>';
     return;
   }
+  await loadTechOffers(data.map((o) => o.id));
   box.innerHTML = data.map(openOrderCard).join('');
 }
 
 function setCount(id, n) {
   const el = $(id);
   if (el) el.textContent = String(n);
+}
+
+async function loadTechOffers(orderIds) {
+  techOffers = {};
+  if (!profile || !orderIds || !orderIds.length) return;
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('id,order_id,price,arrival,note,status')
+    .eq('technician_id', profile.id)
+    .in('order_id', orderIds);
+  if (error) return;
+  (data || []).forEach((row) => {
+    if (row.status !== 'rejected') techOffers[row.order_id] = row;
+  });
+}
+
+function offerFormFor(orderId) {
+  return document.querySelector(`[data-offer-form="${orderId}"]`);
+}
+
+async function saveOffer(orderId, button) {
+  const form = offerFormFor(orderId);
+  if (!form) return;
+  const errBox = form.querySelector('[data-offer-error]');
+  const priceEl = form.querySelector('[data-offer-price]');
+  const arrivalEl = form.querySelector('[data-offer-arrival]');
+  const noteEl = form.querySelector('[data-offer-note]');
+  const price = Number(String(priceEl.value).replace(/[^0-9.]/g, ''));
+  const arrival = arrivalEl.value.trim();
+  const note = noteEl.value.trim();
+  setErr(errBox, '');
+  if (!price || price <= 0) {
+    setErr(errBox, 'اكتب السعر اللي هتاخده.');
+    return;
+  }
+  button.disabled = true;
+  const { error } = await supabase.from('order_offers').upsert({
+    order_id: orderId,
+    technician_id: profile.id,
+    price,
+    arrival: arrival || null,
+    note: note || null,
+    status: 'pending',
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'order_id,technician_id' });
+  button.disabled = false;
+  if (error) {
+    setErr(errBox, mapError(error));
+    return;
+  }
+  toast(techOffers[orderId] ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.');
+  await loadOpenOrders();
+}
+
+async function withdrawOffer(orderId, button) {
+  const mine = techOffers[orderId];
+  if (!mine) return;
+  if (!window.confirm('تسحب عرضك؟ العميل مش هيشوفه.')) return;
+  button.disabled = true;
+  const { error } = await supabase
+    .from('order_offers')
+    .update({ status: 'withdrawn', updated_at: new Date().toISOString() })
+    .eq('id', mine.id)
+    .eq('technician_id', profile.id);
+  button.disabled = false;
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  toast('العرض اتسحب.');
+  await loadOpenOrders();
 }
 
 async function loadMyJobs() {
@@ -3800,6 +4176,8 @@ function wireEvents() {
     if (notifToggle.dataset.on === '1') disablePush();
     else enablePush();
   });
+  document.addEventListener('click', onOrderOpen);
+  document.addEventListener('click', onOfferClick);
   $('#btn-bell').addEventListener('click', openNotifs);
   $('#notif-mark-read').addEventListener('click', markAllNotifsRead);
   const notifList = $('#notif-list');

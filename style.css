@@ -3960,3 +3960,190 @@ body.on-home #btn-bell { display: none !important; }
 .notif-check { flex: none; width: 20px; height: 20px; margin: .15rem 0 0; accent-color: #0a4fd0; cursor: pointer; }
 html.dark .notif-pick { background: #012454; border-color: #0c3a86; }
 html.dark .notif-pick.is-unread { background: #08306e; border-color: #134a9e; }
+
+
+/* =====================  v291 — طلباتي: سطر مختصر + رقم بين قوسين + صفحة تفاصيل  ===================== */
+.order-mini { padding: .7rem .8rem; margin-bottom: .6rem; }
+.order-mini-head { display: flex; align-items: center; gap: .6rem; }
+.order-mini-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
+.order-mini-titleline { display: flex; align-items: baseline; gap: .35rem; min-width: 0; }
+.order-mini-titleline > strong {
+  font-size: .96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.order-no { font-size: .84rem; font-weight: 700; color: var(--brand); flex: none; }
+.order-mini-sub { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.order-mini-btn { flex: none; }
+
+
+/* =====================  v292 — عروض الفنيين  ===================== */
+.offer-pill {
+  font-size: .72rem;
+  font-weight: 700;
+  color: #0a4fd0;
+  background: #e8f1ff;
+  border: 1px solid #bcd7ff;
+  border-radius: 999px;
+  padding: .1rem .5rem;
+}
+html.dark .offer-pill { color: #cfe2ff; background: #0b3a78; border-color: #14509e; }
+.offers-box { margin-top: .2rem; }
+.offers-title { font-size: .95rem; margin: .4rem 0 .6rem; color: var(--brand); }
+.offer-card { padding: .8rem .85rem; margin-bottom: .6rem; }
+.offer-price { font-weight: 700; color: var(--brand); font-size: 1rem; white-space: nowrap; }
+.offer-rate { font-size: .8rem; color: #d9a520; margin-top: .2rem; }
+.offer-line { margin: .35rem 0 0; font-size: .88rem; }
+.offer-note { margin: .35rem 0 0; font-size: .88rem; color: var(--muted); }
+.offer-mine { margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.offer-mine-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .88rem; flex-wrap: wrap; }
+.offer-state { font-size: .76rem; color: var(--muted); }
+.offer-form { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.offer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.offer-grid .field { margin-bottom: .5rem; }
+.offer-form textarea { width: 100%; }
+
+
+/* =====================  v293 — متابعة الطلب: شريط الحالات + تابين + كروت العروض  ===================== */
+.order-head-card { padding: .9rem 1rem 1rem; }
+.order-head-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.order-head-top strong { font-size: 1.05rem; }
+.order-num-pill {
+  font-size: .74rem;
+  color: #5b6072;
+  background: #f1f3f8;
+  border-radius: 999px;
+  padding: .22rem .6rem;
+  white-space: nowrap;
+}
+html.dark .order-num-pill { color: #cfe0ff; background: #0d2f63; }
+.order-head-cancel { margin-top: .7rem; }
+.steps { display: flex; align-items: flex-start; margin-top: 1.1rem; }
+.step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .35rem; position: relative; min-width: 0; }
+.step::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  height: 3px;
+  inset-inline-start: 50%;
+  inset-inline-end: -50%;
+  background: #e4e7f0;
+}
+.step:last-child::before { display: none; }
+.step.is-done::before, .step.is-now::before { background: #1f9d55; }
+.step-dot {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #eceef5;
+  color: #8a90a3;
+  font-size: .8rem;
+  font-weight: 700;
+}
+.step.is-done .step-dot, .step.is-now .step-dot { background: #1f9d55; color: #fff; }
+.step.is-now .step-dot { box-shadow: 0 0 0 6px rgba(31, 157, 85, .18); }
+.step-label { font-size: .68rem; color: #8a90a3; text-align: center; }
+.step.is-done .step-label { color: #5b6072; }
+.step.is-now .step-label { color: #17864a; font-weight: 700; }
+html.dark .step::before { background: #10325f; }
+html.dark .step.is-done::before, html.dark .step.is-now::before { background: #35c77d; }
+html.dark .step-dot { background: #0d2f63; color: #9fb0c9; }
+html.dark .step.is-done .step-dot, html.dark .step.is-now .step-dot { background: #35c77d; color: #04281a; }
+html.dark .step.is-now .step-dot { box-shadow: 0 0 0 6px rgba(53, 199, 125, .22); }
+html.dark .step-label { color: #9fb0c9; }
+html.dark .step.is-done .step-label { color: #c7d4e8; }
+html.dark .step.is-now .step-label { color: #7ee2a8; }
+
+.seg { display: flex; gap: .4rem; margin: .1rem 0 .8rem; }
+.seg-btn {
+  flex: 1;
+  padding: .7rem .5rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: #3b3f52;
+  font: inherit;
+  font-weight: 700;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.seg-btn.is-on { background: #1b2440; color: #fff; border-color: #1b2440; }
+html.dark .seg-btn { background: #0a2a5c; color: #dbe6ff; border-color: #0c3a86; }
+html.dark .seg-btn.is-on { background: #dbe6ff; color: #0a1b46; border-color: #dbe6ff; }
+
+.offer-card { padding: .85rem; border-radius: 18px; }
+.offer-top { display: flex; align-items: center; gap: .6rem; }
+.offer-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f1f3f8;
+  color: #6b7183;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.offer-avatar svg { width: 22px; height: 22px; display: block; }
+.offer-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.offer-who strong { font-size: .95rem; }
+.offer-stars { color: #d9a520; font-size: .8rem; font-weight: 700; margin-inline-start: .3rem; }
+.offer-area { font-size: .75rem; color: var(--muted); }
+.offer-price {
+  background: #e6f6ec;
+  color: #0f7a3d;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: .32rem .75rem;
+  font-size: .85rem;
+  white-space: nowrap;
+  flex: none;
+}
+.offer-note {
+  background: #f4f6fa;
+  border-radius: 12px;
+  padding: .55rem .7rem;
+  margin: .6rem 0 0;
+  font-size: .82rem;
+  color: #4a4f60;
+}
+.offer-call {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  background: #eaf7f0;
+  border-radius: 12px;
+  padding: .45rem .5rem;
+  margin-top: .55rem;
+}
+.call-btn {
+  background: #1f9d55;
+  color: #fff !important;
+  border-radius: 10px;
+  padding: .45rem .8rem;
+  font-weight: 700;
+  font-size: .82rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+.call-btn svg { width: 15px; height: 15px; display: block; }
+.call-num { font-weight: 700; font-size: .9rem; direction: ltr; }
+html.dark .offer-avatar { background: #0d2f63; color: #9fb0c9; }
+html.dark .offer-price { background: #0b3d24; color: #6ee7a0; }
+html.dark .offer-note { background: #0b2450; color: #c7d4e8; }
+html.dark .offer-call { background: #0b3d24; }
+html.dark .call-btn { background: #17864a; }
+
+
+/* =====================  v294 — كارت الحالة كمان في قايمة طلباتي  ===================== */
+.order-row { padding: .8rem .9rem .6rem; margin-bottom: .7rem; }
+.order-row .steps { margin-top: .9rem; }
+.order-row .step-label { font-size: .64rem; }
+.order-row-actions { display: flex; justify-content: flex-end; margin-top: .55rem; }
