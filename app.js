@@ -709,7 +709,9 @@ let detailOrderId = '';
 
 function openOrderDetail(id) {
   if (!id) return;
-  if (detailOrderId !== id) detailOpenStep = 0;
+  // v340 — لو على الطلب عرض جديد لسه ما اتفتحش، الصفحة بتفتح على خانة «وصل عرض» على طول
+  const freshOffer = newOfferOrderIds.has(id) || computeNewOffers(offerLatestCache).has(id);
+  if (detailOrderId !== id || freshOffer) detailOpenStep = freshOffer ? 1 : 0;
   detailOrderId = id;
   showHomePart('order');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -828,7 +830,7 @@ async function techDetailRows(techId, options) {
   const specs = Array.isArray(t.specialties) ? [...new Set(t.specialties.map((key) =>
     CATEGORIES.find(({ id }) => id === key)?.label || knownSpecialties.get(key)).filter(Boolean))] : [];
   // Use only pre-authorized aggregates supplied for this technician.
-  const nameInner = `<span class="step-tech-name">${esc(t.full_name || 'فني')}${techAvatarHtml(t, 'is-sm')}</span>`;
+  const nameInner = `<span class="step-tech-name">${esc(techCardName(t))}${techAvatarHtml(t, 'is-sm')}</span>`;
   const nameHtml = opts.linkName
     ? `<button class="step-tech-open" type="button" data-tech-open="${esc(techId)}">${nameInner}</button>`
     : nameInner;
@@ -884,7 +886,7 @@ async function stepPanelRows(order, i) {
           id: o.id,
           techId: o.technician_id,
           avatarPath: t ? t.avatar_path : '',
-          name: t && t.full_name ? t.full_name : 'فني',
+          name: techCardName(t),
           area: techAreaLabel(t),
           price: o.price,
           note: o.note,
@@ -918,7 +920,7 @@ async function stepPanelRows(order, i) {
       id: pick.id,
       techId: pick.technician_id,
       avatarPath: pt ? pt.avatar_path : '',
-      name: pt && pt.full_name ? pt.full_name : 'فني',
+      name: techCardName(pt),
       area: techAreaLabel(pt),
       price: pick.price,
       note: pick.note,
@@ -1057,6 +1059,8 @@ async function toggleStepPanel(i) {
   const request = ++stepPanelRequest;
   // الخانات هي اللي بتبدّل المحتوى، فمفيش قفل: الضغط على خانة بيفتح محتواها دايماً.
   detailOpenStep = i;
+  // v340 — «وصل عرض» اتفتح: النقطة الحمرا بتطفي
+  if (i === 1) markOffersSeen(order.id);
   document.querySelectorAll('#order-detail-body .steps.is-tap .step').forEach((btn) => {
     const expanded = Number(btn.dataset.step) === detailOpenStep;
     btn.classList.toggle('is-open', expanded);
@@ -1133,35 +1137,182 @@ function renderOrderDetail() {
 }
 
 let offerCountsCache = {};
+let offerLatestCache = {};
 
 async function loadOfferCounts(orderIds) {
   if (!orderIds || !orderIds.length) return {};
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('order_offers')
-    .select('order_id')
+    .select('order_id, created_at')
     .in('order_id', orderIds)
     .eq('status', 'pending');
+  if (error) {
+    ({ data, error } = await supabase
+      .from('order_offers')
+      .select('order_id')
+      .in('order_id', orderIds)
+      .eq('status', 'pending'));
+  }
   if (error) return {};
   const out = {};
-  (data || []).forEach((row) => { out[row.order_id] = (out[row.order_id] || 0) + 1; });
+  const latest = {};
+  (data || []).forEach((row) => {
+    out[row.order_id] = (out[row.order_id] || 0) + 1;
+    if (row.created_at) {
+      const cur = latest[row.order_id];
+      if (!cur || new Date(row.created_at) > new Date(cur)) latest[row.order_id] = row.created_at;
+    }
+  });
   offerCountsCache = out;
+  offerLatestCache = latest;
   return out;
 }
+
+// ---------------------------------------------------------------
+//  v340 — النقطة الحمرا: عرض جديد على طلب لسه ما اتفتحش.
+//  «شافه» بيتخزن لكل مستخدم في المتصفح: آخر وقت عرض اتشاف لكل طلب.
+// ---------------------------------------------------------------
+let newOfferOrderIds = new Set();
+let newOfferTimer = null;
+
+function seenOffersKey() {
+  return `fixit-offers-seen:${(profile && profile.id) || 'guest'}`;
+}
+
+function readSeenOffers() {
+  try {
+    const raw = window.localStorage.getItem(seenOffersKey());
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) { return {}; }
+}
+
+function writeSeenOffers(map) {
+  try { window.localStorage.setItem(seenOffersKey(), JSON.stringify(map || {})); } catch (err) { /* مش مشكلة */ }
+}
+
+// النقطة بتظهر لو آخر عرض على الطلب أحدث من آخر مرة فتح فيه العروض.
+function computeNewOffers(latest) {
+  const seen = readSeenOffers();
+  const out = new Set();
+  Object.entries(latest || {}).forEach(([orderId, at]) => {
+    const seenAt = seen[orderId];
+    if (!seenAt || new Date(at) > new Date(seenAt)) out.add(orderId);
+  });
+  return out;
+}
+
+function setNewDot(el, on) {
+  if (!el) return;
+  const dot = el.querySelector(':scope > .new-dot');
+  if (on) {
+    el.classList.add('has-new');
+    if (!dot) {
+      const span = document.createElement('span');
+      span.className = 'new-dot';
+      span.setAttribute('aria-label', 'عرض جديد');
+      el.appendChild(span);
+    }
+  } else {
+    el.classList.remove('has-new');
+    if (dot) dot.remove();
+  }
+}
+
+function paintOfferDots() {
+  const any = newOfferOrderIds.size > 0;
+  document.querySelectorAll('[data-order-card]').forEach((card) => {
+    setNewDot(card, newOfferOrderIds.has(card.dataset.orderCard));
+  });
+  // «طلباتي» في الرئيسية، وخانة «بانتظار التنفيذ»، وزرار الرئيسية تحت
+  setNewDot(document.querySelector('[data-dash-orders]'), any);
+  setNewDot(document.querySelector('[data-cust-tab="open"]'), any);
+  setNewDot(document.querySelector('#bottom-nav [data-nav="home"]'), any);
+}
+
+// بيقرا العروض الحقيقية على طلبات العميل ويحدّث النقط في كل مكان.
+async function syncNewOfferDots() {
+  if (!profile || currentMode() !== 'customer') { newOfferOrderIds = new Set(); paintOfferDots(); return; }
+  let ids = (customerOrders || []).map((o) => o.id);
+  if (!ids.length) {
+    const { data, error } = await supabase.from('orders').select('id').eq('customer_id', profile.id);
+    if (error) return;
+    ids = (data || []).map((o) => o.id);
+  }
+  if (!ids.length) { newOfferOrderIds = new Set(); paintOfferDots(); return; }
+  await loadOfferCounts(ids).catch(() => {});
+  newOfferOrderIds = computeNewOffers(offerLatestCache);
+  paintOfferDots();
+}
+
+// فتح «وصل عرض» على طلب = الطلب ده اتشاف، فالنقطة بتطفي.
+function markOffersSeen(orderId) {
+  if (!orderId) return;
+  const latest = offerLatestCache[orderId];
+  const seen = readSeenOffers();
+  seen[orderId] = latest || new Date().toISOString();
+  writeSeenOffers(seen);
+  newOfferOrderIds.delete(orderId);
+  paintOfferDots();
+}
+
+function startNewOfferWatch() {
+  if (newOfferTimer) return;
+  newOfferTimer = window.setInterval(() => {
+    if (document.hidden) return;
+    if (!profile || currentMode() !== 'customer') return;
+    syncNewOfferDots().catch(() => {});
+  }, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncNewOfferDots().catch(() => {});
+  });
+}
+
 
 async function loadOfferTechs(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length) return {};
-  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties, governorate_id, area_id, avatar_path').in('id', unique);
-  if (error) {
-    // الأعمدة الجديدة لسه مش متضافة: بننزل درجة درجة بدل ما الصفحة تقف
-    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties, governorate_id, area_id').in('id', unique));
+  const attempt = async (cols) => {
+    const { data, error } = await supabase.from('profiles').select(cols).in('id', unique);
+    return error ? null : (data || []);
+  };
+  // الأعمدة الجديدة لسه مش متضافة: بننزل درجة درجة بدل ما الصفحة تقف
+  let rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path');
+  if (!rows) rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id');
+  if (!rows) rows = await attempt('id, full_name, phone, specialties');
+  if (!rows) rows = await attempt('id, full_name, phone');
+  let out = Object.fromEntries((rows || []).map((row) => [row.id, row]));
+  // v339 — لو الجلسة لسه مش جاهزة أول ما الصفحة تترسم، profiles بترجع فاضية والاسم يبقى «فني».
+  // محاولة تانية بعد لحظة قبل ما نستسلم.
+  if (Object.keys(out).length < unique.length) {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    const again = (await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path'))
+      || (await attempt('id, full_name, phone, avatar_path'))
+      || (await attempt('id, full_name, phone'));
+    (again || []).forEach((row) => { if (row && row.id && !out[row.id]) out[row.id] = row; });
   }
-  if (error) {
-    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties').in('id', unique));
+  // v338 — أي فني لسه مش راجع (RLS أو صف ناقص): محاولة تانية لوحده بأقل الأعمدة
+  const missing = unique.filter((id) => !out[id]);
+  if (missing.length) {
+    for (const id of missing) {
+      let single = null;
+      for (const cols of ['id, full_name, phone, avatar_path', 'id, full_name, phone', 'id, full_name']) {
+        const { data, error } = await supabase.from('profiles').select(cols).eq('id', id);
+        if (!error && data && data.length) { single = data[0]; break; }
+      }
+      if (single) out[id] = single;
+    }
   }
-  if (error) return {};
-  await collectAvatarUrls(data || []);
-  return Object.fromEntries((data || []).map((row) => [row.id, row]));
+  await collectAvatarUrls(Object.values(out)).catch(() => {});
+  return out;
+}
+
+// v338 — اسم الفني في كارت العرض: الاسم من profiles، ولو فاضي بنعرض رقمه بدل «فني»
+function techCardName(t) {
+  const name = t && typeof t.full_name === 'string' ? t.full_name.trim() : '';
+  if (name) return name;
+  const phone = t && typeof t.phone === 'string' ? t.phone.trim() : '';
+  return phone || 'فني';
 }
 
 // v293: العميل بيتصل بالفني، والطلب بيتقفل عليه في نفس اللحظة
@@ -1274,6 +1425,10 @@ async function loadCustomerOrders() {
   box.innerHTML = shown.length
     ? shown.map((order) => customerCard(order, names, numbers.get(order.id), offerCounts[order.id])).join('')
     : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
+  // v340 — نقط العروض الجديدة على الكروت والخانات
+  newOfferOrderIds = computeNewOffers(offerLatestCache);
+  paintOfferDots();
+  startNewOfferWatch();
 }
 
 let customerOrderNames = {};
