@@ -5419,3 +5419,37 @@ html.dark .new-dot {
   right: auto;
   transform: translateX(-50%);
 }
+
+/* v341 — كارت الطلب للفني: اسم العميل ورقم الطلب وزرار «تفاصيل» في سطر واحد */
+.tech-open-head {
+  align-items: center;
+  gap: .45rem;
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+}
+.tech-open-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.tech-open-no { flex: none; }
+.tech-open-toggle { flex: none; }
+.tech-open-body { margin-top: .7rem; }
+.tech-open-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.tech-open-title strong { font-size: .95rem; }
+
+/* v343 — صفحة «تفاصيل الطلب»: كل تفصيلة في صف 3D لوحده */
+#tech-order-detail-body .step-list.step-list-boxed { gap: .5rem; }
+.tech-detail-offer { margin-top: .2rem; }
+/* v343 — كارت العرض في صفحة التفاصيل: مفيش خط فاصل فوقه لأنه أول حاجة في الكارت */
+.tech-detail-offer .offer-mine { margin-top: 0; padding-top: 0; border-top: 0; }
+.tech-detail-offer .offer-form { margin-top: .6rem; }

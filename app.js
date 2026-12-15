@@ -283,6 +283,7 @@ function resetNav(state) {
 const TECH_TAB_LISTS = { open: 'tech-open-orders', active: 'tech-active-orders', done: 'tech-done-orders' };
 
 function showTechMenu() {
+  hideTechOrderDetail();
   const menu = document.getElementById('tech-orders-menu');
   if (menu) menu.classList.remove('hidden');
   Object.values(TECH_TAB_LISTS).forEach((id) => {
@@ -293,6 +294,7 @@ function showTechMenu() {
 }
 
 function applyTechTab(key) {
+  hideTechOrderDetail();
   const menu = document.getElementById('tech-orders-menu');
   if (menu) menu.classList.add('hidden');
   Object.entries(TECH_TAB_LISTS).forEach(([k, id]) => {
@@ -308,6 +310,9 @@ function restoreNav(state) {
     const name = String(state);
     if (name === 'admin') {
       showView('admin-view');
+    } else if (name.indexOf('techorder:') === 0) {
+      showView('technician-view');
+      openTechOrderDetail(name.slice(10));
     } else if (name === 'tech' || name.indexOf('tech:') === 0) {
       showView('technician-view');
       if (name.indexOf('tech:') === 0) applyTechTab(name.slice(5)); else showTechMenu();
@@ -719,6 +724,14 @@ function openOrderDetail(id) {
 
 const STEP_LABELS = ['تم الطلب', 'وصل عرض', 'جاري التنفيذ', 'تم الإصلاح'];
 
+// v342 — رقم الطلب الحقيقي من orders.order_no، ولو لسه null بنرجع لترتيب القايمة
+function orderNumberValue(order, fallback) {
+  const raw = order && order.order_no;
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 function orderStep(order, offerCount) {
   const s = String(order.status || '');
   if (s === 'done') return 3;
@@ -1115,7 +1128,7 @@ function renderOrderDetail() {
   const canCancel = order.status === 'open';
   const byAge = (customerOrders || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
   const idx = byAge.findIndex((o) => o.id === order.id);
-  const no = idx >= 0 ? `(${idx + 1})` : '';
+  const no = idx >= 0 ? `(${orderNumberValue(order, idx + 1)})` : '';
   const offers = offerCountsCache[order.id] || 0;
   const cancelled = order.status === 'cancelled';
   box.innerHTML = `
@@ -1342,6 +1355,9 @@ async function chooseOffer(offerId, button) {
 }
 
 function onOfferClick(event) {
+  // v341 — «تفاصيل» بتفتح بيانات الطلب وتقفلها
+  const toggleBtn = event.target.closest('[data-open-toggle]');
+  if (toggleBtn) { openTechOrderDetail(toggleBtn.dataset.openToggle); return; }
   const techBtn = event.target.closest('[data-tech-open]');
   if (techBtn) { openTechProfile(techBtn.dataset.techOpen); return; }
   const callBtn = event.target.closest('[data-offer-call]');
@@ -1396,11 +1412,20 @@ async function loadCustomerOrders() {
   const box = $('#customer-orders');
   if (!box) return;
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  const { data, error } = await supabase
+  const cols = 'id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_no, order_photos(path), order_events(from_status, to_status, created_at)';
+  let { data, error } = await supabase
     .from('orders')
-    .select('id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_photos(path), order_events(from_status, to_status, created_at)')
+    .select(cols)
     .eq('customer_id', profile.id)
     .order('created_at', { ascending: false });
+  // عمود order_no لسه مش متضاف؟ بنكمّل من غيره
+  if (error && /order_no/.test(String(error.message || ''))) {
+    ({ data, error } = await supabase
+      .from('orders')
+      .select(cols.replace('order_no, ', ''))
+      .eq('customer_id', profile.id)
+      .order('created_at', { ascending: false }));
+  }
 
   if (error) {
     box.innerHTML = '';
@@ -1420,7 +1445,7 @@ async function loadCustomerOrders() {
   const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
   // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
   const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  const numbers = new Map(byAge.map((o, i) => [o.id, i + 1]));
+  const numbers = new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
   const offerCounts = await loadOfferCounts(data.map((o) => o.id));
   box.innerHTML = shown.length
     ? shown.map((order) => customerCard(order, names, numbers.get(order.id), offerCounts[order.id])).join('')
@@ -3501,28 +3526,100 @@ function offerMineHtml(order, mine) {
     </div>`;
 }
 
-function openOrderCard(order) {
-  const mine = techOffers[order.id];
+// v341 — كارت الطلب للفني: اسم العميل ورقم الطلب وزرار «تفاصيل» بس،
+// وباقي البيانات (المشكلة، العنوان، الوقت، اللوكيشن، اتعمل) و«ابعت عرض» بيظهروا لما يدوس «تفاصيل».
+function openOrderCard(order, orderNo) {
+  const no = orderNo ? `(${esc(String(orderNo))})` : '';
   return `
-  <article class="card">
-    <div class="card-head">
-      <strong>${esc(orderTitle(order))}</strong>
-      ${statusBadge(order.status)}
+  <article class="card tech-open-card" data-tech-order="${esc(order.id)}">
+    <div class="card-head tech-open-head">
+      <strong class="tech-open-name">${esc(no)} ${esc(order.customer_name || 'عميل')}</strong>
+      <button class="btn btn-quiet btn-sm tech-open-toggle" data-open-toggle="${esc(order.id)}" type="button">تفاصيل</button>
     </div>
-    ${answersHtml(order)}
-    <ul class="meta">
-      <li><b>العنوان:</b> ${esc(order.address)}</li>
-      ${timeHtml(order)}
-      ${mapHtml(order)}
-      <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
-    </ul>
-    ${photosHtml(order)}
+  </article>`;
+}
+
+// v343 — كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
+function techOrderDetailRows(order) {
+  const rows = [];
+  const no = techDetailOrderNo ? `(${esc(String(techDetailOrderNo))}) ` : '';
+  rows.push(['العميل', `${no}${esc(order.customer_name || 'عميل')}`]);
+  const title = orderTitle(order);
+  if (title) rows.push(['الطلب', esc(title)]);
+  Object.entries(order.answers || {}).forEach(([k, v]) => {
+    if (!v || k === 'photo') return;
+    rows.push([FIELD_LABELS[k] || k, esc(String(v))]);
+  });
+  if (order.address) rows.push(['العنوان', esc(order.address)]);
+  if (order.time_from || order.time_to) {
+    const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
+    rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
+  }
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة</a>`]);
+  }
+  rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
+  // v344 — الحالة آخر خانة، تحت «اتعمل» وفوق كارت العرض
+  rows.push(['الحالة', statusBadge(order.status)]);
+  return rows;
+}
+
+// v342 — محتوى صفحة «تفاصيل الطلب»: صف 3D لكل تفصيلة + عرض الفني وأزراره
+function techOrderDetailHtml(order) {
+  const mine = techOffers[order.id];
+  return `${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
+  ${photosHtml(order)}
+  <article class="card tech-detail-offer">
     ${offerMineHtml(order, mine)}
     ${mine && mine.status !== 'withdrawn'
       ? ''
       : `<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`}
     ${offerFormHtml(order, mine && mine.status === 'pending' ? mine : null)}
   </article>`;
+}
+
+let techDetailOrderId = '';
+let techDetailOrderNo = '';
+let techOpenOrdersCache = [];
+
+function techOrdersCardEl() { return document.querySelector('.tech-orders-card'); }
+
+function hideTechOrderDetail() {
+  const view = document.getElementById('tech-order-detail-view');
+  if (view) view.classList.add('hidden');
+  const card = techOrdersCardEl();
+  if (card) card.classList.remove('hidden');
+  techDetailOrderId = '';
+  techDetailOrderNo = '';
+}
+
+// v342 — «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
+function openTechOrderDetail(id) {
+  const order = (techOpenOrdersCache || []).find((o) => o.id === id);
+  if (!order) return;
+  techDetailOrderId = id;
+  techDetailOrderNo = openOrderNumbers(techOpenOrdersCache).get(id) || '';
+  const card = techOrdersCardEl();
+  if (card) card.classList.add('hidden');
+  const view = document.getElementById('tech-order-detail-view');
+  if (view) view.classList.remove('hidden');
+  renderTechOrderDetail();
+  pushNav(`techorder:${id}`);
+  syncBackBtn();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderTechOrderDetail() {
+  const box = document.getElementById('tech-order-detail-body');
+  const order = (techOpenOrdersCache || []).find((o) => o.id === techDetailOrderId);
+  if (!box) return;
+  box.innerHTML = order ? techOrderDetailHtml(order) : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
+}
+
+// v341 — رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
+function openOrderNumbers(list) {
+  const byAge = (list || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  return new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
 }
 
 function jobCard(order, customer) {
@@ -3564,13 +3661,18 @@ async function loadOpenOrders() {
     return;
   }
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  const { data, error } = await supabase
+  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_no, order_photos(path)';
+  const fetchOpen = (cols) => supabase
     .from('orders')
-    .select('id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_photos(path)')
+    .select(cols)
     .eq('status', 'open')
     .in('category', specialties)
     .order('created_at', { ascending: false })
     .limit(50);
+  let { data, error } = await fetchOpen(techCols);
+  if (error && /order_no/.test(String(error.message || ''))) {
+    ({ data, error } = await fetchOpen(techCols.replace('order_no, ', '')));
+  }
 
   if (error) {
     box.innerHTML = '';
@@ -3585,7 +3687,11 @@ async function loadOpenOrders() {
     return;
   }
   await loadTechOffers(data.map((o) => o.id));
-  box.innerHTML = data.map(openOrderCard).join('');
+  techOpenOrdersCache = data;
+  const numbers = openOrderNumbers(data);
+  box.innerHTML = data.map((order) => openOrderCard(order, numbers.get(order.id))).join('');
+  // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
+  if (techDetailOrderId) renderTechOrderDetail();
 }
 
 function setCount(id, n) {
