@@ -4264,3 +4264,114 @@ html.dark .seg-btn.is-on {
     0 3px 0 #9cc4ff,
     0 12px 20px -14px rgba(0, 0, 0, .9);
 }
+
+
+/* =====================  v298 — الأخضر بقى حاد وواضح  ===================== */
+.step::before {
+  height: 4px;
+  background: #dfe4ee;
+  box-shadow: none;
+}
+.step.is-done::before, .step.is-now::before { background: #16a34a; }
+.step-dot {
+  background: #e9edf5;
+  color: #5b6072;
+  border: 2px solid #ffffff;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 4px rgba(4, 24, 64, .22);
+}
+.step.is-done .step-dot,
+.step.is-now .step-dot {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 3px 6px -1px rgba(22, 163, 74, .6);
+}
+.step.is-now .step-dot {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 4px rgba(22, 163, 74, .3), 0 3px 6px -1px rgba(22, 163, 74, .6);
+}
+.step.is-now .step-label { color: #0f7a3d; }
+.step.is-done .step-label { color: #4b5563; }
+
+html.dark .step::before { background: #123a63; }
+html.dark .step.is-done::before, html.dark .step.is-now::before { background: #22c55e; }
+html.dark .step-dot {
+  background: #12365f;
+  border-color: #12365f;
+  color: #9fb0c9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 5px rgba(0, 0, 0, .6);
+}
+html.dark .step.is-done .step-dot,
+html.dark .step.is-now .step-dot {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #04240f;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 3px 8px -1px rgba(34, 197, 94, .75);
+}
+html.dark .step.is-now .step-dot {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 4px rgba(34, 197, 94, .3), 0 3px 8px -1px rgba(34, 197, 94, .75);
+}
+html.dark .step.is-now .step-label { color: #4ade80; }
+html.dark .step.is-done .step-label { color: #c7d4e8; }
+
+/* =====================  v299 — الأخضر بقى 3D واضح  ===================== */
+.step::before {
+  top: 13px;
+  height: 6px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #eef2f9, #cfd7e5);
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 -2px 0 rgba(120, 135, 160, .28);
+}
+.step.is-done::before, .step.is-now::before {
+  background: linear-gradient(180deg, #35d07a, #15803d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -2px 0 rgba(6, 60, 30, .35);
+}
+.step-dot {
+  width: 32px;
+  height: 32px;
+  border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #f5f8fc, #d5dce9);
+  color: #5b6072;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .9), inset 0 -3px 0 rgba(120, 135, 160, .35), 0 3px 6px -1px rgba(10, 30, 70, .25);
+}
+.step.is-done .step-dot,
+.step.is-now .step-dot {
+  background: radial-gradient(circle at 50% 22%, #6ee7a0 0%, #22c55e 45%, #16a34a 72%, #0f7a3d 100%);
+  border-color: #ffffff;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(4, 60, 28, .55);
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, .5), inset 0 -4px 6px rgba(4, 60, 28, .45), 0 4px 8px -2px rgba(16, 130, 62, .6);
+}
+.step.is-now .step-dot {
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, .5), inset 0 -4px 6px rgba(4, 60, 28, .45), 0 0 0 4px rgba(22, 163, 74, .28), 0 5px 10px -2px rgba(16, 130, 62, .7);
+}
+.step.is-now .step-label { color: #0f7a3d; }
+.step.is-done .step-label { color: #4b5563; }
+
+html.dark .step::before {
+  background: linear-gradient(180deg, #1b4a80, #0b2440);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .45);
+}
+html.dark .step.is-done::before, html.dark .step.is-now::before {
+  background: linear-gradient(180deg, #4ade80, #15803d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 0 rgba(0, 0, 0, .4);
+}
+html.dark .step-dot {
+  background: linear-gradient(180deg, #17456f, #0a2340);
+  border-color: #0f2f52;
+  color: #9fb0c9;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .16), inset 0 -3px 0 rgba(0, 0, 0, .5), 0 3px 7px rgba(0, 0, 0, .6);
+}
+html.dark .step.is-done .step-dot,
+html.dark .step.is-now .step-dot {
+  background: radial-gradient(circle at 50% 22%, #86efac 0%, #34d399 42%, #22c55e 72%, #15803d 100%);
+  border-color: #0b2e1a;
+  color: #06210f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .35);
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, .55), inset 0 -4px 7px rgba(0, 40, 18, .6), 0 4px 10px -2px rgba(34, 197, 94, .6);
+}
+html.dark .step.is-now .step-dot {
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, .55), inset 0 -4px 7px rgba(0, 40, 18, .6), 0 0 0 4px rgba(34, 197, 94, .28), 0 5px 12px -2px rgba(34, 197, 94, .7);
+}
+html.dark .step.is-now .step-label { color: #4ade80; }
+html.dark .step.is-done .step-label { color: #c7d4e8; }
