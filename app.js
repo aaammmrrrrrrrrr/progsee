@@ -1710,11 +1710,15 @@ function fillAccount() {
   renderPushState().catch(() => {});
   // v334 — التقييم وعدد الأعمال وحالاتها في كارت «حسابي» (للفني بس)
   loadAccountStats().catch(() => {});
-  const spCard = document.getElementById('specialties-card');
-  if (spCard) {
-    const isTech = techMode;
-    spCard.classList.toggle('hidden', !isTech);
-    if (isTech) renderSpecialtiesForm();
+  // v337 — صف «التخصص» تحت «نوع الحساب»: التخصص اللي اختاره هو بس (من profiles.specialties)
+  const specRow = document.getElementById('account-specialty-row');
+  if (specRow) specRow.classList.toggle('hidden', !techMode || !!profile.is_admin);
+  if (techMode) {
+    const choices = specialtyChoices();
+    const names = (profile.specialties || [])
+      .map((slug) => (choices.find((c) => c.slug === slug) || {}).name || slug)
+      .filter(Boolean);
+    put('account-specialty', names.length ? names.join('، ') : 'مفيش تخصص محدد');
   }
   const avatar = document.getElementById('account-avatar');
   if (avatar) avatar.textContent = name ? name.charAt(0) : '؟';
@@ -3556,6 +3560,8 @@ async function loadMyJobs() {
 }
 
 function renderSpecialtiesForm() {
+  // v337 — خانة «التخصصات» اتشالت من «حسابي»، فالفورم بقى مش موجود
+  if (!$('#tech-specialties')) return;
   const mine = profile.specialties || [];
   const choices = specialtyChoices();
   if (!choices.length) {
@@ -4997,7 +5003,8 @@ function wireEvents() {
   document.querySelectorAll('.chart-tab').forEach((btn) => {
     btn.addEventListener('click', () => setAdminRange(btn.dataset.range));
   });
-  $('#form-specialties').addEventListener('submit', saveSpecialties);
+  const specForm = $('#form-specialties');
+  if (specForm) specForm.addEventListener('submit', saveSpecialties);
   $('#btn-start-order').addEventListener('click', async () => {
     setSessionMode('customer');
     const { data: { session } } = await supabase.auth.getSession();
