@@ -118,7 +118,8 @@ const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأ
 function dayAt(offset) {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + (Number(offset) === 1 ? 1 : 0));
+  const n = Number(offset);
+  d.setDate(d.getDate() + (Number.isFinite(n) ? n : 0));
   return d;
 }
 
@@ -130,9 +131,10 @@ function visitDateFor(day) {
   return isoDay(dayAt(day));
 }
 
+// v366 — تلات اختيارات: انهارده / بكرة / بعده، واسم اليوم بيتحسب من التاريخ كل مرة.
 function visitChoiceLabel(day) {
   const d = dayAt(day);
-  return `${Number(day) === 1 ? 'بكرة' : 'النهارده'} ${AR_WEEKDAYS[d.getDay()]}`;
+  return `${visitShortLabel(day)} ${AR_WEEKDAYS[d.getDay()]}`;
 }
 
 function parseIsoDay(value) {
@@ -1362,12 +1364,34 @@ function onOfferClick(event) {
   if (techBtn) { openTechProfile(techBtn.dataset.techOpen); return; }
   const callBtn = event.target.closest('[data-offer-call]');
   if (callBtn) { assignFromCall(callBtn.dataset.offerCall); return; }
-  const visitBtn = event.target.closest('[data-visit-day]');
+  const visitOpen = event.target.closest('[data-visit-open]');
+  if (visitOpen) {
+    const wrap = visitOpen.closest('[data-visit-choice]');
+    const menu = wrap && wrap.querySelector('[data-visit-menu]');
+    if (wrap && menu) {
+      const open = !wrap.classList.contains('is-open');
+      document.querySelectorAll('[data-visit-choice].is-open').forEach((w) => {
+        w.classList.remove('is-open');
+        const b = w.querySelector('[data-visit-open]');
+        if (b) b.setAttribute('aria-expanded', 'false');
+      });
+      wrap.classList.toggle('is-open', open);
+      visitOpen.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    return;
+  }
+  const visitBtn = event.target.closest('button[data-visit-day]');
   if (visitBtn) {
     const wrap = visitBtn.closest('[data-visit-choice]');
     if (wrap) {
-      wrap.dataset.visitDay = visitBtn.dataset.visitDay === '1' ? '1' : '0';
+      const day = String(visitBtn.dataset.visitDay || '');
+      wrap.dataset.visitDay = ['0', '1', '2'].includes(day) ? day : '';
       wrap.querySelectorAll('[data-visit-day]').forEach((b) => b.classList.toggle('is-on', b === visitBtn));
+      const current = wrap.querySelector('[data-visit-current]');
+      if (current) current.textContent = visitChoiceLabel(day);
+      wrap.classList.remove('is-open');
+      const trigger = wrap.querySelector('[data-visit-open]');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
     }
     return;
   }
@@ -3476,12 +3500,18 @@ function fmtPrice(v) {
 
 // v322 — مفيش اختيار افتراضي: الفني لازم يختار يوم، والمكتوب هو اللي بيتحفظ.
 // لما يعدّل عرض قديم، يوم العرض نفسه هو اللي بيتعلّم عليه.
+function visitShortLabel(day) {
+  const n = Number(day);
+  return n === 1 ? 'بكرة' : (n === 2 ? 'بعد بكره' : 'انهارده');
+}
+
 function visitChoiceDefault(mine) {
   const iso = String((mine && mine.visit_date) || '').slice(0, 10);
-  if (!iso) return '';
+  if (!iso) return '0';
   if (iso === isoDay(dayAt(0))) return '0';
   if (iso === isoDay(dayAt(1))) return '1';
-  return '';
+  if (iso === isoDay(dayAt(2))) return '2';
+  return '0';
 }
 
 function offerFormHtml(order, mine) {
@@ -3491,14 +3521,21 @@ function offerFormHtml(order, mine) {
       <label class="field"><span class="field-label">السعر (جنيه)</span>
         <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
       </label>
-      <div class="field"><span class="field-label">الموعد</span>
-        <div class="visit-choice" data-visit-choice data-visit-day="${visitChoiceDefault(mine)}">
-          <button class="visit-btn${visitChoiceDefault(mine) === '0' ? ' is-on' : ''}" data-visit-day="0" type="button">${esc(visitChoiceLabel(0))}</button>
-          <button class="visit-btn${visitChoiceDefault(mine) === '1' ? ' is-on' : ''}" data-visit-day="1" type="button">${esc(visitChoiceLabel(1))}</button>
+      <div class="field"><span class="field-label">هجيلك</span>
+        <div class="visit-select-wrap" data-visit-choice data-visit-day="${visitChoiceDefault(mine)}">
+          <button class="visit-select" type="button" data-visit-open aria-haspopup="listbox" aria-expanded="false">
+            <span data-visit-current>${esc(visitChoiceLabel(visitChoiceDefault(mine)))}</span>
+            <span class="visit-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="visit-menu" data-visit-menu role="listbox" aria-label="هجيلك">
+            <button class="visit-opt${visitChoiceDefault(mine) === '0' ? ' is-on' : ''}" data-visit-day="0" type="button" role="option">${esc(visitChoiceLabel(0))}</button>
+            <button class="visit-opt${visitChoiceDefault(mine) === '1' ? ' is-on' : ''}" data-visit-day="1" type="button" role="option">${esc(visitChoiceLabel(1))}</button>
+            <button class="visit-opt${visitChoiceDefault(mine) === '2' ? ' is-on' : ''}" data-visit-day="2" type="button" role="option">${esc(visitChoiceLabel(2))}</button>
+          </div>
         </div>
       </div>
-      <label class="field"><span class="field-label">كلمة للعميل (اختياري)</span>
-        <textarea rows="2" data-offer-note maxlength="200" placeholder="مثال: هجيب معايا كابل جديد">${mine && mine.note ? esc(mine.note) : ''}</textarea>
+      <label class="field"><span class="field-label">السعر شامل</span>
+        <textarea rows="2" data-offer-note maxlength="200" placeholder="مثال: هجيب معايا كابل جديد">${mine && mine.note ? esc(mine.note) : 'السعر شامل المصنعيه فقط'}</textarea>
       </label>
       <p class="error" data-offer-error></p>
       <div class="card-actions">
@@ -3741,7 +3778,7 @@ async function saveOffer(orderId, button) {
   const choiceEl = form.querySelector('[data-visit-choice]');
   const price = Number(String(priceEl.value).replace(/[^0-9.]/g, ''));
   const pickedDay = choiceEl ? String(choiceEl.dataset.visitDay || '') : '';
-  const visitDay = pickedDay === '1' ? 1 : (pickedDay === '0' ? 0 : null);
+  const visitDay = ['0', '1', '2'].includes(pickedDay) ? Number(pickedDay) : null;
   const note = noteEl.value.trim();
   setErr(errBox, '');
   if (!price || price <= 0) {
@@ -3749,7 +3786,7 @@ async function saveOffer(orderId, button) {
     return;
   }
   if (visitDay === null) {
-    setErr(errBox, 'اختار الموعد: النهارده ولا بكرة.');
+    setErr(errBox, 'اختار اليوم: انهارده ولا بكرة ولا بعده.');
     return;
   }
   button.disabled = true;
@@ -5440,6 +5477,15 @@ function wireEvents() {
   });
   document.addEventListener('click', onOrderOpen);
   document.addEventListener('click', onOfferClick);
+  // v366 — أي دوسة برّه خانة «هجيلك» بتقفل قايمة الاختيارات.
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.visit-select-wrap')) return;
+    document.querySelectorAll('[data-visit-choice].is-open').forEach((w) => {
+      w.classList.remove('is-open');
+      const b = w.querySelector('[data-visit-open]');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  });
   $('#btn-bell').addEventListener('click', openNotifs);
   $('#notif-mark-read').addEventListener('click', markAllNotifsRead);
   const notifList = $('#notif-list');

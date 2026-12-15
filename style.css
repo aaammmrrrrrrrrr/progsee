@@ -5711,3 +5711,90 @@ html.dark #tech-orders-menu .tech-order-row .count-pill {
   color: #ffffff !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18) !important;
 }
+
+/* v365 — فورم العرض كله (السعر + الموعد + الكلمة + الزرارين) جوه كارت واحد ستايل 1:
+   أرضية #051a49، حد 1px rgba(255,255,255,.12)، حواف 14px، بادينج 14px، من غير ظل ولا تدرّج،
+   وبمسافة 12px عن الصفوف اللي فوقه. اللي جوه زي ما هو بالحرف. */
+html.dark #tech-order-detail-body .offer-form {
+  background-color: #051a49 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, .12) !important;
+  border-radius: 14px !important;
+  padding: 14px !important;
+  margin-top: 12px !important;
+  box-shadow: none !important;
+}
+
+/* v366 — «هجيلك»: خانة واحدة فيها سهم، ولما تدوس عليها بتفتح اختيارات
+   (انهارده الثلاثاء / بكرة الأربعاء / بعده الخميس)، بنفس شكل وارتفاع إنبت السعر. */
+#tech-order-detail-body .visit-select-wrap { position: relative; display: block; }
+#tech-order-detail-body .visit-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  width: 100%;
+  min-height: 51px;
+  padding: .6rem 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(4, 24, 64, .16);
+  background-color: #ffffff;
+  background-image: none;
+  color: #0d1b33;
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+  box-shadow: none;
+}
+#tech-order-detail-body .visit-select:focus-visible { outline: 2px solid #3f7ad0; outline-offset: 2px; }
+#tech-order-detail-body .visit-caret { color: #5b6072; font-size: .8rem; line-height: 1; flex: none; }
+#tech-order-detail-body .visit-menu {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  inset-inline: 0;
+  top: calc(100% + 6px);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(4, 24, 64, .12);
+  background: #ffffff;
+  box-shadow: 0 14px 26px -14px rgba(4, 24, 64, .55);
+}
+#tech-order-detail-body .visit-select-wrap.is-open .visit-menu { display: grid; gap: 4px; }
+#tech-order-detail-body .visit-opt {
+  width: 100%;
+  padding: .6rem .7rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: none;
+  color: #0d1b33;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+}
+#tech-order-detail-body .visit-opt:hover,
+#tech-order-detail-body .visit-opt.is-on {
+  background: rgba(4, 24, 64, .06);
+  border-color: rgba(4, 24, 64, .12);
+}
+html.dark #tech-order-detail-body .visit-select {
+  border-color: rgba(255, 255, 255, .12);
+  background-color: #051a49;
+  color: #ffffff;
+}
+html.dark #tech-order-detail-body .visit-caret { color: #a9bcd8; }
+html.dark #tech-order-detail-body .visit-menu {
+  border-color: rgba(255, 255, 255, .12);
+  background: #051a49;
+  box-shadow: 0 14px 26px -14px rgba(0, 0, 0, .8);
+}
+html.dark #tech-order-detail-body .visit-opt { color: #ffffff; }
+html.dark #tech-order-detail-body .visit-opt:hover,
+html.dark #tech-order-detail-body .visit-opt.is-on {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .12);
+}
