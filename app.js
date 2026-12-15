@@ -106,6 +106,63 @@ function fmtDate(iso) {
   }).format(new Date(iso));
 }
 
+const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+// v321 — موعد الزيارة النهارده أو بكرة بس، والتاريخ الحقيقي بيتخزن في order_offers.visit_date.
+function dayAt(offset) {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + (Number(offset) === 1 ? 1 : 0));
+  return d;
+}
+
+function isoDay(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function visitDateFor(day) {
+  return isoDay(dayAt(day));
+}
+
+function visitChoiceLabel(day) {
+  const d = dayAt(day);
+  return `${Number(day) === 1 ? 'بكرة' : 'النهارده'} ${AR_WEEKDAYS[d.getDay()]}`;
+}
+
+function parseIsoDay(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+}
+
+// «النهارده الثلاثاء» / «بكرة الأربعاء» / «الخميس 18 ديسمبر» لأي تاريخ تاني.
+function visitLabel(value) {
+  const d = parseIsoDay(value);
+  if (!d) return '';
+  const iso = isoDay(d);
+  if (iso === isoDay(dayAt(0))) return `النهارده ${AR_WEEKDAYS[d.getDay()]}`;
+  if (iso === isoDay(dayAt(1))) return `بكرة ${AR_WEEKDAYS[d.getDay()]}`;
+  const rest = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(d);
+  return `${AR_WEEKDAYS[d.getDay()]} ${rest}`;
+}
+
+// عمود visit_date ممكن يكون لسه مش متضاف في قاعدة البيانات، فالتطبيق يفضل شغال من غيره.
+function isMissingVisitColumn(error) {
+  if (!error) return false;
+  const msg = String(error.message || '');
+  return error.code === '42703' || (msg.includes('visit_date') && msg.toLowerCase().includes('column'));
+}
+
+// محافظة ومدينة الفني من كتالوج المناطق اللي التطبيق حمّله بالفعل.
+function techAreaLabel(t) {
+  if (!t) return '';
+  const area = t.area_id == null ? null : (catalog.areas || []).find((a) => String(a.id) === String(t.area_id));
+  const govId = t.governorate_id ?? area?.governorate_id;
+  const gov = govId == null ? null : (catalog.governorates || []).find((g) => String(g.id) === String(govId));
+  const areaName = area && String(area.governorate_id) === String(govId) ? area.name : '';
+  return [gov?.name, areaName].filter(Boolean).join('، ');
+}
+
 function fmtRelative(iso) {
   if (!iso) return '';
   const diffSeconds = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
@@ -408,7 +465,10 @@ function photosHtml(order) {
 async function loadProfileNames(ids) {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return {};
-  const { data, error } = await supabase.from('profiles').select('id, full_name, phone').in('id', unique);
+  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id').in('id', unique);
+  if (error && /governorate_id|area_id/.test(String(error.message || ''))) {
+    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone').in('id', unique));
+  }
   if (error) return {};
   return Object.fromEntries((data || []).map((row) => [row.id, row]));
 }
@@ -459,46 +519,92 @@ function timelineHtml(order) {
 // ---------------------------------------------------------------
 //  الشاشة: عميل
 // ---------------------------------------------------------------
+// v321 — الموعد بقى النهارده أو بكرة بس (visit_date)، وكارت العرض أربع سطور بالمحافظة والموعد.
+// v322 — كارت العرض زي الموكاب (أفاتار وبروفايل وسعر، كلمة، موعد، تقييم، قبول/رفض)، والفني لازم يختار اليوم بنفسه.
+// v323 — شيلنا شيب البروفايل، والكارت بقى بألوان التطبيق (أزرق وأبيض) وكل صندوق فيه 3D.
+// v320 — الخانات الأربعة هي اللي بتبدّل المحتوى، وكارت بيانات الطلب جوّه «تم الطلب».
+// v319 — اتشال شريط التابات وخانة العروض من صفحة تفاصيل الطلب.
+// v318 — ملاحظة العميل بتتكتب مع التقييم في order_ratings.note، والتقييم بقى له خانة ملاحظة وزر إرسال.
+// اختيار النجوم الأول، وبعدين الإرسال مع الملاحظة. نجمة ١ على اليمين.
+function selectRating(button) {
+  const box = button.closest('.rating-box');
+  if (!box) return;
+  const stars = Number(button.dataset.rate) || 0;
+  box.dataset.selected = String(stars);
+  box.querySelectorAll('.star-btn').forEach((b) => {
+    b.classList.toggle('is-selected', Number(b.dataset.rate) <= stars);
+  });
+  const send = box.querySelector('[data-rating-send]');
+  if (send) send.disabled = false;
+}
+
 function ratingHtml(order) {
   const mine = myRatings[order.id];
   if (mine) {
-    return `<div class="rating-done">قيّمت الفني: ${'★'.repeat(mine.stars)}${'☆'.repeat(5 - mine.stars)}</div>`;
+    return `<div class="rating-done">
+      <span class="rating-done-line">قيّمت الفني: ${mineStarsHtml(mine.stars)}</span>
+      ${mine.note ? `<p class="rating-done-note">${esc(mine.note)}</p>` : ''}
+    </div>`;
   }
-  return `<div class="rating-box">
+  // ملاحظة العميل عن الفني بتتكتب مع التقييم نفسه، والعمود في order_ratings.
+  return `<div class="rating-box" data-rating-box="${esc(order.id)}">
     <span class="rating-q">قيّم الفني:</span>
     <span class="rating-stars">
       ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-rate="${n}" data-order="${esc(order.id)}" type="button" aria-label="${n}">★</button>`).join('')}
     </span>
+    <textarea class="rating-note" data-rating-note="${esc(order.id)}" maxlength="200" rows="2" placeholder="ملاحظتك عن الفني (اختياري): مثال فني محترم، جه في الميعاد"></textarea>
+    <button class="btn btn-primary btn-sm rating-send" data-rating-send="${esc(order.id)}" type="button" disabled>إرسال التقييم</button>
   </div>`;
+}
+
+// عمود note لسه مش متضاف في قاعدة البيانات قبل ما يتشغل ملف الـSQL،
+// فالتقييم لازم يفضل شغال من غيره لحد ما يتضاف.
+function isMissingNoteColumn(error) {
+  if (!error) return false;
+  const msg = String(error.message || '');
+  return error.code === '42703' || (msg.includes('note') && msg.toLowerCase().includes('column'));
 }
 
 async function loadMyRatings(orders) {
   const ids = orders.filter((o) => o.status === 'done').map((o) => o.id);
   if (!ids.length) return;
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('order_ratings')
-    .select('order_id,stars')
+    .select('order_id,stars,note')
     .in('order_id', ids);
+  if (error && isMissingNoteColumn(error)) {
+    ({ data, error } = await supabase
+      .from('order_ratings')
+      .select('order_id,stars')
+      .in('order_id', ids));
+  }
   if (error) return;
   myRatings = Object.fromEntries((data || []).map((r) => [r.order_id, r]));
 }
 
-async function rateOrder(orderId, stars, button) {
+async function rateOrder(orderId, stars, note, button) {
   const order = (customerOrders || []).find((o) => o.id === orderId);
   if (!order || !order.technician_id) return;
   button.disabled = true;
-  const { error } = await supabase.from('order_ratings').insert({
+  const text = String(note || '').trim().slice(0, 200);
+  const payload = {
     order_id: orderId,
     customer_id: profile.id,
     technician_id: order.technician_id,
     stars,
-  });
+  };
+  let { error } = await supabase.from('order_ratings').insert({ ...payload, note: text || null });
+  let noteDropped = false;
+  if (error && isMissingNoteColumn(error)) {
+    noteDropped = true;
+    ({ error } = await supabase.from('order_ratings').insert(payload));
+  }
   if (error) {
     toast(mapError(error), 'error');
     button.disabled = false;
     return;
   }
-  toast('شكرًا على التقييم.');
+  toast(noteDropped ? 'شكرًا على التقييم. ملاحظتك هتتحفظ بعد تحديث قاعدة البيانات.' : 'شكرًا على التقييم.');
   await loadCustomerOrders();
 }
 
@@ -522,6 +628,7 @@ let detailOrderId = '';
 
 function openOrderDetail(id) {
   if (!id) return;
+  if (detailOrderId !== id) detailOpenStep = 0;
   detailOrderId = id;
   showHomePart('order');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -537,13 +644,365 @@ function orderStep(order, offerCount) {
   return 0;
 }
 
-function stepsHtml(order, offerCount) {
+function stepsHtml(order, offerCount, tap) {
   const now = orderStep(order, offerCount);
-  return `<div class="steps">${STEP_LABELS.map((label, i) => {
+  const tag = tap ? 'button' : 'div';
+  return `<div class="steps${tap ? ' is-tap' : ''}">${STEP_LABELS.map((label, i) => {
     const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
     const inner = i <= now ? '✓' : String(i + 1);
-    return `<div class="step ${cls}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
+    const a = tap ? ` type="button" data-step="${i}" aria-controls="step-panel" aria-expanded="false"` : '';
+    return `<${tag} class="step ${cls}"${a}><span class="step-dot">${inner}</span><span class="step-label">${label}</span></${tag}>`;
   }).join('')}</div>`;
+}
+
+// v317 — الضغط على أي خطوة في كارت التفاصيل بيفتح تحتها بياناتها
+let detailOpenStep = -1;
+let stepPanelRequest = 0;
+
+// Labels reuse the wording of the technician's own orders screen (قيد/تم التنفيذ).
+// That screen has no cancellation cell, so red uses the app's existing status label.
+const TECH_ORDER_COUNT_STATES = [
+  { key: 'cancelled', label: STATUS_LABELS.cancelled },
+  { key: 'in_progress', label: STATUS_LABELS.in_progress },
+  { key: 'done', label: STATUS_LABELS.done },
+];
+
+function techOrderCountsHtml(counts) {
+  if (!counts || !TECH_ORDER_COUNT_STATES.every(({ key }) => Number.isSafeInteger(counts[key]) && counts[key] >= 0)) return '';
+  return `<span class="step-tech-counts" dir="rtl" role="list" aria-label="طلبات الفني حسب الحالة">
+    ${TECH_ORDER_COUNT_STATES.map(({ key, label }) => `<span class="step-tech-count" data-status="${key}" role="listitem" aria-label="${label}: ${counts[key]}"><span class="step-tech-count-label" aria-hidden="true">${esc(label)}</span><span class="step-tech-count-number" aria-hidden="true">${counts[key]}</span></span>`).join('')}
+  </span>`;
+}
+
+function stepRowsHtml(rows, extraClass) {
+  if (!rows.length) return '<p class="muted">مفيش بيانات هنا لسه.</p>';
+  return `<ul class="step-list${extraClass ? ' ' + extraClass : ''}">${rows.map((r) => {
+    if (r[3] === 'order-counts') return `<li class="step-order-count-row"><b>طلبات الفني</b>${r[1]}</li>`;
+    if (r[3] === 'offers') return `<li class="step-offers-row">${r[1]}</li>`;
+    if (r[3] === 'rating-chip') return `<li class="step-rating-row"><b>التقييم</b>${r[1]}</li>`;
+    if (r[3] === 'block') return `<li class="step-block-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
+    return `<li><b>${esc(r[0])}${r[2] || ''}</b><span>${r[1]}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+const RATING_LEVELS = [1, 2, 3, 4, 5];
+
+async function loadTechRatingBreakdown(techId) {
+  // Exact counts per level, including when row limits would truncate a list.
+  const counts = await Promise.all(RATING_LEVELS.map(async (stars) => {
+    const { count, error } = await supabase.from('order_ratings')
+      .select('*', { count: 'exact', head: true })
+      .eq('technician_id', techId)
+      .eq('stars', stars);
+    return error || !Number.isInteger(count) ? null : count;
+  })).catch(() => null);
+  return counts && counts.every((count) => count !== null) ? counts : null;
+}
+
+// عدد التقييمات لكل نجمة لكل فني، في استعلام واحد.
+async function loadTechRatingBreakdowns(ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
+  if (error || !data) return {};
+  const out = {};
+  unique.forEach((id) => {
+    const mine = data.filter((r) => r.technician_id === id);
+    out[id] = RATING_LEVELS.map((level) => mine.filter((r) => Number(r.stars) === level).length);
+  });
+  return out;
+}
+
+function ratingBreakdownHtml(counts) {
+  if (!counts) return 'التقييم مش متاح دلوقتي';
+  return `<span class="step-rating-breakdown" dir="rtl" role="list" aria-label="عدد تقييمات العملاء حسب النجوم">
+    ${RATING_LEVELS.map((level, i) => `<span class="step-rating-level" data-level="${level}" role="listitem" aria-label="${level} من 5 نجوم: ${counts[i]} تقييم">
+      <svg viewBox="0 0 24 24" aria-hidden="true">${level === 5 ? '<defs><linearGradient id="step-star-gold" x1="0%" y1="0%" x2="85%" y2="100%"><stop offset="0%" stop-color="#fff5b3"/><stop offset="36%" stop-color="#ffd84a"/><stop offset="68%" stop-color="#f5ae13"/><stop offset="100%" stop-color="#ce7f08"/></linearGradient></defs>' : ''}<path d="M12 2.6l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 16.93l-5.62 2.97 1.07-6.27L2.9 9.2l6.3-.9z"/></svg>
+      <span aria-hidden="true">${counts[i]}</span>
+    </span>`).join('')}
+  </span>`;
+}
+
+// v324 — بيانات الفني في صفوف واحدة: نفسها بتغذّي خانة «جاري التنفيذ» وورقة بيانات الفني اللي بتفتح
+// من كارت العرض، فالاتنين بيعرضوا نفس المربعات بالظبط، وكل واحد ببيانات الفني بتاعه.
+async function techDetailRows(techId) {
+  if (!techId) return [];
+  const known = (customerOrderNames || {})[techId] || null;
+  let t = known;
+  // أسماء الطلبات مش بتيجي معاها التخصصات، فبنجيبها من نفس استعلام الفنيين اللي كارت العرض بيستخدمه.
+  if (!t || !Array.isArray(t.specialties)) {
+    const fetched = await loadOfferTechs([techId]);
+    t = { ...(fetched[techId] || {}), ...(t || {}) };
+  }
+  if (!t) return [];
+  // Only registered service-area IDs from the approved technician data for this order.
+  // Do not fall back to a profile address, order address, or location coordinates.
+  const area = t.area_id == null ? null : catalog.areas.find((item) => String(item.id) === String(t.area_id));
+  const govId = t.governorate_id ?? area?.governorate_id;
+  const gov = govId == null ? null : catalog.governorates.find((item) => String(item.id) === String(govId));
+  const areaName = area && String(area.governorate_id) === String(govId) ? area.name : '';
+  const coverage = [areaName, gov?.name].filter(Boolean).join('، ');
+  const knownSpecialties = new Map(specialtyChoices().map(({ slug, name }) => [slug, name]));
+  const specs = Array.isArray(t.specialties) ? [...new Set(t.specialties.map((key) =>
+    CATEGORIES.find(({ id }) => id === key)?.label || knownSpecialties.get(key)).filter(Boolean))] : [];
+  // Use only pre-authorized aggregates supplied for this technician.
+  const rows = [['الفني', esc(t.full_name || 'فني')]];
+  if (t.phone) rows.push(['الجوال', `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+  if (coverage) rows.push(['منطقة العمل', esc(coverage)]);
+  if (specs.length) rows.push(['تخصص الفني', esc(specs.join(' · '))]);
+  const orderCounts = techOrderCountsHtml(t.order_counts);
+  if (orderCounts) rows.push(['', orderCounts, '', 'order-counts']);
+  // التقييم في مربع لوحده: «التقييم» على اليمين والنجوم وعددها على الشمال.
+  const counts = await loadTechRatingBreakdown(techId);
+  rows.push(['التقييم', counts ? `<div class="step-star-chip">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+  return rows;
+}
+
+async function stepPanelRows(order, i) {
+  if (i === 0) {
+    const rows = [['نوع العطل', esc(orderTitle(order))]];
+    const a = order.answers || {};
+    Object.entries(a).forEach(([k, v]) => {
+      if (!v || k === 'photo') return;
+      rows.push([FIELD_LABELS[k] || k, esc(String(v))]);
+    });
+    if (order.address) rows.push(['العنوان', esc(order.address)]);
+    rows.push(['اتعمل', esc(fmtDate(order.created_at))]);
+    return rows;
+  }
+  if (i === 1) {
+    let pendingRes = await supabase
+      .from('order_offers')
+      .select('id,price,note,technician_id,visit_date')
+      .eq('order_id', order.id)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+    if (pendingRes.error && isMissingVisitColumn(pendingRes.error)) {
+      pendingRes = await supabase
+        .from('order_offers')
+        .select('id,price,note,technician_id')
+        .eq('order_id', order.id)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true });
+    }
+    const { data, error } = pendingRes;
+    if (!error && data && data.length) {
+      const techs = await loadOfferTechs(data.map((o) => o.technician_id));
+      return [['', offerListHtml(data.map((o) => {
+        const t = techs[o.technician_id];
+        return {
+          id: o.id,
+          techId: o.technician_id,
+          name: t && t.full_name ? t.full_name : 'فني',
+          area: techAreaLabel(t),
+          price: o.price,
+          note: o.note,
+          visit: visitLabel(o.visit_date),
+        };
+      })), '', 'offers']];
+    }
+    // بعد ما العميل يختار: الخانة تعرض العرض المختار بدل رسالة «لسه مفيش عروض».
+    let chosenRes = await supabase
+      .from('order_offers')
+      .select('id,price,note,technician_id,visit_date')
+      .eq('order_id', order.id)
+      .eq('status', 'chosen')
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (chosenRes.error && isMissingVisitColumn(chosenRes.error)) {
+      chosenRes = await supabase
+        .from('order_offers')
+        .select('id,price,note,technician_id')
+        .eq('order_id', order.id)
+        .eq('status', 'chosen')
+        .order('created_at', { ascending: true })
+        .limit(1);
+    }
+    const { data: chosen, error: chosenErr } = chosenRes;
+    if (chosenErr || !chosen || !chosen.length) return [];
+    const pick = chosen[0];
+    const picked = await loadOfferTechs([pick.technician_id]);
+    const pt = picked[pick.technician_id];
+    return [['', offerListHtml([{
+      id: pick.id,
+      techId: pick.technician_id,
+      name: pt && pt.full_name ? pt.full_name : 'فني',
+      area: techAreaLabel(pt),
+      price: pick.price,
+      note: pick.note,
+      visit: visitLabel(pick.visit_date),
+      chosen: true,
+    }]), '', 'offers']];
+  }
+  if (i === 2) {
+    if (!order.technician_id) return [];
+    return techDetailRows(order.technician_id);
+  }
+  if (order.status !== 'done') return [];
+  const rows = [];
+  const doneEv = (order.order_events || []).filter((e) => e.to_status === 'done').pop();
+  if (doneEv) rows.push(['تم الإصلاح', esc(fmtDate(doneEv.created_at))]);
+  const mine = myRatings[order.id];
+  if (mine) {
+    rows.push(['تقييمك', mineStarsHtml(mine.stars)]);
+    // ملاحظة العميل عن الفني، من عمود note في order_ratings (loadMyRatings بترجّعه).
+    if (mine.note) rows.push(['ملاحظتك', esc(mine.note), '', 'block']);
+  }
+  return rows;
+}
+
+// v324 — كارت العرض: أفاتار واسم ومنطقة وسعر، كلمة الفني، والموعد. تقييم الفني اتشال من الكارت،
+// والضغط على الاسم أو الأفاتار بيفتح ورقة بيانات الفني (نفس مربعات خانة «جاري التنفيذ»).
+const OFFER_TOOLS_ICON = `<svg class="oc-avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>
+    </svg>`;
+
+const OFFER_CALENDAR_ICON = `<svg class="oc-visit-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <rect x="3.2" y="5" width="17.6" height="15.6" rx="3.2"/>
+      <path d="M7.6 3.2v3.4M16.4 3.2v3.4M3.2 9.6h17.6"/>
+      <path d="M7.8 13h2.4M13.8 13h2.4M7.8 16.6h2.4M13.8 16.6h2.4" stroke-width="1.5"/>
+    </svg>`;
+
+// v324 — الضغط على الأفاتار أو اسم الفني (نفس الهدف) بيفتح بيانات الفني.
+function offerWhoHtml(o) {
+  const inner = `<span class="oc-avatar">${OFFER_TOOLS_ICON}</span>
+        <span class="oc-who">
+          <span class="oc-name">${esc(o.name)}</span>
+          ${o.area ? `<span class="oc-area">${esc(o.area)}</span>` : ''}
+        </span>`;
+  if (!o.techId) return `<span class="oc-who-btn is-static">${inner}</span>`;
+  return `<button class="oc-who-btn" type="button" data-tech-open="${esc(o.techId)}" aria-label="بيانات الفني ${esc(o.name)}">${inner}</button>`;
+}
+
+// v324 — ورقة بيانات الفني: نفس صفوف خانة «جاري التنفيذ»، لبيانات الفني اللي اتضغط عليه بس.
+async function openTechSheet(techId) {
+  if (!techId) return;
+  document.getElementById('tech-sheet')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'tech-sheet';
+  wrap.className = 'tech-sheet';
+  wrap.innerHTML = `
+    <div class="tech-sheet-card" role="dialog" aria-modal="true" aria-labelledby="tech-sheet-title">
+      <div class="tech-sheet-head">
+        <span class="tech-sheet-title" id="tech-sheet-title">بيانات الفني</span>
+        <button type="button" class="tech-sheet-x" id="tech-sheet-close" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="tech-sheet-body" id="tech-sheet-body"><p class="muted">بيتحمّل...</p></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('sheet-open');
+  const close = () => { wrap.remove(); document.body.classList.remove('sheet-open'); };
+  wrap.querySelector('#tech-sheet-close').addEventListener('click', close);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  const rows = await techDetailRows(techId).catch(() => []);
+  const body = wrap.querySelector('#tech-sheet-body');
+  if (!body) return;
+  body.innerHTML = rows.length
+    ? stepRowsHtml(rows, 'step-list-boxed')
+    : '<p class="muted">بيانات الفني مش متاحة دلوقتي.</p>';
+}
+
+function offerListHtml(items) {
+  return `<div class="step-offer-list" role="list">
+    ${items.map((o) => `<div class="step-offer${o.chosen ? ' is-chosen' : ''}" role="listitem">
+      <div class="oc-head">
+        ${offerWhoHtml(o)}
+        <span class="oc-price">${esc(fmtPrice(o.price))} ج.م</span>
+      </div>
+      ${o.note ? `<p class="oc-note">${esc(o.note)}</p>` : ''}
+      ${o.visit ? `<div class="oc-visit">${OFFER_CALENDAR_ICON}<span>هجيك ${esc(o.visit)}</span></div>` : ''}
+      ${o.chosen
+        ? `<div class="oc-chosen"><span aria-hidden="true">✓</span> العرض المختار</div>`
+        : `<div class="oc-actions">
+        <button class="btn btn-primary oc-accept" data-offer-choose="${esc(o.id)}" type="button"><span aria-hidden="true">✓</span> قبول العرض</button>
+        <button class="btn btn-quiet oc-reject" data-offer-reject="${esc(o.id)}" type="button">رفض</button>
+      </div>`}
+    </div>`).join('')}
+  </div>`;
+}
+
+// رفض العرض: بيتشال من قايمة العميل بحالة rejected، وسجل الفني بيفضل زي ما هو.
+async function rejectOffer(offerId, button) {
+  if (!offerId) return;
+  if (button) button.disabled = true;
+  const { error } = await supabase
+    .from('order_offers')
+    .update({ status: 'rejected', updated_at: new Date().toISOString() })
+    .eq('id', offerId)
+    .eq('status', 'pending');
+  if (button) button.disabled = false;
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  toast('العرض اتشال من القايمة.');
+  await loadCustomerOrders();
+  renderOrderDetail();
+}
+
+// نفس قاعدة النجوم: نجمة ١ على اليمين مطفية، ونجمة ٥ على الشمال.
+function mineStarsHtml(stars) {
+  const n = Math.max(0, Math.min(5, Number(stars) || 0));
+  return `<span class="step-mine-stars" dir="rtl" aria-label="${n} من 5 نجوم"><span class="is-off">${'★'.repeat(5 - n)}</span><span class="is-on">${'★'.repeat(n)}</span></span>`;
+}
+
+async function stepPanelHtml(order, i) {
+  // الخانة الأولى «تم الطلب» محتواها كارت بيانات الطلب نفسه.
+  if (i === 0) return orderFieldsCardHtml(order);
+  const rows = await stepPanelRows(order, i).catch(() => []);
+  if (i === 1 && !rows.length) return '<p class="muted">لسه مفيش عروض على الطلب ده.</p>';
+  if (i === 2 && !rows.length) return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
+  if (i === 3 && !rows.length) return '<p class="muted">الطلب لسه ما اتقفلش.</p>';
+  // الخانة التالتة: كل بيان في مربع 3D لوحده.
+  return stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
+}
+
+async function toggleStepPanel(i) {
+  const panel = $('#step-panel');
+  const order = (customerOrders || []).find((o) => o.id === detailOrderId);
+  if (!panel || !order) return;
+  const request = ++stepPanelRequest;
+  // الخانات هي اللي بتبدّل المحتوى، فمفيش قفل: الضغط على خانة بيفتح محتواها دايماً.
+  detailOpenStep = i;
+  document.querySelectorAll('#order-detail-body .steps.is-tap .step').forEach((btn) => {
+    const expanded = Number(btn.dataset.step) === detailOpenStep;
+    btn.classList.toggle('is-open', expanded);
+    btn.setAttribute('aria-expanded', String(expanded));
+  });
+  panel.style.setProperty('--step-pointer', `${12.5 + 25 * i}%`);
+  panel.classList.remove('hidden');
+  panel.innerHTML = '';
+  const loadingTimer = setTimeout(() => {
+    if (request === stepPanelRequest && panel.isConnected && !panel.firstChild) {
+      panel.innerHTML = '<p class="muted">بيتحمّل...</p>';
+    }
+  }, 150);
+  const html = await stepPanelHtml(order, i);
+  clearTimeout(loadingTimer);
+  if (request === stepPanelRequest && panel.isConnected) panel.innerHTML = html;
+}
+
+// v320 — كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
+function orderFieldsCardHtml(order) {
+  const names = customerOrderNames || {};
+  const technician = order.technician_id ? names[order.technician_id] : null;
+  const canCancel = order.status === 'open';
+  return `<div id="order-details-box">
+    <article class="card">
+      ${answersHtml(order)}
+      ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
+      <ul class="meta">
+        <li><b>العنوان:</b> ${esc(order.address)}</li>
+        ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
+        <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
+        ${technician ? `<li><b>الفني:</b> ${esc(technician.full_name)}${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
+      </ul>
+      ${photosHtml(order)}
+      ${timelineHtml(order)}
+      ${order.status === 'done' && order.technician_id ? ratingHtml(order) : ''}
+      ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
+    </article>
+  </div>`;
 }
 
 function renderOrderDetail() {
@@ -562,38 +1021,19 @@ function renderOrderDetail() {
   const no = idx >= 0 ? `(${idx + 1})` : '';
   const offers = offerCountsCache[order.id] || 0;
   const cancelled = order.status === 'cancelled';
-  const activeTab = document.querySelector('[data-order-tab].is-on')?.dataset?.orderTab || 'offers';
   box.innerHTML = `
   <article class="card order-head-card">
     <div class="order-head-top">
       <strong>${esc(orderTitle(order))}</strong>
       <span class="order-num-pill">رقم الطلب ${esc(no)}</span>
     </div>
-    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offers)}
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : `${stepsHtml(order, offers, true)}<div class="step-panel hidden" id="step-panel" aria-live="polite"></div>`}
   </article>
-  <div class="seg">
-    <button class="seg-btn is-on" data-order-tab="offers" type="button" id="seg-offers">عروض الفنيين</button>
-    <button class="seg-btn" data-order-tab="details" type="button">تفاصيل الطلب</button>
-  </div>
-  <div id="order-offers-box" class="offers-box"></div>
-  <div id="order-details-box" class="hidden">
-    <article class="card">
-      ${answersHtml(order)}
-      ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
-      <ul class="meta">
-        <li><b>العنوان:</b> ${esc(order.address)}</li>
-        ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
-        <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
-        ${technician ? `<li><b>الفني:</b> ${esc(technician.full_name)}${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
-      </ul>
-      ${photosHtml(order)}
-      ${timelineHtml(order)}
-      ${order.status === 'done' && order.technician_id ? ratingHtml(order) : ''}
-      ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
-    </article>
-  </div>`;
-  setOrderTab(activeTab);
-  loadOrderOffers(order.id).catch(() => {});
+  ${cancelled ? orderFieldsCardHtml(order) : ''}`;
+  box.querySelectorAll('.steps.is-tap .step').forEach((btn) => {
+    btn.addEventListener('click', () => toggleStepPanel(Number(btn.dataset.step)));
+  });
+  if (detailOpenStep >= 0) { const keep = detailOpenStep; detailOpenStep = -1; toggleStepPanel(keep); }
   loadOfferTimes(order.id).then((got) => {
     if (got && detailOrderId === order.id) renderOrderDetail();
   }).catch(() => {});
@@ -615,85 +1055,13 @@ async function loadOfferCounts(orderIds) {
   return out;
 }
 
-function setOrderTab(tab) {
-  document.querySelectorAll('[data-order-tab]').forEach((btn) => {
-    btn.classList.toggle('is-on', btn.dataset.orderTab === tab);
-  });
-  const offersBox = $('#order-offers-box');
-  const detailsBox = $('#order-details-box');
-  if (offersBox) offersBox.classList.toggle('hidden', tab !== 'offers');
-  if (detailsBox) detailsBox.classList.toggle('hidden', tab !== 'details');
-}
-
-async function loadTechRatings(ids) {
-  const unique = [...new Set((ids || []).filter(Boolean))];
-  if (!unique.length) return {};
-  const { data, error } = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
-  if (error) return {};
-  const acc = {};
-  (data || []).forEach((r) => {
-    const cur = acc[r.technician_id] || { sum: 0, count: 0 };
-    cur.sum += Number(r.stars) || 0;
-    cur.count += 1;
-    acc[r.technician_id] = cur;
-  });
-  const out = {};
-  Object.entries(acc).forEach(([k, v]) => { out[k] = { avg: v.sum / v.count, count: v.count }; });
-  return out;
-}
-
-function offerCardHtml(offer, tech, rate) {
-  const name = tech && tech.full_name ? tech.full_name : 'فني';
-  const specs = Array.isArray(tech && tech.specialties) ? tech.specialties.slice(0, 2).map((k) => categoryLabel(k)).filter(Boolean) : [];
-  return `
-  <article class="card offer-card">
-    <div class="offer-top">
-      <span class="offer-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5a4.6 4.6 0 0 0-5.9 5.9L3.5 14.5l6 6 5.1-5.1a4.6 4.6 0 0 0 5.9-5.9l-2.9 2.9-2.6-2.6z"/></svg></span>
-      <div class="offer-who">
-        <strong>${esc(name)}${rate ? `<span class="offer-stars">★ ${rate.avg.toFixed(1)}</span>` : ''}</strong>
-        ${specs.length ? `<span class="offer-area">${esc(specs.join(' · '))}</span>` : ''}
-      </div>
-      <span class="offer-price">${esc(fmtPrice(offer.price))} ج.م</span>
-    </div>
-    ${offer.note ? `<p class="offer-note">ملاحظة: ${esc(offer.note)}</p>` : ''}
-    ${offer.arrival ? `<p class="offer-note">الوصول: ${esc(offer.arrival)}</p>` : ''}
-    <div class="offer-call">
-      <button class="offer-accept" data-offer-choose="${esc(offer.id)}" type="button">قبول العرض</button>
-    </div>
-  </article>`;
-}
-
-async function loadOrderOffers(orderId) {
-  const box = $('#order-offers-box');
-  if (!box) return;
-  const seg = $('#seg-offers');
-  box.innerHTML = '<p class="muted">بيتحمّل العروض...</p>';
-  const { data, error } = await supabase
-    .from('order_offers')
-    .select('id,price,arrival,note,created_at,status,technician_id')
-    .eq('order_id', orderId)
-    .eq('status', 'pending')
-    .order('created_at', { ascending: true });
-  if (error) {
-    box.innerHTML = '';
-    if (seg) seg.textContent = 'عروض الفنيين';
-    return;
-  }
-  if (seg) seg.textContent = data.length ? `عروض الفنيين (${data.length})` : 'عروض الفنيين';
-  if (!data.length) {
-    box.innerHTML = '<div class="empty">لسه مفيش عروض على الطلب ده. هنبلغك أول ما فني يبعت عرض.</div>';
-    return;
-  }
-  const ids = data.map((o) => o.technician_id);
-  const techs = await loadOfferTechs(ids);
-  const rates = await loadTechRatings(ids);
-  box.innerHTML = data.map((o) => offerCardHtml(o, techs[o.technician_id], rates[o.technician_id])).join('');
-}
-
 async function loadOfferTechs(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length) return {};
-  const { data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties').in('id', unique);
+  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties, governorate_id, area_id').in('id', unique);
+  if (error && /governorate_id|area_id/.test(String(error.message || ''))) {
+    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, specialties').in('id', unique));
+  }
   if (error) return {};
   return Object.fromEntries((data || []).map((row) => [row.id, row]));
 }
@@ -725,10 +1093,19 @@ async function chooseOffer(offerId, button) {
 }
 
 function onOfferClick(event) {
-  const tabBtn = event.target.closest('[data-order-tab]');
-  if (tabBtn) { setOrderTab(tabBtn.dataset.orderTab); return; }
+  const techBtn = event.target.closest('[data-tech-open]');
+  if (techBtn) { openTechSheet(techBtn.dataset.techOpen); return; }
   const callBtn = event.target.closest('[data-offer-call]');
   if (callBtn) { assignFromCall(callBtn.dataset.offerCall); return; }
+  const visitBtn = event.target.closest('[data-visit-day]');
+  if (visitBtn) {
+    const wrap = visitBtn.closest('[data-visit-choice]');
+    if (wrap) {
+      wrap.dataset.visitDay = visitBtn.dataset.visitDay === '1' ? '1' : '0';
+      wrap.querySelectorAll('[data-visit-day]').forEach((b) => b.classList.toggle('is-on', b === visitBtn));
+    }
+    return;
+  }
   const newBtn = event.target.closest('[data-offer-new], [data-offer-edit]');
   if (newBtn) {
     const id = newBtn.dataset.offerNew || newBtn.dataset.offerEdit;
@@ -754,6 +1131,8 @@ function onOfferClick(event) {
   if (saveBtn) { saveOffer(saveBtn.dataset.offerSave, saveBtn); return; }
   const withBtn = event.target.closest('[data-offer-withdraw]');
   if (withBtn) { withdrawOffer(withBtn.dataset.offerWithdraw, withBtn); return; }
+  const rejectBtn = event.target.closest('[data-offer-reject]');
+  if (rejectBtn) { rejectOffer(rejectBtn.dataset.offerReject, rejectBtn); return; }
   const chooseBtn = event.target.closest('[data-offer-choose]');
   if (chooseBtn) { chooseOffer(chooseBtn.dataset.offerChoose, chooseBtn); }
 }
@@ -2570,17 +2949,28 @@ function fmtPrice(v) {
   return n % 1 === 0 ? String(n) : n.toFixed(2);
 }
 
+// v322 — مفيش اختيار افتراضي: الفني لازم يختار يوم، والمكتوب هو اللي بيتحفظ.
+// لما يعدّل عرض قديم، يوم العرض نفسه هو اللي بيتعلّم عليه.
+function visitChoiceDefault(mine) {
+  const iso = String((mine && mine.visit_date) || '').slice(0, 10);
+  if (!iso) return '';
+  if (iso === isoDay(dayAt(0))) return '0';
+  if (iso === isoDay(dayAt(1))) return '1';
+  return '';
+}
+
 function offerFormHtml(order, mine) {
   const id = esc(order.id);
   return `
     <div class="offer-form hidden" data-offer-form="${id}">
-      <div class="offer-grid">
-        <label class="field"><span class="field-label">السعر (جنيه)</span>
-          <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
-        </label>
-        <label class="field"><span class="field-label">مدة الوصول</span>
-          <input type="text" data-offer-arrival maxlength="40" value="${mine && mine.arrival ? esc(mine.arrival) : ''}" placeholder="بعد ساعة">
-        </label>
+      <label class="field"><span class="field-label">السعر (جنيه)</span>
+        <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
+      </label>
+      <div class="field"><span class="field-label">الموعد</span>
+        <div class="visit-choice" data-visit-choice data-visit-day="${visitChoiceDefault(mine)}">
+          <button class="visit-btn${visitChoiceDefault(mine) === '0' ? ' is-on' : ''}" data-visit-day="0" type="button">${esc(visitChoiceLabel(0))}</button>
+          <button class="visit-btn${visitChoiceDefault(mine) === '1' ? ' is-on' : ''}" data-visit-day="1" type="button">${esc(visitChoiceLabel(1))}</button>
+        </div>
       </div>
       <label class="field"><span class="field-label">كلمة للعميل (اختياري)</span>
         <textarea rows="2" data-offer-note maxlength="200" placeholder="مثال: هجيب معايا كابل جديد">${mine && mine.note ? esc(mine.note) : ''}</textarea>
@@ -2601,7 +2991,7 @@ function offerMineHtml(order, mine) {
   return `
     <div class="offer-mine">
       <div class="offer-mine-top">
-        <span>عرضك: <b>${esc(fmtPrice(mine.price))} جنيه</b>${mine.arrival ? ` — ${esc(mine.arrival)}` : ''}</span>
+        <span>عرضك: <b>${esc(fmtPrice(mine.price))} جنيه</b>${visitLabel(mine.visit_date) ? ` — ${esc(visitLabel(mine.visit_date))}` : ''}</span>
         <span class="offer-state">${state}</span>
       </div>
       ${mine.status === 'pending' ? `<div class="card-actions">
@@ -2708,7 +3098,7 @@ async function loadTechOffers(orderIds) {
   if (!profile || !orderIds || !orderIds.length) return;
   const { data, error } = await supabase
     .from('order_offers')
-    .select('id,order_id,price,arrival,note,status')
+    .select('id,order_id,price,note,status,visit_date')
     .eq('technician_id', profile.id)
     .in('order_id', orderIds);
   if (error) return;
@@ -2726,26 +3116,38 @@ async function saveOffer(orderId, button) {
   if (!form) return;
   const errBox = form.querySelector('[data-offer-error]');
   const priceEl = form.querySelector('[data-offer-price]');
-  const arrivalEl = form.querySelector('[data-offer-arrival]');
   const noteEl = form.querySelector('[data-offer-note]');
+  const choiceEl = form.querySelector('[data-visit-choice]');
   const price = Number(String(priceEl.value).replace(/[^0-9.]/g, ''));
-  const arrival = arrivalEl.value.trim();
+  const pickedDay = choiceEl ? String(choiceEl.dataset.visitDay || '') : '';
+  const visitDay = pickedDay === '1' ? 1 : (pickedDay === '0' ? 0 : null);
   const note = noteEl.value.trim();
   setErr(errBox, '');
   if (!price || price <= 0) {
     setErr(errBox, 'اكتب السعر اللي هتاخده.');
     return;
   }
+  if (visitDay === null) {
+    setErr(errBox, 'اختار الموعد: النهارده ولا بكرة.');
+    return;
+  }
   button.disabled = true;
-  const { error } = await supabase.from('order_offers').upsert({
+  const payload = {
     order_id: orderId,
     technician_id: profile.id,
     price,
-    arrival: arrival || null,
     note: note || null,
     status: 'pending',
+    visit_date: visitDateFor(visitDay),
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'order_id,technician_id' });
+  };
+  let { error } = await supabase.from('order_offers').upsert(payload, { onConflict: 'order_id,technician_id' });
+  if (error && isMissingVisitColumn(error)) {
+    // العمود لسه مش متضاف: العرض يتبعت عادي من غير الموعد.
+    const withoutVisit = { ...payload };
+    delete withoutVisit.visit_date;
+    ({ error } = await supabase.from('order_offers').upsert(withoutVisit, { onConflict: 'order_id,technician_id' }));
+  }
   button.disabled = false;
   if (error) {
     setErr(errBox, mapError(error));
@@ -4280,7 +4682,17 @@ function wireEvents() {
 
     const starBtn = event.target.closest('[data-rate]');
     if (starBtn) {
-      rateOrder(starBtn.dataset.order, Number(starBtn.dataset.rate), starBtn);
+      selectRating(starBtn);
+      return;
+    }
+
+    const rateSend = event.target.closest('[data-rating-send]');
+    if (rateSend) {
+      const box = rateSend.closest('.rating-box');
+      const stars = Number(box?.dataset.selected || 0);
+      if (!stars) return;
+      const noteEl = box.querySelector('[data-rating-note]');
+      rateOrder(rateSend.dataset.ratingSend, stars, noteEl ? noteEl.value : '', rateSend);
       return;
     }
 
