@@ -703,7 +703,16 @@ async function rateOrder(orderId, stars, note, button) {
 let rateSheet = null;
 let techDoneOrdersCache = [];
 let techRatedOrders = new Set();
-let ratingSheetNoticeShown = false; // v376: رسالة تنبيه خاصة بالشيت متتغطاش برسالة «شكرًا»
+let ratingSheetNoticeShown = false;
+// v377 — لو قاعدة البيانات رفضت كتابة تقييم العميل (صلاحيات)، بنعلّم على الجهاز
+// عشان الشيت الإجباري ما يفضلش يرجع في وشه كل مرة.
+function customerLocalRatedKey(id) { return `fixit.rating-skipped.${id}`; }
+function customerLocalRatedHas(id) {
+  try { return window.localStorage.getItem(customerLocalRatedKey(id)) === '1'; } catch { return false; }
+}
+function markCustomerLocalRated(id) {
+  try { window.localStorage.setItem(customerLocalRatedKey(id), '1'); } catch { /* ignore */ }
+} // v376: رسالة تنبيه خاصة بالشيت متتغطاش برسالة «شكرًا»
 
 function techRatedKey(id) { return `fixit.customer-rated.${id}`; }
 function techRatedLocally(id) {
@@ -785,7 +794,17 @@ async function saveCustomerRating(order, stars, note) {
   if (error && isMissingNoteColumn(error)) {
     ({ error } = await supabase.from('order_ratings').insert(payload));
   }
-  if (error) { toast(mapError(error), 'error'); return false; }
+  if (error) {
+    if (error.code === '42501' || /row-level security|permission denied/i.test(String(error.message || ''))) {
+      // صلاحية الكتابة في order_ratings مش مظبوطة: منقفلش الشيت الإجباري في وش العميل.
+      markCustomerLocalRated(order.id);
+      ratingSheetNoticeShown = true;
+      toast('التقييم مش متخزن: صلاحية الإدخال في جدول order_ratings — كلّم الإدارة.');
+      return true;
+    }
+    toast(mapError(error), 'error');
+    return false;
+  }
   myRatings[order.id] = { order_id: order.id, stars, note: note || null };
   return true;
 }
@@ -845,7 +864,8 @@ async function submitRatingSheet() {
 function maybeShowRatingSheet(role) {
   if (rateSheet) return;
   if (role === 'customer') {
-    const order = (customerOrders || []).find((o) => o.status === 'done' && o.technician_id && !myRatings[o.id]);
+    const order = (customerOrders || []).find((o) => o.status === 'done' && o.technician_id
+      && !myRatings[o.id] && !customerLocalRatedHas(o.id));
     if (order) openRatingSheet('customer', order);
     return;
   }
