@@ -3577,15 +3577,20 @@ function techOrderDetailRows(order) {
 // v342 — محتوى صفحة «تفاصيل الطلب»: صف 3D لكل تفصيلة + عرض الفني وأزراره
 function techOrderDetailHtml(order) {
   const mine = techOffers[order.id];
-  return `${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
+  // v354 — طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
+  // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
+  return `<article class="card tech-detail-card">
+  <h3 class="tech-detail-title">بيانات الطلب</h3>
+  ${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
   ${photosHtml(order)}
-  <article class="card tech-detail-offer">
+  <div class="tech-detail-offer">
     ${offerMineHtml(order, mine)}
     ${mine && mine.status !== 'withdrawn'
       ? ''
       : `<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`}
     ${offerFormHtml(order, mine && mine.status === 'pending' ? mine : null)}
-  </article>`;
+  </div>
+</article>`;
 }
 
 let techDetailOrderId = '';

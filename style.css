@@ -15,7 +15,7 @@
   --brand: #0a4fd0;
   --brand-dark: #002f8f;
   --brand-soft: #e3eeff;
-  --accent: #4f9bff;
+  --accent: #1a63e0;
   --accent-dark: #1a63e0;
   --gold: #e2a91c;
   --hot: #ff2d6b;
@@ -1193,10 +1193,10 @@ html.dark {
   --text: #eaf4ff;
   --muted: #93b4e0;
   --line: #0c3a86;
-  --brand: #4f9bff;
+  --brand: #1a63e0;
   --brand-dark: #1a63e0;
   --brand-soft: #062a55;
-  --accent: #4f9bff;
+  --accent: #1a63e0;
   --accent-dark: #12489e;
   --gold: #f0c04a;
   --hot: #ff2d6b;
@@ -1243,10 +1243,10 @@ html.dark .home-card:active {
     0 1px 0 #00113a;
 }
 html.dark .home-card .home-ico {
-  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  background: linear-gradient(150deg, #0a4fd0 0%, #1a63e0 100%);
   color: #001030;
   border-color: transparent;
-  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -2px 0 rgba(0,0,0,.25) inset, 0 8px 16px -8px #4f9bff;
+  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -2px 0 rgba(0,0,0,.25) inset, 0 8px 16px -8px #1a63e0;
 }
 html.dark .home-card.is-primary { border-color: #1560b8; }
 html.dark .admin-count { background: #0f2a33; color: #8ec2ff; }
@@ -1267,17 +1267,17 @@ html.dark .chart-tab.active { background: #0a4fd0; border-color: #0a4fd0; color:
 html.dark .chip.is-on { background: #0a4fd0; border-color: #0a4fd0; color: #fff; }
 
 html.dark .nav-btn .nav-ico {
-  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  background: linear-gradient(150deg, #0a4fd0 0%, #1a63e0 100%);
   border-color: transparent;
   color: #001030;
-  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -3px 0 rgba(0,0,0,.25) inset, 0 10px 20px -10px #4f9bff;
+  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -3px 0 rgba(0,0,0,.25) inset, 0 10px 20px -10px #1a63e0;
 }
 html.dark .nav-btn.is-active .nav-ico,
 html.dark .nav-btn.nav-home .nav-ico {
-  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  background: linear-gradient(150deg, #0a4fd0 0%, #1a63e0 100%);
   border-color: transparent;
   color: #001030;
-  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -3px 0 rgba(0,0,0,.25) inset, 0 12px 22px -10px #4f9bff;
+  box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -3px 0 rgba(0,0,0,.25) inset, 0 12px 22px -10px #1a63e0;
 }
 html.dark .nav-btn.nav-home .nav-ico { border: 3px solid var(--card); }
 html.dark .account-card {
@@ -2251,8 +2251,8 @@ html.dark .dish-chips .chip {
   box-shadow: none;
 }
 html.dark .dish-chips .chip.is-on {
-  background: #4f9bff;
-  border-color: #4f9bff;
+  background: #1a63e0;
+  border-color: #1a63e0;
   color: #04121f;
   box-shadow: 0 4px 12px rgba(47, 220, 240, .25);
 }
@@ -2290,9 +2290,9 @@ html.dark .file-note {
 .photo-ico { flex: 0 0 auto; color: var(--brand, #0a4fd0); display: inline-flex; }
 .photo-ico svg { width: 22px; height: 22px; }
 html.dark .photo-row { background: #0b2350; border-color: #17376e; }
-html.dark .photo-pill { background: #4f9bff; color: #04121f; }
+html.dark .photo-pill { background: #1a63e0; color: #04121f; }
 html.dark .photo-hint { color: #a8c4e6; }
-html.dark .photo-ico { color: #4f9bff; }
+html.dark .photo-ico { color: #1a63e0; }
 .dish-other { margin: -.4rem 0 1rem; }
 
 /* ===== شرائح 3d ===== */
@@ -2321,7 +2321,7 @@ html.dark .dish-chips .chip {
 }
 html.dark .dish-chips .chip.is-on {
   background: linear-gradient(180deg, #7ab6ff, #1a63e0);
-  border-color: #4f9bff;
+  border-color: #1a63e0;
   color: #04121f;
   box-shadow: 0 3px 10px rgba(47, 220, 240, .32), inset 0 1px 0 rgba(255, 255, 255, .55);
 }
@@ -2373,7 +2373,7 @@ html.dark .photo-pick .photo-row {
   font-size: .95rem; line-height: 1;
 }
 html.dark .mini-btn {
-  background: #0b2350; border-color: #4f9bff; color: #4f9bff;
+  background: #0b2350; border-color: #1a63e0; color: #1a63e0;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 html.dark .mini-x { background: #3a0f16; border-color: #6b1f2b; color: #ff9aa8; }
@@ -2453,7 +2453,7 @@ html.dark .ok-ico { color: #8ec2ff; }
 html.dark .ok-text b { color: #eaf3ff; }
 html.dark .ok-text small { color: #c9e2ff; }
 html.dark .ok-pill {
-  background: linear-gradient(180deg, #4f9bff, #1560c9);
+  background: linear-gradient(180deg, #1a63e0, #1560c9);
   border-color: #8ec2ff;
   color: #eaf3ff;
   box-shadow: 0 2px 5px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .07);
@@ -2463,7 +2463,7 @@ html.dark .ok-row .mini-x {
 }
 html.dark .geo-coords { color: #8ec2ff; }
 html.dark .geo-coords #geo-latlng { color: #c9e2ff; }
-html.dark .geo-coords a { color: #4f9bff; }
+html.dark .geo-coords a { color: #1a63e0; }
 .dish-chips .dish-other {
   flex: 0 0 100%;
   margin: .1rem 0 .35rem;
@@ -2591,8 +2591,8 @@ html.dark .pick-wide {
   color: #dbe9ff;
   box-shadow: 0 2px 5px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .07);
 }
-html.dark .pick-ico { color: #4f9bff; }
-.pick-sheet-ico { display: inline-flex; color: #4f9bff; }
+html.dark .pick-ico { color: #1a63e0; }
+.pick-sheet-ico { display: inline-flex; color: #1a63e0; }
 .pick-sheet-ico svg { width: 22px; height: 22px; }
 
 /* مسافة بين زر اللوكيشن والمحافظة */
@@ -2687,7 +2687,7 @@ html.dark .mini-btn {
   cursor: pointer;
 }
 .photo-sheet-btn:active { background: #1b3050; }
-.photo-sheet-ico { display: inline-flex; color: #4f9bff; }
+.photo-sheet-ico { display: inline-flex; color: #1a63e0; }
 .photo-sheet-ico svg { width: 22px; height: 22px; }
 
 /* صف "إبعت صورة للمشكلة" زي القديم */
@@ -2713,7 +2713,7 @@ html.dark .mini-btn {
   place-items: center;
   width: 40px;
   height: 40px;
-  color: #4f9bff;
+  color: #1a63e0;
   background: #16273d;
   border: 1px solid #1f3a5e;
   border-radius: 12px;
@@ -3036,7 +3036,7 @@ html.dark .ok-thumb {
 }
 
 html.dark .ok-pill {
-  background: linear-gradient(180deg, #a8d4ff 0%, #4f9bff 45%, #1560c9 100%);
+  background: linear-gradient(180deg, #a8d4ff 0%, #1a63e0 45%, #1560c9 100%);
   border: 1px solid #cfe6ff;
   color: #04122e;
   box-shadow: 0 4px 0 #0a3fa8, 0 8px 16px rgba(0, 0, 0, .50), inset 0 2px 0 rgba(255, 255, 255, .75), inset 0 -2px 0 rgba(0, 0, 0, .20);
@@ -3052,7 +3052,7 @@ html.dark .ok-row .mini-x {
   color: #ff9ab3;
 }
 
-html.dark .geo-coords { color: #4f9bff; }
+html.dark .geo-coords { color: #1a63e0; }
 html.dark .geo-coords #geo-latlng { color: #9dc4ff; }
 
 /* احتياطي: لو js ما خبّاش الزر، css يخبيه طالما صف «تم …» ظاهر */
@@ -3071,7 +3071,7 @@ html.dark .dish-chips .chip:active {
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, .5);
 }
 html.dark .dish-chips .chip.is-on {
-  background: linear-gradient(180deg, #4f9bff 0%, #0a4fd0 100%);
+  background: linear-gradient(180deg, #1a63e0 0%, #0a4fd0 100%);
   border-color: #8ec2ff;
   color: #ffffff;
   font-weight: 800;
@@ -3103,7 +3103,7 @@ html.dark .time-pick:focus,
 html.dark .time-pick:active {
   background: linear-gradient(180deg, #1d4fa8 0%, #0a4fd0 100%);
   border-color: #8ec2ff;
-  box-shadow: 0 0 0 3px rgba(79, 155, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .18);
+  box-shadow: 0 0 0 3px rgba(26, 99, 224, .22), inset 0 1px 0 rgba(255, 255, 255, .18);
   outline: none;
 }
 html.dark input::placeholder,
@@ -3139,7 +3139,7 @@ html.dark .ok-text small { color: #c9e2ff; }
 
 /* زر تغيير / تحديث: 3d أزرق */
 html.dark .ok-pill {
-  background: linear-gradient(180deg, #a8d4ff 0%, #4f9bff 45%, #1560c9 100%);
+  background: linear-gradient(180deg, #a8d4ff 0%, #1a63e0 45%, #1560c9 100%);
   border: 1px solid #cfe6ff;
   color: #04122e;
   text-shadow: 0 1px 0 rgba(255, 255, 255, .40);
@@ -3169,7 +3169,7 @@ html.dark .geo-coords #geo-latlng { color: #9dc4ff; }
 
 /* زر إتمام الطلب أزرق 3d زي باقي الصفحة */
 html.dark .btn-go {
-  background: linear-gradient(180deg, #4f9bff 0%, #0a4fd0 100%);
+  background: linear-gradient(180deg, #1a63e0 0%, #0a4fd0 100%);
   border-color: #8ec2ff;
   color: #fff;
   box-shadow:
@@ -3210,7 +3210,7 @@ html.dark .btn-go:active {
 .ok-text b { color: #0b3f9e; }
 .ok-text small { color: #4a6b9c; }
 .ok-pill {
-  background: linear-gradient(180deg, #a8d4ff 0%, #4f9bff 45%, #1560c9 100%);
+  background: linear-gradient(180deg, #a8d4ff 0%, #1a63e0 45%, #1560c9 100%);
   border: 1px solid #8ec2ff;
   color: #04122e;
   text-shadow: 0 1px 0 rgba(255, 255, 255, .40);
@@ -3224,7 +3224,7 @@ html.dark .btn-go:active {
 
 /* زر إتمام الطلب أزرق */
 .btn-go {
-  background: linear-gradient(180deg, #4f9bff 0%, #0a4fd0 100%);
+  background: linear-gradient(180deg, #1a63e0 0%, #0a4fd0 100%);
   border-color: #0a4fd0;
   color: #fff;
   box-shadow: 0 3px 0 #083a94, 0 8px 16px rgba(10, 79, 208, .28), inset 0 1px 0 rgba(255, 255, 255, .45);
@@ -3245,7 +3245,7 @@ html.dark .btn-go:active {
 }
 html.dark .mini-x,
 html.dark .ok-row .mini-x {
-  background: linear-gradient(180deg, #4f9bff 0%, #1560c9 100%);
+  background: linear-gradient(180deg, #1a63e0 0%, #1560c9 100%);
   border-color: #8ec2ff;
   color: #ffffff;
   box-shadow: 0 3px 0 #0a3fa8, 0 6px 12px rgba(0, 0, 0, .40), inset 0 1px 0 rgba(255, 255, 255, .45);
@@ -3304,7 +3304,7 @@ html.dark .ok-row .mini-x:active {
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
 .bottom-nav::after {
-  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%234f9bff%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%239cc9ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%234f9bff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%277%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
+  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%231a63e0%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%239cc9ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%231a63e0%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%277%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
   background-size: 100% 100%;
   -webkit-mask-image: none; mask-image: none;
 }
@@ -3325,7 +3325,7 @@ html.dark .ok-row .mini-x:active {
   z-index: 1;
 }
 .bottom-nav::after {
-  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%234f9bff%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%23d6ecff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%234f9bff%27%2F%3E%3C%2FlinearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%2716%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
+  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%231a63e0%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%23d6ecff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%231a63e0%27%2F%3E%3C%2FlinearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%2716%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
   background-size: 100% 100%;
   -webkit-mask-image: none; mask-image: none;
   filter: drop-shadow(0 0 5px rgba(150, 200, 255, .5));
@@ -3354,13 +3354,13 @@ html:not(.dark) .bottom-nav::before {
 
 /* =====================  v233 — أيقونات التخصصات بنفس نور أيقونات الشريط السفلي  ===================== */
 html.dark .spec-ico {
-  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  background: linear-gradient(150deg, #1a63e0 0%, #2f7ff0 100%);
   color: #ffffff;
   border-color: rgba(255, 255, 255, .35);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .55),
     inset 0 -2px 0 rgba(0, 0, 0, .18),
-    0 8px 16px -8px #4f9bff,
+    0 8px 16px -8px #1a63e0,
     0 0 0 1px rgba(120, 180, 255, .18);
 }
 html.dark .spec-tile.is-soon .spec-ico {
@@ -3391,13 +3391,13 @@ html.dark .home-card .home-ico,
 html.dark .dash-row .home-ico,
 html.dark .pick-icon,
 html.dark .spec-ico {
-  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  background: linear-gradient(150deg, #1a63e0 0%, #2f7ff0 100%);
   color: #ffffff;
   border-color: rgba(255, 255, 255, .35);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .55),
     inset 0 -2px 0 rgba(0, 0, 0, .18),
-    0 8px 16px -8px #4f9bff,
+    0 8px 16px -8px #1a63e0,
     0 0 0 1px rgba(120, 180, 255, .18);
 }
 html.dark .home-card .home-ico svg,
@@ -3410,13 +3410,13 @@ html.dark .spec-ico svg {
 
 /* =====================  v238 — دائرة صيانة/تركيب بنفس أزرق الأيقونات مع نفس رسمة اللوجو  ===================== */
 html.dark .pick-icon {
-  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  background: linear-gradient(150deg, #1a63e0 0%, #2f7ff0 100%);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, .35);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .55),
     inset 0 -2px 0 rgba(0, 0, 0, .18),
-    0 8px 16px -8px #4f9bff,
+    0 8px 16px -8px #1a63e0,
     0 0 0 1px rgba(120, 180, 255, .18);
 }
 html.dark .pick-icon svg { color: #ffffff; }
@@ -3426,13 +3426,13 @@ html.dark .spec-ico,
 html.dark .home-card .home-ico,
 html.dark .dash-row .home-ico,
 html.dark .pick-icon {
-  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  background: linear-gradient(150deg, #0a4fd0 0%, #1a63e0 100%);
   border-color: transparent;
   color: #001030;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, .35) inset,
     0 -3px 0 rgba(0, 0, 0, .25) inset,
-    0 10px 20px -10px #4f9bff;
+    0 10px 20px -10px #1a63e0;
 }
 html.dark .spec-ico svg,
 html.dark .home-card .home-ico svg,
@@ -3456,14 +3456,14 @@ html.dark .home-card {
 
 /* =====================  v240 — نظام أيقونات واحد في كل التطبيق  ===================== */
 :root {
-  --ico-grad: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  --ico-grad: linear-gradient(150deg, #0a4fd0 0%, #1a63e0 100%);
   --ico-ink: #001030;
-  --ico-line: #4f9bff;
+  --ico-line: #1a63e0;
   --ico-panel: #001964;
   --ico-coin-shadow:
     0 1px 0 rgba(255, 255, 255, .35) inset,
     0 -3px 0 rgba(0, 0, 0, .25) inset,
-    0 10px 20px -10px #4f9bff;
+    0 10px 20px -10px #1a63e0;
 }
 
 /* ١) كل أيقونة جوّه دايرة أو مربع = نفس عملة الشريط السفلي */
@@ -3577,7 +3577,7 @@ html.dark .ok-pill {
   box-shadow:
     0 1px 0 rgba(255, 255, 255, .35) inset,
     0 -2px 0 rgba(0, 0, 0, .18) inset,
-    0 8px 14px -8px #4f9bff !important;
+    0 8px 14px -8px #1a63e0 !important;
 }
 .ok-row .mini-x,
 .mini-x,
@@ -3591,8 +3591,8 @@ html.dark .mini-x {
 html.dark .ok-row .mini-x,
 html.dark .mini-x {
   background: #0b2350 !important;
-  border-color: #4f9bff !important;
-  color: #4f9bff !important;
+  border-color: #1a63e0 !important;
+  color: #1a63e0 !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06) !important;
 }
 html.dark .ok-row .ok-pill,
@@ -3695,8 +3695,8 @@ html.dark body:not(.on-home) #topbar:not(.hidden)::after {
   box-shadow:
     0 1px 0 rgba(255, 255, 255, .50) inset,
     0 -3px 0 rgba(0, 0, 0, .22) inset,
-    0 10px 22px -8px #4f9bff,
-    0 0 24px rgba(79, 155, 255, .60) !important;
+    0 10px 22px -8px #1a63e0,
+    0 0 24px rgba(26, 99, 224, .60) !important;
 }
 .spec-tile:not(.is-soon) .spec-ico svg {
   color: #001030 !important;
@@ -3870,7 +3870,7 @@ body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bot
 }
 .notif-aud svg { width: 14px; height: 14px; display: block; }
 .notif-aud.is-tech {
-  background: linear-gradient(150deg, #0a4fd0 0%, #4f9bff 100%);
+  background: linear-gradient(150deg, #0a4fd0 0%, #1a63e0 100%);
   color: #fff;
   border-color: transparent;
   box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 4px 10px -6px #0a4fd0;
@@ -4562,9 +4562,9 @@ html.dark #tech-orders-menu .tech-order-row {
 }
 html.dark #cust-orders-menu .tech-order-row .home-ico,
 html.dark #tech-orders-menu .tech-order-row .home-ico {
-  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  background: linear-gradient(150deg, #1a63e0 0%, #2f7ff0 100%);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 8px 16px -8px #4f9bff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 8px 16px -8px #1a63e0;
 }
 html.dark #cust-orders-menu .count-pill,
 html.dark #tech-orders-menu .count-pill {
@@ -4866,13 +4866,13 @@ html.dark .step-offer {
   box-shadow: var(--ico-coin-shadow);
 }
 html.dark .oc-avatar {
-  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  background: linear-gradient(150deg, #1a63e0 0%, #2f7ff0 100%);
   color: #ffffff;
   border-color: rgba(255, 255, 255, .35);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .55),
     inset 0 -2px 0 rgba(0, 0, 0, .18),
-    0 8px 16px -8px #4f9bff,
+    0 8px 16px -8px #1a63e0,
     0 0 0 1px rgba(120, 180, 255, .18);
 }
 .oc-avatar-icon { width: 21px; height: 21px; fill: currentColor; }
@@ -5138,13 +5138,13 @@ html.dark .profile-photo-box {
   box-shadow: var(--ico-coin-shadow);
 }
 html.dark .profile-photo-thumb {
-  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  background: linear-gradient(150deg, #1a63e0 0%, #2f7ff0 100%);
   color: #ffffff;
   border-color: rgba(255, 255, 255, .35);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .55),
     inset 0 -2px 0 rgba(0, 0, 0, .18),
-    0 8px 16px -8px #4f9bff;
+    0 8px 16px -8px #1a63e0;
 }
 .profile-photo-thumb .profile-photo-icon { width: 26px; height: 26px; fill: currentColor; }
 .profile-photo-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -5523,4 +5523,147 @@ html.dark #tech-orders-menu .tech-order-row .count-pill {
   border: 0;
   box-shadow: none;
   color: inherit;
+}
+
+/* v348 — قاعدة الألوان الثابتة على كل القيم والباجات في التطبيق:
+   أي بادج/قيمة كان لونها من برّه البالِت (دهبي، بني، أحمر، أخضر، رمادي) بقت بنفس سطح الخانة
+   اللي هي جوّاها (مفيش تعبئة) وبنفس لون الكتابة --text. المقاس والبادينج زي ما هما بالظبط. */
+.badge-open,
+.badge-accepted,
+.badge-in_progress,
+.badge-done,
+.badge-cancelled,
+html.dark .badge-open,
+html.dark .badge-accepted,
+html.dark .badge-in_progress,
+html.dark .badge-done,
+html.dark .badge-cancelled {
+  background: none;
+  color: var(--text);
+  box-shadow: none;
+}
+.tech-badge,
+.tech-badge.is-active,
+.tech-badge.is-rate,
+.tech-badge.is-none,
+html.dark .tech-badge,
+html.dark .tech-badge.is-active,
+html.dark .tech-badge.is-rate,
+html.dark .tech-badge.is-none {
+  background: none;
+  color: var(--text);
+}
+.step-tech-count[data-status="cancelled"],
+.step-tech-count[data-status="in_progress"],
+.step-tech-count[data-status="done"],
+html.dark .step-tech-count[data-status="cancelled"],
+html.dark .step-tech-count[data-status="in_progress"],
+html.dark .step-tech-count[data-status="done"] {
+  color: var(--text);
+}
+.order-num-pill,
+html.dark .order-num-pill {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--text);
+}
+
+/* v350 — «سجل الطلب» في كارت العميل (دارك): بلون كتابة الصفحة بدل الأزرق الغامق اللي كان 2.09:1 */
+html.dark .timeline summary { color: var(--text); }
+
+/* v354 — تعميم لون الخانة الجديد على البرنامج كله (الوضع الدارك):
+   أي خانة/كارت/صف/إنبت كان باللون الباهت المتدرّج بقى #051a49 بحدود #234684 (1px + حلقة 0.5px = 1.5px)،
+   من غير تدرّج، بلمعة خفيفة فوق، وخلفية الصفحات #051026. الهيدر والـnav واللوجو زي ما هما. */
+html.dark {
+  --bg: #051026;
+  --card: #051a49;
+  --line: #234684;
+  --home-glass-bg: #051a49;
+  --home-glass-border: #234684;
+  --home-glass-edge: #234684;
+  --home-glass-base: #051026;
+}
+html.dark .card,
+html.dark .card:not(.dash-card),
+html.dark .home-card,
+html.dark .dash-row,
+html.dark .area-row,
+html.dark .account-row,
+html.dark .account-card,
+html.dark .tech-order-row,
+html.dark .order-row,
+html.dark .offer-card,
+html.dark .step-list.step-list-boxed li,
+html.dark .empty,
+html.dark .photo-row,
+html.dark .photo-ask,
+html.dark .geo-card,
+html.dark [class*="sheet-card"],
+html.dark [class*="sheet-bar"],
+html.dark .chip:not(.is-on),
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+html.dark textarea,
+html.dark select {
+  background-color: #051a49;
+  background-image: none;
+  border-color: #234684;
+  box-shadow:
+    0 0 0 .5px #234684,
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 6px 12px -8px rgba(0, 0, 0, .55);
+}
+/* الحدود لازم تبقى 1px على أي خانة مفيهاش حدود أصلاً */
+html.dark .home-card,
+html.dark .account-card,
+html.dark .card,
+html.dark [class*="sheet-card"] { border-width: 1px; border-style: solid; }
+
+/* v354 (تكملة) — باقي الكومبوننتس اللي كانت بالتدرّج الباهت (بعضها بـ!important في الأصل) */
+html.dark .order-head-card,
+html.dark #order-details-box .card,
+html.dark .dash-row,
+html.dark .tech-order-row,
+html.dark .account-row,
+html.dark .admin-row,
+html.dark .area-row,
+html.dark .spec-tile,
+html.dark .pick-card,
+html.dark .seg-btn,
+html.dark .acct-tile,
+html.dark .acct-photo-pop,
+html.dark #tech-orders-menu .tech-order-row,
+html.dark #cust-orders-menu .tech-order-row {
+  background-color: #051a49 !important;
+  background-image: none !important;
+  border-color: #234684 !important;
+  box-shadow:
+    0 0 0 .5px #234684,
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 6px 12px -8px rgba(0, 0, 0, .55) !important;
+}
+
+/* v362 — «تفاصيل الطلب» رجعت لشكلها الأصلي زي صورة عمرو بالحرف:
+   الصفوف مستطيل بحواف 14px وحد رفيع شفاف rgba(255,255,255,.12)، من غير تدرّج ولا ظل ولا كبسولة،
+   والأرضية الباهتة بقت أزرق غامق #051a49، ومفيش كارت كبير حوالين الصفوف. */
+html.dark #tech-order-detail-body ul.step-list.step-list-boxed > li {
+  background-color: #051a49 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, .12) !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+html.dark #tech-order-detail-body .tech-detail-card {
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+/* شارة الحالة «بانتظار التنفيذ»: أزرق غامق بحد #3f7ad0 وكتابة بيضا (حلقة 1px عشان المقاس ما يتغيّرش) */
+html.dark #tech-order-detail-body .badge-open {
+  background: #051a49 !important;
+  background-image: none !important;
+  color: #fff !important;
+  box-shadow: inset 0 0 0 1px #3f7ad0 !important;
 }
