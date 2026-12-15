@@ -3540,23 +3540,33 @@ function openOrderCard(order, orderNo) {
 }
 
 // v343 — كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
+// v345 — ترتيب الخانات: العميل → الطلب → الماركة → المشكلة → التردد → الشبكة → اللوكيشن → العنوان → الوقت → اتعمل → الحالة
+const TECH_DETAIL_ANSWER_ORDER = ['brand', 'problem', 'frequency', 'network_name'];
+
 function techOrderDetailRows(order) {
   const rows = [];
   const no = techDetailOrderNo ? `(${esc(String(techDetailOrderNo))}) ` : '';
   rows.push(['العميل', `${no}${esc(order.customer_name || 'عميل')}`]);
   const title = orderTitle(order);
   if (title) rows.push(['الطلب', esc(title)]);
-  Object.entries(order.answers || {}).forEach(([k, v]) => {
-    if (!v || k === 'photo') return;
-    rows.push([FIELD_LABELS[k] || k, esc(String(v))]);
-  });
+  // الـ answers بالترتيب المتفق عليه، وأي حقل تاني بعدهم (من غير اسم العميل لأنه مكرر)
+  const answers = order.answers || {};
+  const used = new Set();
+  const pushAnswer = (key) => {
+    const v = answers[key];
+    used.add(key);
+    if (!v || key === 'photo' || key === 'customer_name') return;
+    rows.push([FIELD_LABELS[key] || key, esc(String(v))]);
+  };
+  TECH_DETAIL_ANSWER_ORDER.forEach(pushAnswer);
+  Object.keys(answers).forEach((key) => { if (!used.has(key)) pushAnswer(key); });
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
+  }
   if (order.address) rows.push(['العنوان', esc(order.address)]);
   if (order.time_from || order.time_to) {
     const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
-  }
-  if (order.lat && order.lng) {
-    rows.push(['اللوكيشن', `<a href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة</a>`]);
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
   // v344 — الحالة آخر خانة، تحت «اتعمل» وفوق كارت العرض

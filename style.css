@@ -5453,3 +5453,23 @@ html.dark .new-dot {
 /* v343 — كارت العرض في صفحة التفاصيل: مفيش خط فاصل فوقه لأنه أول حاجة في الكارت */
 .tech-detail-offer .offer-mine { margin-top: 0; padding-top: 0; border-top: 0; }
 .tech-detail-offer .offer-form { margin-top: .6rem; }
+
+/* v345 — «افتح على الخريطة» شكلها لينك واضح (بنفس أزرق التطبيق --brand) */
+#tech-order-detail-body .tech-map-link {
+  color: var(--brand);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#tech-order-detail-body .tech-map-link:active { opacity: .7; }
+
+/* v346 — كارت الطلب في «الطلبات» عند الفني بقى أصغر شوية (نفس اللون والـ3D) */
+.tech-open-card {
+  padding: .75rem .8rem;
+  margin-bottom: .6rem;
+}
+.tech-open-card .tech-open-name { font-size: .95rem; }
+.tech-open-card .tech-open-toggle {
+  padding: .34rem .65rem;
+  font-size: .8rem;
+}
