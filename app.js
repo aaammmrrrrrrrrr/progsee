@@ -901,7 +901,14 @@ function showHomePart(part) {
   if (ordersView) ordersView.classList.toggle('hidden', part !== 'orders');
   const accountView = $('#account-view');
   if (accountView) accountView.classList.toggle('hidden', part !== 'account');
+  // v287: صفحة «كل الإشعارات» جوه حسابي — قايمة كاملة بتحديد وحذف
+  const notifsView = $('#all-notifs-view');
+  if (notifsView) notifsView.classList.toggle('hidden', part !== 'notifs');
   if (part === 'account') fillAccount();
+  if (part === 'notifs') {
+    renderAllNotifs();
+    loadNotifications().catch(() => {});
+  }
   if (part === 'report') loadSupportThread();
   if (part === 'orders') {
     const titleEl = $('#orders-title');
@@ -2791,14 +2798,102 @@ function renderNotifs() {
   const list = $('#notif-list');
   if (!list) return;
   const curAudList = currentMode() === 'technician' ? 'tech' : 'cust';
-  const mine = notifications.filter((row) => notifAudience(row) === curAudList);
+  // v286: الجرن بيعرض غير المقروء بس — أي إشعار يتقرأ يختفي منه
+  const mine = notifications.filter((row) => notifAudience(row) === curAudList && !row.read_at);
   if (!mine.length) {
     list.innerHTML = notifError
       ? '<p class="muted notif-empty">مش قادر أجيب الإشعارات دلوقتي. جرّب تحديث الصفحة.</p>'
-      : '<p class="muted notif-empty">مفيش إشعارات لحد دلوقتي.</p>';
+      : '<p class="muted notif-empty">مفيش إشعارات جديدة.</p>';
     return;
   }
   list.innerHTML = mine.map(notifItemHtml).join('');
+}
+
+// v286: «كل الإشعارات» جوّه حسابي — كل الإشعارات، تحديد، وحذف يدوي
+let notifSelection = new Set();
+
+function notifPickHtml(row) {
+  const aud = notifAudience(row);
+  const unread = !row.read_at;
+  const checked = notifSelection.has(row.id) ? ' checked' : '';
+  return `
+    <label class="notif-pick ${unread ? 'is-unread' : ''} ${aud === 'tech' ? 'is-tech' : 'is-cust'}">
+      <input class="notif-check" type="checkbox" value="${esc(row.id)}"${checked}>
+      <span class="notif-pick-body">
+        <span class="notif-pick-top">
+          ${notifAudBadge(aud)}
+          <strong>${esc(row.title)}</strong>
+          <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
+        </span>
+        <span class="notif-body">${esc(row.body)}</span>
+      </span>
+    </label>`;
+}
+
+function renderAllNotifs() {
+  const list = $('#notif-all-list');
+  if (!list) return;
+  const live = new Set(notifications.map((row) => row.id));
+  [...notifSelection].forEach((id) => { if (!live.has(id)) notifSelection.delete(id); });
+  if (!notifications.length) {
+    list.innerHTML = notifError
+      ? '<p class="muted notif-empty">مش قادر أجيب الإشعارات دلوقتي. جرّب تحديث الصفحة.</p>'
+      : '<p class="muted notif-empty">مفيش إشعارات.</p>';
+  } else {
+    list.innerHTML = notifications.map(notifPickHtml).join('');
+  }
+  const del = $('#notif-all-delete');
+  if (del) {
+    const n = notifSelection.size;
+    del.disabled = n === 0;
+    del.textContent = n ? `حذف المحدد (${n})` : 'حذف المحدد';
+  }
+  const sel = $('#notif-all-select');
+  if (sel) {
+    const all = notifications.length > 0 && notifSelection.size === notifications.length;
+    sel.textContent = all ? 'إلغاء التحديد' : 'تحديد الكل';
+  }
+}
+
+function onNotifPick(event) {
+  const box = event.target.closest('.notif-check');
+  if (!box) return;
+  if (box.checked) notifSelection.add(box.value);
+  else notifSelection.delete(box.value);
+  renderAllNotifs();
+}
+
+function toggleSelectAllNotifs() {
+  if (notifications.length && notifSelection.size === notifications.length) {
+    notifSelection = new Set();
+  } else {
+    notifSelection = new Set(notifications.map((row) => row.id));
+  }
+  renderAllNotifs();
+}
+
+async function deleteSelectedNotifs() {
+  const ids = [...notifSelection];
+  if (!ids.length) return;
+  if (!window.confirm(`تحذف ${ids.length} إشعار؟`)) return;
+  const rows = notifications.filter((row) => ids.includes(row.id));
+  const buckets = { cust: [], tech: [] };
+  rows.forEach((row) => buckets[notifAudience(row)].push(row.id));
+  const clients = { cust: clientCustomer || supabase, tech: clientTech || supabase };
+  for (const aud of ['cust', 'tech']) {
+    if (!buckets[aud].length) continue;
+    const client = clients[aud];
+    if (!client) continue;
+    const { error } = await client.from('notifications').delete().in('id', buckets[aud]);
+    if (error) {
+      toast(mapError(error), 'error');
+      return;
+    }
+  }
+  notifications = notifications.filter((row) => !ids.includes(row.id));
+  notifSelection.clear();
+  renderNotifs();
+  renderAllNotifs();
 }
 
 const NOTIF_COLS = 'id,title,body,kind,order_id,read_at,created_at';
@@ -2842,6 +2937,7 @@ async function loadNotifications() {
   notifications = rows;
   notifError = !ok;
   renderNotifs();
+  renderAllNotifs();
 }
 
 function openNotifs() {
@@ -3332,6 +3428,7 @@ async function signOut(options) {
   profile = null;
   photoUrls.clear();
   notifications = [];
+  notifSelection.clear();
   if (notifPoll) clearInterval(notifPoll);
   notifPoll = null;
 
@@ -3715,6 +3812,14 @@ function wireEvents() {
       }
     });
   }
+  const allNotifsBtn = $('#account-all-notifs');
+  if (allNotifsBtn) allNotifsBtn.addEventListener('click', () => { showHomePart('notifs'); });
+  const notifAllList = $('#notif-all-list');
+  if (notifAllList) notifAllList.addEventListener('change', onNotifPick);
+  const notifAllSelect = $('#notif-all-select');
+  if (notifAllSelect) notifAllSelect.addEventListener('click', toggleSelectAllNotifs);
+  const notifAllDelete = $('#notif-all-delete');
+  if (notifAllDelete) notifAllDelete.addEventListener('click', () => { deleteSelectedNotifs().catch(() => {}); });
   $('#form-broadcast').addEventListener('submit', sendBroadcast);
   document.querySelectorAll('[data-action="close-notifs"]').forEach((el) => {
     el.addEventListener('click', closeNotifs);

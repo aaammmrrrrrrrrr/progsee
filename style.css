@@ -3920,3 +3920,43 @@ body:not(.has-profile) #btn-bell { display: none !important; }
 
 /* v285: الجرس مخفي في الرئيسية */
 body.on-home #btn-bell { display: none !important; }
+
+
+/* =====================  v287 — «كل الإشعارات»: صفحة كاملة فيها التحديد والحذف  ===================== */
+.account-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--brand);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+}
+.account-link::after { content: '\2039'; font-size: 1.15rem; line-height: 1; opacity: .75; }
+.account-link:active { opacity: .7; }
+.notif-box-bar { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.notif-all-list { display: flex; flex-direction: column; gap: .5rem; padding-bottom: 1rem; }
+.notif-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .6rem .7rem;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.notif-pick.is-unread { background: var(--brand-soft); border-color: #bcd7ff; }
+.notif-pick.is-cust { border-right: 4px solid #9cc4ff; }
+.notif-pick.is-tech { border-right: 4px solid #0a4fd0; }
+.notif-pick-body { display: flex; flex-direction: column; gap: .2rem; flex: 1; min-width: 0; }
+.notif-pick-top { display: flex; align-items: center; gap: .4rem; }
+.notif-pick-top strong { flex: 1; font-size: .93rem; color: var(--text); }
+.notif-pick .notif-body { font-size: .86rem; color: var(--text); opacity: .9; margin: 0; }
+.notif-pick .notif-when { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.notif-check { flex: none; width: 20px; height: 20px; margin: .15rem 0 0; accent-color: #0a4fd0; cursor: pointer; }
+html.dark .notif-pick { background: #012454; border-color: #0c3a86; }
+html.dark .notif-pick.is-unread { background: #08306e; border-color: #134a9e; }
