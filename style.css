@@ -4461,3 +4461,75 @@ html.dark .btn[data-action="cancel"] {
   border-color: rgba(248, 113, 113, .4) !important;
   background: rgba(248, 113, 113, .08) !important;
 }
+
+/* =====================  v307 — صفوف طلباتي وقسم الفنيين بنفس شكل وألوان صفوف الرئيسية  ===================== */
+#cust-orders-menu { display: flex; flex-direction: column; gap: .55rem; }
+
+#cust-orders-menu .tech-order-row,
+#tech-orders-menu .tech-order-row {
+  border-radius: 999px;
+  padding: .42rem .75rem;
+  gap: .85rem;
+  border: 1px solid #c9dcf7;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f7ff 62%, #e6f0ff 100%);
+  box-shadow: 0 1px 0 #ffffff inset, 0 -2px 0 #cfe0f8 inset, 0 12px 22px -14px rgba(4, 24, 64, .55), 0 3px 0 #cddef6;
+  color: var(--text);
+}
+#cust-orders-menu .tech-order-row:active,
+#tech-orders-menu .tech-order-row:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #ffffff inset, 0 -1px 0 #cfe0f8 inset, 0 4px 10px -10px rgba(4, 24, 64, .5), 0 1px 0 #cddef6;
+}
+#cust-orders-menu .tech-order-name,
+#tech-orders-menu .tech-order-name { flex: 1; font-size: .95rem; font-weight: 700; }
+
+#cust-orders-menu .tech-order-row .home-ico,
+#tech-orders-menu .tech-order-row .home-ico {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(150deg, var(--brand) 0%, var(--accent) 100%);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .55) inset, 0 -2px 0 rgba(0, 0, 0, .16) inset, 0 7px 14px -8px var(--brand);
+}
+#cust-orders-menu .tech-order-row .home-ico svg,
+#tech-orders-menu .tech-order-row .home-ico svg { width: 20px; height: 20px; }
+#cust-orders-menu .tech-order-row .home-chev,
+#tech-orders-menu .tech-order-row .home-chev { color: var(--muted); font-size: 1.35rem; line-height: 1; opacity: .75; }
+
+#cust-orders-menu .count-pill,
+#tech-orders-menu .count-pill {
+  min-width: 30px;
+  height: 30px;
+  line-height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--brand-dark);
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 0 #cfe0f8, 0 3px 8px -4px rgba(4, 24, 64, .45);
+}
+
+html.dark #cust-orders-menu .tech-order-row,
+html.dark #tech-orders-menu .tech-order-row {
+  border-color: #0f4796;
+  background: linear-gradient(180deg, #002868 0%, #001b4f 55%, #001540 100%);
+  box-shadow: 0 1px 0 rgba(120, 200, 255, .22) inset, 0 -2px 0 rgba(0, 0, 0, .45) inset, 0 14px 26px -16px #000a1f, 0 3px 0 #00113a;
+  color: var(--text);
+}
+html.dark #cust-orders-menu .tech-order-row .home-ico,
+html.dark #tech-orders-menu .tech-order-row .home-ico {
+  background: linear-gradient(150deg, #4f9bff 0%, #2f7ff0 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 8px 16px -8px #4f9bff;
+}
+html.dark #cust-orders-menu .count-pill,
+html.dark #tech-orders-menu .count-pill {
+  background: #0a2a5c;
+  color: #cfe0ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 2px 0 #00113a;
+}

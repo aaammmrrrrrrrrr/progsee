@@ -7,9 +7,9 @@
   <title>فيكس إت — صيانة عندك</title>
 
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
-  <link rel="manifest" href="manifest.json?v=306">
-  <link rel="icon" href="app-icon-192.png?v=306" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="app-icon-180.png?v=306">
+  <link rel="manifest" href="manifest.json?v=308">
+  <link rel="icon" href="app-icon-192.png?v=308" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="app-icon-180.png?v=308">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=306">
+  <link rel="stylesheet" href="style.css?v=308">
 <style>
   /* v278 — شاشة الافتتاح */
   #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
@@ -28,7 +28,7 @@
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img src="splash.jpg?v=306" alt="فيكس إت"></div>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=308" alt="فيكس إت"></div>
 <script>
   (function () {
     var done = false;
@@ -47,9 +47,9 @@
   })();
 </script>
 
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=306" alt=""></div>
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=308" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
-    <img class="onb-bg" src="onb-1.jpg?v=306" alt="">
+    <img class="onb-bg" src="onb-1.jpg?v=308" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
     <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
     <div class="onb-track" id="onb-track">
@@ -87,7 +87,7 @@
 <header id="topbar" class="topbar hidden">
   <div class="topbar-inner">
     <div class="topbar-user">
-      <img class="topbar-logo" src="app-icon-192.png?v=306" alt="فيكس إت" width="46" height="46">
+      <img class="topbar-logo" src="app-icon-192.png?v=308" alt="فيكس إت" width="46" height="46">
       <div id="user-name" class="topbar-name"></div>
       <div id="user-role" class="topbar-role"></div>
     </div>
@@ -246,17 +246,20 @@
 
       <div class="card cust-orders-card">
         <div id="cust-orders-menu">
-          <button class="tech-order-row" data-cust-tab="open" type="button">
+          <button class="tech-order-row home-card" data-cust-tab="open" type="button">
+            <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>
             <span class="tech-order-name">بانتظار التنفيذ</span>
             <span id="cust-count-open" class="count-pill">0</span>
             <span class="home-chev">‹</span>
           </button>
-          <button class="tech-order-row" data-cust-tab="active" type="button">
+          <button class="tech-order-row home-card" data-cust-tab="active" type="button">
+            <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5a4.6 4.6 0 0 0-5.9 5.9L3.5 14.5l6 6 5.1-5.1a4.6 4.6 0 0 0 5.9-5.9l-2.9 2.9-2.6-2.6z"/></svg></span>
             <span class="tech-order-name">قيد التنفيذ</span>
             <span id="cust-count-active" class="count-pill">0</span>
             <span class="home-chev">‹</span>
           </button>
-          <button class="tech-order-row" data-cust-tab="done" type="button">
+          <button class="tech-order-row home-card" data-cust-tab="done" type="button">
+            <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.2 2.4 2.4 4.8-5.2"/></svg></span>
             <span class="tech-order-name">تم التنفيذ</span>
             <span id="cust-count-done" class="count-pill">0</span>
             <span class="home-chev">‹</span>
@@ -378,17 +381,20 @@
       </div>
 
       <div id="tech-orders-menu" class="hidden">
-        <button class="tech-order-row" data-tech-tab="open" type="button">
+        <button class="tech-order-row home-card" data-tech-tab="open" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>
           <span class="tech-order-name">بانتظار التنفيذ</span>
           <span id="count-open" class="count-pill">0</span>
           <span class="home-chev">‹</span>
         </button>
-        <button class="tech-order-row" data-tech-tab="active" type="button">
+        <button class="tech-order-row home-card" data-tech-tab="active" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5a4.6 4.6 0 0 0-5.9 5.9L3.5 14.5l6 6 5.1-5.1a4.6 4.6 0 0 0 5.9-5.9l-2.9 2.9-2.6-2.6z"/></svg></span>
           <span class="tech-order-name">قيد التنفيذ</span>
           <span id="count-active" class="count-pill">0</span>
           <span class="home-chev">‹</span>
         </button>
-        <button class="tech-order-row" data-tech-tab="done" type="button">
+        <button class="tech-order-row home-card" data-tech-tab="done" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.2 2.4 2.4 4.8-5.2"/></svg></span>
           <span class="tech-order-name">تم التنفيذ</span>
           <span id="count-done" class="count-pill">0</span>
           <span class="home-chev">‹</span>
@@ -595,12 +601,12 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite">
-  <span class="toast-logo"><img src="app-icon-192.png?v=306" alt=""></span>
+  <span class="toast-logo"><img src="app-icon-192.png?v=308" alt=""></span>
   <span id="toast-msg" class="toast-msg"></span>
 </div>
 
-<script src="supabase.js?v=306"></script>
-  <script type="module" src="app.js?v=306"></script>
+<script src="supabase.js?v=308"></script>
+  <script type="module" src="app.js?v=308"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">
