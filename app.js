@@ -267,6 +267,7 @@ function showView(name) {
     padForNav();
   }
   syncBackBtn();
+  if (typeof layoutAuthBottom === 'function') layoutAuthBottom();
 }
 
 function isTechScreen() {
@@ -5411,6 +5412,32 @@ function switchTab(name) {
   if (paneTechSignup) paneTechSignup.classList.toggle('hidden', !isTechSignup);
   const goBtn = $('#go-signup');
   if (goBtn) goBtn.classList.toggle('hidden', !isSignin);
+  layoutAuthBottom();
+}
+
+// v411 — الزرار اللي تحت: لو الكارت قصير بيثبت فوق المويجة، ولو الفورم طويل بيرجع
+// في الفلو بعد آخر حقل عشان مايغطيش أي خانة أو شريحة.
+function layoutAuthBottom() {
+  // v412 — الزرار التاني ملزوق فوق المويجة على طول. البادنج تحت الكارت بيتظبط
+  // على طول الزرار + مسافة، فأي خانة أو زرار «تم» يقدر ينزل تحت الزرار ومايتغطاش.
+  const panes = ['pane-signin', 'pane-signup', 'pane-signup-tech'];
+  const authView = document.getElementById('auth-view');
+  const wrap = document.querySelector('main.wrap');
+  let btnH = 0;
+  panes.forEach((id) => {
+    const pane = document.getElementById(id);
+    if (!pane) return;
+    if (pane.classList.contains('hidden') || !pane.offsetParent) return;
+    const btn = pane.querySelector('.auth-signup-bottom');
+    if (!btn) return;
+    const h = Math.round(btn.getBoundingClientRect().height);
+    if (h > btnH) btnH = h;
+  });
+  if (!authView) return;
+  if (!btnH) { authView.style.paddingBottom = ''; return; }
+  const wrapPad = wrap ? (parseFloat(getComputedStyle(wrap).paddingBottom) || 0) : 0;
+  const need = 152 + btnH + 16;
+  authView.style.paddingBottom = Math.max(24, Math.round(need - wrapPad)) + 'px';
 }
 
 function selectedSignupRole() {
@@ -5426,6 +5453,7 @@ function renderSignupSpecialties() {
     const box = $(sel);
     if (box) box.innerHTML = html;
   });
+  if (typeof layoutAuthBottom === 'function') layoutAuthBottom();
 }
 
 // كل رقم ليه حسابين منفصلين: عميل و فني.
@@ -5995,31 +6023,47 @@ async function boot() {
 // ---------------------------------------------------------------
 //  الأحداث
 // ---------------------------------------------------------------
-// v409 — الزرارين قاعدين جوه الكارت على طول، واللي تحت بيتثبت في آخر الشاشة بالـCSS.
-// التبديل بقى تبديل كلاس بس: مفيش نقل عناصر، فمفيش زرار تالت ولا تكرار في أي حالة.
-function swapAuthButtons() {
-  const signin = $('#signin-submit');
-  const go = $('#go-signup');
-  if (!signin || !go) return;
-  const goDown = go.classList.contains('auth-signup-bottom');
-  go.classList.toggle('auth-signup-bottom', !goDown);
-  signin.classList.toggle('auth-signup-bottom', goDown);
+// v410 — كل كارت في شاشة الدخول/التسجيل فيه زرارين بس: واحد جوّه الكارت وواحد متعلّق تحت
+// فوق الشريط. اللي تدوس عليه وهو تحت بيطلع مكان التاني والتاني ينزل تحت مكانه.
+const AUTH_BTN_PAIRS = [
+  ['#signin-submit', '#go-signup'],
+  ['#signup-submit', '#signup-back'],
+  ['#tsu-submit', '#tsu-back'],
+];
+
+function swapAuthButtons(btn) {
+  const pair = AUTH_BTN_PAIRS.find(([a, b]) => btn.matches(a) || btn.matches(b));
+  if (!pair) return;
+  const first = $(pair[0]);
+  const second = $(pair[1]);
+  if (!first || !second) return;
+  const firstDown = first.classList.contains('auth-signup-bottom');
+  first.classList.toggle('auth-signup-bottom', !firstDown);
+  second.classList.toggle('auth-signup-bottom', firstDown);
+  layoutAuthBottom();
+}
+
+function wireAuthSwap() {
+  AUTH_BTN_PAIRS.flat().forEach((sel) => {
+    const btn = $(sel);
+    if (!btn || btn.dataset.swapWired) return;
+    btn.dataset.swapWired = '1';
+    btn.addEventListener('click', () => {
+      if (btn.classList.contains('auth-signup-bottom')) swapAuthButtons(btn);
+    });
+  });
+  window.addEventListener('resize', layoutAuthBottom);
+  window.addEventListener('orientationchange', layoutAuthBottom);
 }
 
 function wireEvents() {
   const goSignup = $('#go-signup');
   if (goSignup) goSignup.addEventListener('click', () => {
-    // لو «إنشاء حساب» واقف تحت، بيطلع مكان «تسجيل دخول» والتاني ينزل مكانه
-    if (goSignup.classList.contains('auth-signup-bottom')) swapAuthButtons();
     // الفني بيروح لصفحة تسجيل كاملة، العميل زي ما هو
     if (authMode === 'technician') { openTechSignup(); return; }
     switchTab('signup');
   });
-  const signinBtn = $('#signin-submit');
-  if (signinBtn) signinBtn.addEventListener('click', () => {
-    // لما «تسجيل دخول» يبقى تحت بيطلع مكان التاني، والتاني ينزل مكانه
-    if (signinBtn.classList.contains('auth-signup-bottom')) swapAuthButtons();
-  });
+  wireAuthSwap();
   const formSignupTech = $('#form-signup-tech');
   if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
   const tsuBack = $('#tsu-back');

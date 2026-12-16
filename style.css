@@ -5385,3 +5385,7 @@ body.has-nav .wrap { padding-bottom: calc(var(--nav-h, 140px) + env(safe-area-in
 
 /* ===== v405 — لوحة الإدارة من غير أي زرار خروج ===== */
 body.in-admin #btn-signout { display: none !important; }
+
+/* ===== v412 — الزرار التاني ملزوق دايماً فوق المويجة، ومحتوى الكارت بياخد بادنج تحت ===== */
+/* البادنج بيتحسب في app.js حسب طول الزرار، والـ200px القديمة اتشالت عشان مايفضلش فراغ ميت */
+body.is-auth #auth-view { padding-bottom: 0; }
