@@ -626,25 +626,6 @@ function selectRating(button) {
   if (send) send.disabled = false;
 }
 
-function ratingHtml(order) {
-  const mine = myRatings[order.id];
-  if (mine) {
-    return `<div class="rating-done">
-      <span class="rating-done-line">قيّمت الفني: ${mineStarsHtml(mine.stars)}</span>
-      ${mine.note ? `<p class="rating-done-note">${esc(mine.note)}</p>` : ''}
-    </div>`;
-  }
-  // ملاحظة العميل عن الفني بتتكتب مع التقييم نفسه، والعمود في order_ratings.
-  return `<div class="rating-box" data-rating-box="${esc(order.id)}">
-    <span class="rating-q">قيّم الفني:</span>
-    <span class="rating-stars">
-      ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-rate="${n}" data-order="${esc(order.id)}" type="button" aria-label="${n}">★</button>`).join('')}
-    </span>
-    <textarea class="rating-note" data-rating-note="${esc(order.id)}" maxlength="200" rows="2" placeholder="ملاحظتك عن الفني (اختياري): مثال فني محترم، جه في الميعاد"></textarea>
-    <button class="btn btn-primary btn-sm rating-send" data-rating-send="${esc(order.id)}" type="button" disabled>إرسال التقييم</button>
-  </div>`;
-}
-
 // عمود note لسه مش متضاف في قاعدة البيانات قبل ما يتشغل ملف الـSQL،
 // فالتقييم لازم يفضل شغال من غيره لحد ما يتضاف.
 function isMissingNoteColumn(error) {
@@ -1372,8 +1353,7 @@ async function stepPanelHtml(order, i) {
   const list = stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
   // v386 — عنوان صغير فوق بيانات الفني في «جاري التنفيذ».
   if (i === 2) return `<p class="step-panel-title is-lifted">بيانات الفني</p>${list}`;
-  // v375 — التقييم بقى في خانة «تم الإصلاح» (نجوم تتضغط + حفظ)، ومش بيظهر قبل كده.
-  if (i === 3 && order.status === 'done' && order.technician_id) return list + ratingHtml(order);
+  // v389 — مفيش صندوق تقييم جوه الخانة: التقييم بيفتح في الشيت الخارجي العادي.
   return list;
 }
 
@@ -1402,6 +1382,11 @@ async function toggleStepPanel(i) {
   const html = await stepPanelHtml(order, i);
   clearTimeout(loadingTimer);
   if (request === stepPanelRequest && panel.isConnected) panel.innerHTML = html;
+  // v389 — خانة «تم الإصلاح» بتفتح شيت التقييم العادي لنفس الطلب (لو لسه ما اتقيّمش).
+  if (i === 3 && order.status === 'done' && order.technician_id
+    && !myRatings[order.id] && !customerLocalRatedHas(order.id)) {
+    openRatingSheet('customer', order);
+  }
 }
 
 // v320 — كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
