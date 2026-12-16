@@ -6025,6 +6025,9 @@ function wireEvents() {
   if (adminForm) adminForm.addEventListener('submit', submitAdminLogin);
   const adminBack = $('#admin-auth-back');
   if (adminBack) adminBack.addEventListener('click', () => goHome());
+  document.addEventListener('click', onAdminListClick);
+  const adminDetailBack = $('#btn-admin-detail-back');
+  if (adminDetailBack) adminDetailBack.addEventListener('click', adminCloseDetail);
   const adminPanelBtn = $('#btn-admin-panel');
   if (adminPanelBtn) {
     adminPanelBtn.addEventListener('click', () => {
@@ -6639,8 +6642,335 @@ let adminCustRows = [];
 let adminCustSearch = '';
 let bannedRows = [];
 
+// ===== قوايم الأدمن: صف بالاسم بس، ضغط يفتح صفحة تفاصيل، ووضع تحديد مع حذف جماعي =====
+const ADMIN_LISTS = {
+  orders:      { el: '#admin-orders-list',   title: 'الطلبات',   one: 'طلب',    open: () => openAdminOrders(),      reload: () => loadAdminOrders() },
+  customers:   { el: '#admin-cust-list',     title: 'العملاء',   one: 'عميل',   open: () => openAdminCustomers(),   reload: () => loadAdminCustomers() },
+  technicians: { el: '#admin-tech-list',     title: 'الفنيين',   one: 'فني',    open: () => openAdminTechnicians(), reload: () => loadAdminTechnicians() },
+  areas:       { el: '#admin-area-list',     title: 'المناطق',   one: 'منطقة',  open: () => openAdminAreas(),       reload: () => loadAdminAreas() },
+  banned:      { el: '#banned-list',         title: 'المحظورين', one: 'رقم',    open: () => openAdminBanned(),      reload: () => loadBanned() },
+  messages:    { el: '#admin-messages-list', title: 'الرسائل',   one: 'رسالة',  open: () => openAdminMessages(),    reload: () => loadAdminMessages() },
+};
+
+const adminSel = { section: null, mode: false, ids: new Set() };
+
+function adminResetSel(section) {
+  adminSel.section = section || null;
+  adminSel.mode = false;
+  adminSel.ids = new Set();
+}
+
+// كل قسم بيرجّع صفوف: المعرف + الاسم + سطر صغير تحت الاسم
+function adminItems(section) {
+  if (section === 'orders') {
+    return adminOrdersFull
+      .filter((o) => adminOrderMatches(o, adminOrderNames))
+      .map((o) => ({
+        id: o.id,
+        title: orderTitle(o) || 'طلب',
+        sub: [o.order_no ? `#${o.order_no}` : '', (adminOrderNames[o.customer_id] || {}).full_name || o.customer_name || '', STATUS_LABELS[o.status] || '']
+          .filter(Boolean).join(' · '),
+      }));
+  }
+  if (section === 'customers') {
+    const q = adminCustSearch.trim().toLowerCase();
+    return adminCustRows
+      .filter((c) => (!q ? true : [c.full_name, c.phone].filter(Boolean).join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => b.total - a.total)
+      .map((c) => ({ id: c.id, title: c.full_name || 'بدون اسم', sub: `${c.total} طلب · ${c.done} خلص` }));
+  }
+  if (section === 'technicians') {
+    const q = adminTechSearch.trim().toLowerCase();
+    let rows = adminTechRows.filter((t) => (!q ? true
+      : [t.full_name, t.phone, (t.specialties || []).join(' ')].filter(Boolean).join(' ').toLowerCase().includes(q)));
+    rows = rows.sort((a, b) => {
+      if (adminTechSort === 'name') return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
+      if (adminTechSort === 'rating') return (b.rating || 0) - (a.rating || 0);
+      return b.done - a.done;
+    });
+    return rows.map((t) => ({
+      id: t.id,
+      title: t.full_name || 'بدون اسم',
+      sub: [`${t.done} خلصها`, t.rating !== null ? `★ ${t.rating.toFixed(1)} (${t.ratingCount})` : 'مفيش تقييم'].join(' · '),
+    }));
+  }
+  if (section === 'areas') {
+    return adminAreas
+      .filter((a) => String(a.governorate_id) === String(adminAreaGov))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
+      .map((a) => ({ id: a.id, title: a.name, sub: `${a.orders} طلب · ${a.is_open ? 'مفتوحة' : 'مقفولة'}` }));
+  }
+  if (section === 'banned') {
+    return bannedRows.map((b) => ({ id: b.id, title: b.phone, sub: b.reason || 'بدون سبب' }));
+  }
+  if (section === 'messages') {
+    return adminSupport.map((m) => ({
+      id: m.id,
+      title: m.name || 'عميل',
+      sub: `${fmtDate(m.created_at)}${m.reply ? ' · اترد عليها' : ''}`,
+    }));
+  }
+  return [];
+}
+
+function adminRowHtml(section, item) {
+  const on = adminSel.mode && adminSel.section === section && adminSel.ids.has(String(item.id));
+  return `<button class="admin-item${on ? ' is-picked' : ''}" data-admin-item="${esc(section)}|${esc(item.id)}" type="button">
+    ${adminSel.mode ? '<span class="admin-check" aria-hidden="true"></span>' : ''}
+    <span class="admin-item-main">
+      <strong>${esc(item.title)}</strong>
+      ${item.sub ? `<small>${esc(item.sub)}</small>` : ''}
+    </span>
+  </button>`;
+}
+
+function adminRenderList(section) {
+  const conf = ADMIN_LISTS[section];
+  const box = $(conf.el);
+  if (!box || !conf) return;
+  if (adminSel.section !== section) adminResetSel(section);
+  const items = adminItems(section);
+  const picked = adminSel.ids.size;
+  const toolbar = `<div class="admin-toolbar">
+    <button class="btn btn-quiet btn-sm" data-admin-sel="toggle" type="button">${adminSel.mode ? 'إلغاء' : 'تحديد'}</button>
+    ${adminSel.mode ? `<button class="btn btn-quiet btn-sm" data-admin-sel="all" type="button">تحديد الكل</button>
+      <span class="admin-sel-count">محدد: ${picked}</span>
+      <button class="btn btn-ghost btn-sm" data-admin-sel="delete" type="button"${picked ? '' : ' disabled'}>حذف</button>` : ''}
+  </div>`;
+  box.innerHTML = toolbar + (items.length
+    ? `<div class="admin-list">${items.map((item) => adminRowHtml(section, item)).join('')}</div>`
+    : '<div class="empty">مفيش حاجة هنا.</div>');
+}
+
+function adminDetailBody(section, id) {
+  const key = String(id);
+  if (section === 'orders') {
+    const o = adminOrdersFull.find((x) => String(x.id) === key);
+    return o ? adminOrderCard(o, adminOrderNames) : '<div class="empty">الطلب مش موجود.</div>';
+  }
+  if (section === 'customers') {
+    const c = adminCustRows.find((x) => String(x.id) === key);
+    if (!c) return '<div class="empty">العميل مش موجود.</div>';
+    return `<article class="card"><ul class="meta">
+      <li><b>الاسم:</b> ${esc(c.full_name || 'بدون اسم')}</li>
+      <li><b>الهاتف:</b> ${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : 'مفيش رقم'}</li>
+      <li><b>عدد الطلبات:</b> ${c.total}</li>
+      <li><b>خلص منهم:</b> ${c.done}</li>
+      <li><b>مسجل من:</b> ${esc(fmtDate(c.created_at))}</li>
+      <li><b>المعرف:</b> ${esc(String(c.id).slice(0, 8))}</li>
+    </ul></article>`;
+  }
+  if (section === 'technicians') {
+    const t = adminTechRows.find((x) => String(x.id) === key);
+    if (!t) return '<div class="empty">الفني مش موجود.</div>';
+    return `<article class="card"><ul class="meta">
+      <li><b>الاسم:</b> ${esc(t.full_name || 'بدون اسم')}</li>
+      <li><b>الهاتف:</b> ${t.phone ? `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : 'مفيش رقم'}</li>
+      <li><b>التخصصات:</b> ${(t.specialties || []).length ? esc(t.specialties.join('، ')) : 'مفيش'}</li>
+      <li><b>التقييم:</b> ${t.rating !== null ? `★ ${t.rating.toFixed(1)} (${t.ratingCount})` : 'مفيش تقييم'}</li>
+      <li><b>تم التنفيذ:</b> ${t.done}</li>
+      <li><b>شغال عليها:</b> ${t.active}</li>
+      <li><b>مسجل من:</b> ${esc(fmtDate(t.created_at))}</li>
+    </ul></article>`;
+  }
+  if (section === 'areas') {
+    const a = adminAreas.find((x) => String(x.id) === key);
+    if (!a) return '<div class="empty">المنطقة مش موجودة.</div>';
+    const gov = (catalog.governorates || []).find((g) => String(g.id) === String(a.governorate_id));
+    return `<article class="card"><ul class="meta">
+      <li><b>المنطقة:</b> ${esc(a.name)}</li>
+      <li><b>المحافظة:</b> ${esc(gov ? gov.name : '—')}</li>
+      <li><b>الحالة:</b> ${a.is_open ? 'مفتوحة' : 'مقفولة'}</li>
+      <li><b>الطلبات:</b> ${a.orders}</li>
+    </ul>
+    <div class="card-actions">
+      <button class="area-toggle ${a.is_open ? 'is-open' : 'is-closed'}" data-area-toggle="${esc(a.id)}" type="button">${a.is_open ? 'اقفلها' : 'افتحها'}</button>
+      <button class="area-edit" data-area-edit="${esc(a.id)}" type="button">تعديل الاسم</button>
+    </div></article>`;
+  }
+  if (section === 'banned') {
+    const b = bannedRows.find((x) => String(x.id) === key);
+    if (!b) return '<div class="empty">الرقم مش موجود.</div>';
+    return `<article class="card"><ul class="meta">
+      <li><b>الرقم:</b> ${esc(b.phone)}</li>
+      <li><b>السبب:</b> ${esc(b.reason || '—')}</li>
+      <li><b>اتحظر في:</b> ${esc(fmtDate(b.created_at))}</li>
+    </ul>
+    <div class="card-actions"><button class="area-edit" data-unban="${esc(b.id)}" type="button">فك الحظر</button></div></article>`;
+  }
+  if (section === 'messages') {
+    const m = adminSupport.find((x) => String(x.id) === key);
+    if (!m) return '<div class="empty">الرسالة مش موجودة.</div>';
+    return `<article class="card">
+      <div class="card-head"><strong>${esc(m.name || 'عميل')}</strong><span class="support-when">${esc(fmtDate(m.created_at))}</span></div>
+      <p class="support-body">${esc(m.body)}</p>
+      ${m.phone ? `<p class="muted small">${esc(m.phone)}</p>` : ''}
+      ${m.reply
+        ? `<div class="support-reply"><b>ردك:</b> ${esc(m.reply)}</div>`
+        : `<textarea class="admin-reply-box" data-reply-for="${esc(m.id)}" rows="2" placeholder="اكتب الرد..."></textarea>
+           <div class="card-actions"><button class="btn btn-primary btn-sm" data-reply-send="${esc(m.id)}" type="button">ابعت الرد</button></div>`}
+    </article>`;
+  }
+  return '';
+}
+
+let adminDetailSection = null;
+
+function adminOpenDetail(section, id) {
+  adminDetailSection = section;
+  hideAdminScreens();
+  $('#admin-detail-title').textContent = ADMIN_LISTS[section].title;
+  $('#admin-detail-body').innerHTML = adminDetailBody(section, id);
+  $('#admin-detail').classList.remove('hidden');
+  window.scrollTo({ top: 0 });
+}
+
+function adminCloseDetail() {
+  const section = adminDetailSection;
+  $('#admin-detail').classList.add('hidden');
+  if (section && ADMIN_LISTS[section]) ADMIN_LISTS[section].open();
+  else $('#admin-home').classList.remove('hidden');
+}
+
+// حذف طلب واحد وكل اللي متعلق بيه (صور + ملفاتها + أحداث + عروض + تقييمات)
+async function adminDeleteOrderDeep(orderId) {
+  const { data: photos } = await supabase.from('order_photos').select('path').eq('order_id', orderId);
+  const paths = (photos || []).map((p) => p.path).filter(Boolean);
+  if (paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(paths).catch(() => {});
+  const kids = ['order_photos', 'order_events', 'order_offers', 'order_ratings', 'order_customer_ratings'];
+  for (const table of kids) {
+    const { error } = await supabase.from(table).delete().eq('order_id', orderId);
+    if (error && !/does not exist|42P01/i.test(String(error.message || ''))) return error;
+  }
+  const { error } = await supabase.from('orders').delete().eq('id', orderId);
+  return error || null;
+}
+
+// حذف عميل أو فني من الجذر: الدالة على السيرفر بتمسح كل حاجة وحساب الدخول كمان.
+// بنشيل ملفات الصور من الستوريج من هنا الأول (الـSQL مش بيمسح ملفات)، وبعدها بننادي الدالة.
+// لو الدالة لسه مش متشغّلة، بنرجع للمسح من الكلاينت (من غير حساب الدخول).
+let adminRpcMissingWarned = false;
+let adminPhotoWarned = false;
+
+async function adminDeletePersonDeep(personId) {
+  const photoPaths = [];
+  const asCust = await supabase.from('orders').select('id').eq('customer_id', personId);
+  const asTechnician = await supabase.from('orders').select('id').eq('technician_id', personId);
+  const allOrderIds = [...new Set([...(asCust.data || []), ...(asTechnician.data || [])].map((o) => o.id))];
+  for (const orderId of allOrderIds) {
+    const { data: photos } = await supabase.from('order_photos').select('path').eq('order_id', orderId);
+    (photos || []).forEach((p) => { if (p.path) photoPaths.push(p.path); });
+  }
+  // الصور بتتشال من الستوريج من هنا؛ لو الصلاحية رفضت، الحذف بيكمل وبنقول للمشرف.
+  let photosLeft = 0;
+  if (photoPaths.length) {
+    try {
+      const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(photoPaths);
+      if (error) photosLeft = photoPaths.length;
+    } catch (e) { photosLeft = photoPaths.length; }
+  }
+  if (photosLeft && !adminPhotoWarned) {
+    adminPhotoWarned = true;
+    toast('الصور اتمسحت من قاعدة البيانات بس ملفاتها لسه في التخزين، محتاجة صلاحية أدمن على الستوريج.', 'error');
+  }
+
+  const viaRpc = (await supabase.rpc('admin_delete_person', { p_profile_id: personId })) || {};
+  if (!viaRpc.error) return null;
+  const missing = /does not exist|42P01|Could not find the function|404/i.test(String(viaRpc.error.message || ''));
+  if (!missing) return viaRpc.error;
+  if (!adminRpcMissingWarned) {
+    adminRpcMissingWarned = true;
+    toast('دالة admin_delete_person مش متشغّلة على قاعدة البيانات، فاتمسح البروفايل بس من غير حساب الدخول.', 'error');
+  }
+
+  // مسار قديم: نفس الحذف من الكلاينت (مش بيقدر يمسح حساب الدخول)
+  const asCustomer = { data: asCust.data };
+  const asTech = { data: asTechnician.data };
+  const orderIds = [...new Set([...(asCustomer.data || []), ...(asTech.data || [])].map((o) => o.id))];
+  for (const orderId of orderIds) {
+    const error = await adminDeleteOrderDeep(orderId);
+    if (error) return error;
+  }
+  // أي عروض أو تقييمات لسه متعلقة بالشخص نفسه (مش بطلب محدد)
+  const loose = ['order_offers', 'order_ratings', 'order_customer_ratings'];
+  for (const table of loose) {
+    for (const column of ['technician_id', 'customer_id']) {
+      const { error } = await supabase.from(table).delete().eq(column, personId);
+      if (error && !/does not exist|42P01|column .* does not exist/i.test(String(error.message || ''))) return error;
+    }
+  }
+  try { await supabase.from('push_subscriptions').delete().eq('user_id', personId); } catch (e) { /* الجدول ممكن مش موجود */ }
+  const { error } = await supabase.from('profiles').delete().eq('id', personId);
+  return error || null;
+}
+
+async function adminDeleteOne(section, id) {
+  if (section === 'orders') return adminDeleteOrderDeep(id);
+  if (section === 'customers' || section === 'technicians') return adminDeletePersonDeep(id);
+  const table = section === 'areas' ? 'areas' : (section === 'banned' ? 'banned_numbers' : 'support_messages');
+  const { error } = await supabase.from(table).delete().eq('id', id);
+  return error || null;
+}
+
+async function adminBulkDelete() {
+  const section = adminSel.section;
+  const ids = [...adminSel.ids];
+  if (!section || !ids.length) return;
+  const conf = ADMIN_LISTS[section];
+  const people = section === 'customers' || section === 'technicians';
+  const note = people
+    ? '\nومعاهم كل طلباتهم وعروضهم وتقييماتهم وصورهم، وحساب الدخول نفسه، عشان ميفضلش حاجة معلقة.'
+    : '';
+  const ok = await appConfirm(`هل أنت متأكد؟ هيتم حذف ${ids.length} ${conf.one} نهائي، ومفيش رجوع.${note}`, { okText: 'حذف نهائي', cancelText: 'إلغاء' });
+  if (!ok) return;
+  let failed = 0;
+  for (const id of ids) {
+    const error = await adminDeleteOne(section, id);
+    if (error) failed += 1;
+  }
+  adminSel.mode = false;
+  adminSel.ids = new Set();
+  await conf.reload().catch(() => {});
+  await loadAdminDashboard().catch(() => {});
+  if (failed) toast(`اتمسح ${ids.length - failed}، وفشل ${failed}.`, 'error');
+  else toast(`اتمسح ${ids.length}.`);
+}
+
+function onAdminListClick(event) {
+  const selBtn = event.target.closest('[data-admin-sel]');
+  if (selBtn) {
+    const action = selBtn.dataset.adminSel;
+    const section = adminSel.section;
+    if (!section) return;
+    if (action === 'toggle') {
+      adminSel.mode = !adminSel.mode;
+      adminSel.ids = new Set();
+    } else if (action === 'all') {
+      const ids = adminItems(section).map((i) => String(i.id));
+      const allPicked = ids.length && ids.every((id) => adminSel.ids.has(id));
+      adminSel.ids = new Set(allPicked ? [] : ids);
+    } else if (action === 'delete') {
+      adminBulkDelete();
+      return;
+    }
+    adminRenderList(section);
+    return;
+  }
+  const item = event.target.closest('[data-admin-item]');
+  if (item) {
+    const [section, id] = String(item.dataset.adminItem).split('|');
+    if (adminSel.mode && adminSel.section === section) {
+      if (adminSel.ids.has(id)) adminSel.ids.delete(id);
+      else adminSel.ids.add(id);
+      adminRenderList(section);
+    } else {
+      adminOpenDetail(section, id);
+    }
+  }
+}
+
 function hideAdminScreens() {
-  ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages', 'admin-technicians', 'admin-customers', 'admin-banned']
+  ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages', 'admin-technicians', 'admin-customers', 'admin-banned', 'admin-detail']
     .forEach((id) => $(`#${id}`).classList.add('hidden'));
 }
 
@@ -6682,25 +7012,7 @@ async function loadAdminCustomers() {
 }
 
 function renderAdminCustomers() {
-  const list = $('#admin-cust-list');
-  const q = adminCustSearch.trim().toLowerCase();
-  const rows = adminCustRows
-    .filter((c) => (!q ? true : [c.full_name, c.phone].filter(Boolean).join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => b.total - a.total);
-
-  list.innerHTML = rows.length
-    ? rows.map((c) => `
-      <div class="area-row tech-row">
-        <div class="tech-main">
-          <strong>${esc(c.full_name || 'بدون اسم')}</strong>
-          ${c.phone ? `<a class="tech-phone" href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : '<small>مفيش رقم</small>'}
-        </div>
-        <div class="tech-stats">
-          <span class="tech-badge">${c.total} طلب</span>
-          <span class="tech-badge is-active">${c.done} خلص</span>
-        </div>
-      </div>`).join('')
-    : '<div class="empty">مفيش عملاء بالبحث ده.</div>';
+  adminRenderList('customers');
 }
 
 async function openAdminBanned() {
@@ -6727,14 +7039,7 @@ async function loadBanned() {
     return;
   }
   bannedRows = data || [];
-  list.innerHTML = bannedRows.length
-    ? bannedRows.map((b) => `
-      <div class="area-row">
-        <span class="area-name">${esc(b.phone)}</span>
-        <small class="muted">${esc(b.reason || '')}</small>
-        <button class="area-edit" data-unban="${b.id}" type="button">فك الحظر</button>
-      </div>`).join('')
-    : '<div class="empty">مفيش أرقام محظورة.</div>';
+  adminRenderList('banned');
 }
 
 async function adminBanNumber() {
@@ -6854,34 +7159,7 @@ async function loadAdminTechnicians() {
 }
 
 function renderAdminTechnicians() {
-  const list = $('#admin-tech-list');
-  const q = adminTechSearch.trim().toLowerCase();
-  let rows = adminTechRows.filter((t) => {
-    if (!q) return true;
-    return [t.full_name, t.phone, (t.specialties || []).join(' ')].filter(Boolean).join(' ').toLowerCase().includes(q);
-  });
-
-  rows = rows.sort((a, b) => {
-    if (adminTechSort === 'name') return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
-    if (adminTechSort === 'rating') return (b.rating || 0) - (a.rating || 0);
-    return b.done - a.done;
-  });
-
-  list.innerHTML = rows.length
-    ? rows.map((t) => `
-      <div class="area-row tech-row">
-        <div class="tech-main">
-          <strong class="admin-tech-name">${techAvatarHtml(t, 'is-sm')} <span>${esc(t.full_name || 'بدون اسم')}</span></strong>
-          <small>${(t.specialties || []).length ? esc(t.specialties.join('، ')) : 'مفيش تخصصات'}</small>
-          ${t.phone ? `<a class="tech-phone" href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : ''}
-        </div>
-        <div class="tech-stats">
-          ${t.rating !== null ? `<span class="tech-badge is-rate">★ ${t.rating.toFixed(1)} (${t.ratingCount})</span>` : '<span class="tech-badge is-none">مفيش تقييم</span>'}
-          <span class="tech-badge">${t.done} خلصها</span>
-          <span class="tech-badge is-active">${t.active} شغال عليها</span>
-        </div>
-      </div>`).join('')
-    : '<div class="empty">مفيش فنيين بالبحث ده.</div>';
+  adminRenderList('technicians');
 }
 
 let adminSupport = [];
@@ -6913,21 +7191,7 @@ async function loadAdminMessages() {
     return;
   }
   adminSupport = data || [];
-  list.innerHTML = adminSupport.length
-    ? adminSupport.map((m) => `
-      <article class="card">
-        <div class="card-head">
-          <strong>${esc(m.name || 'عميل')}</strong>
-          <span class="support-when">${esc(fmtDate(m.created_at))}</span>
-        </div>
-        <p class="support-body">${esc(m.body)}</p>
-        ${m.phone ? `<p class="muted small">${esc(m.phone)}</p>` : ''}
-        ${m.reply
-    ? `<div class="support-reply"><b>ردك:</b> ${esc(m.reply)}</div>`
-    : `<textarea class="admin-reply-box" data-reply-for="${m.id}" rows="2" placeholder="اكتب الرد..."></textarea>
-           <div class="card-actions"><button class="btn btn-primary btn-sm" data-reply-send="${m.id}" type="button">ابعت الرد</button></div>`}
-      </article>`).join('')
-    : '<div class="empty">مفيش رسائل.</div>';
+  adminRenderList('messages');
 }
 
 async function adminSendReply(id, button) {
@@ -6999,22 +7263,7 @@ async function loadAdminAreas() {
 }
 
 function renderAdminAreas() {
-  const list = $('#admin-area-list');
-  const shown = adminAreas
-    .filter((a) => String(a.governorate_id) === String(adminAreaGov))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
-
-  list.innerHTML = shown.length
-    ? shown.map((a) => `
-      <div class="area-row">
-        <button class="area-toggle ${a.is_open ? 'is-open' : 'is-closed'}" data-area-toggle="${a.id}" type="button">
-          ${a.is_open ? 'مفتوحة' : 'مقفولة'}
-        </button>
-        <span class="area-name">${esc(a.name)}</span>
-        <span class="area-orders">${a.orders} طلب</span>
-        <button class="area-edit" data-area-edit="${a.id}" type="button">تعديل</button>
-      </div>`).join('')
-    : '<div class="empty">مفيش مناطق في المحافظة دي. ضيف واحدة من فوق.</div>';
+  adminRenderList('areas');
 }
 
 async function adminToggleArea(id) {
@@ -7166,16 +7415,14 @@ function adminOrderCard(order, names) {
   </article>`;
 }
 
+let adminOrderNames = {};
+
 async function renderAdminOrders() {
-  const list = $('#admin-orders-list');
-  const names = await loadProfileNames(
+  adminOrderNames = await loadProfileNames(
     adminOrdersFull.flatMap((o) => [o.customer_id, o.technician_id]).filter(Boolean),
   );
   await collectPhotoUrls(adminOrdersFull).catch(() => {});
-  const shown = adminOrdersFull.filter((o) => adminOrderMatches(o, names));
-  list.innerHTML = shown.length
-    ? shown.map((o) => adminOrderCard(o, names)).join('')
-    : '<div class="empty">مفيش طلبات بالفلتر ده.</div>';
+  adminRenderList('orders');
 }
 
 async function adminCancelOrder(id, button) {
