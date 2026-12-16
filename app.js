@@ -468,7 +468,37 @@ function enterAdminPanel(row) {
   profile = row;
   showView('admin-view');
   pushNav('admin');
+  watchLegacyAdminExit();
   loadAdminDashboard();
+}
+
+// v406 — شبكة أمان: زرار «رجوع لوضع العميل» اتشال من الكود من v400،
+// بس لو المتصفح لسه شايل index.html قديم متخزن، الزرار بيرجع يظهر من الماركب القديم.
+// الدالة دي بتمسحه من الشاشة ومن أي حتة في لوحة الإدارة، ومراقبة التغييرات بتمسحه
+// لو ظهر تاني في أي قائمة أو حالة فاضية أو رسالة خطأ.
+function purgeLegacyAdminExit() {
+  document.querySelectorAll('#btn-admin-exit').forEach((el) => {
+    const wrap = el.closest('.admin-foot');
+    (wrap || el).remove();
+  });
+  document.querySelectorAll('.admin-foot').forEach((el) => {
+    if (!el.querySelector('button')) el.remove();
+  });
+  document.querySelectorAll('#admin-view button, .admin-foot button').forEach((el) => {
+    if ((el.textContent || '').trim() === 'رجوع لوضع العميل') {
+      const wrap = el.closest('.admin-foot');
+      (wrap || el).remove();
+    }
+  });
+}
+
+function watchLegacyAdminExit() {
+  purgeLegacyAdminExit();
+  const root = document.getElementById('admin-view');
+  if (!root || root.dataset.exitWatch) return;
+  root.dataset.exitWatch = '1';
+  new MutationObserver(() => purgeLegacyAdminExit())
+    .observe(root, { childList: true, subtree: true });
 }
 
 // الخروج بيرجّع جلسة العميل/الفني زي ما كانت بالظبط.
@@ -5965,12 +5995,50 @@ async function boot() {
 // ---------------------------------------------------------------
 //  الأحداث
 // ---------------------------------------------------------------
+// v408 — تبديل مكان زرّي الدخول والإنشاء: اللي تدوس عليه وهو تحت بيطلع مكان التاني
+// والتاني ينزل تحت مكانه، وكل زرار بيعمل شغله زي ما هو.
+function swapAuthButtons() {
+  const form = $('#form-signin');
+  const pane = $('#pane-signin');
+  const signin = $('#signin-submit');
+  const go = $('#go-signup');
+  if (!form || !pane || !signin || !go) return;
+  if (form.contains(go)) {
+    // رجوع للحالة الأصلية: «تسجيل دخول» جوه الكارت و«إنشاء حساب» تحت
+    form.appendChild(signin);
+    signin.classList.remove('auth-signup-bottom', 'auth-swap-down');
+    go.classList.remove('auth-swap-up');
+    go.classList.add('auth-signup-bottom');
+    pane.parentNode.insertBefore(go, pane.nextSibling);
+  } else {
+    // «إنشاء حساب» يطلع مكان «تسجيل دخول» جوه الكارت، و«تسجيل دخول» ينزل تحت
+    form.appendChild(go);
+    go.classList.remove('auth-signup-bottom');
+    go.classList.add('auth-swap-up');
+    signin.classList.add('auth-signup-bottom', 'auth-swap-down');
+    pane.parentNode.insertBefore(signin, pane.nextSibling);
+  }
+}
+
 function wireEvents() {
   const goSignup = $('#go-signup');
   if (goSignup) goSignup.addEventListener('click', () => {
+    // لو «إنشاء حساب» واقف تحت، بيطلع مكان «تسجيل دخول» والتاني ينزل مكانه
+    if (goSignup.classList.contains('auth-signup-bottom')) swapAuthButtons();
     // الفني بيروح لصفحة تسجيل كاملة، العميل زي ما هو
     if (authMode === 'technician') { openTechSignup(); return; }
     switchTab('signup');
+  });
+  const signinBtn = $('#signin-submit');
+  if (signinBtn) signinBtn.addEventListener('click', (event) => {
+    const form = $('#form-signin');
+    // لما «تسجيل دخول» يبقى تحت بيطلع مكان التاني، والتاني ينزل مكانه
+    if (signinBtn.classList.contains('auth-signup-bottom')) swapAuthButtons();
+    // وهو بره الفورم لازم نبعت الفورم بنفسنا
+    if (form && !form.contains(signinBtn)) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
   });
   const formSignupTech = $('#form-signup-tech');
   if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
@@ -7771,3 +7839,6 @@ function start() {
 }
 
 start();
+
+// الزرار القديم بيتشال من الشاشة من أول ما التطبيق يفتح، حتى لو الـHTML متخزن قديم
+purgeLegacyAdminExit();
