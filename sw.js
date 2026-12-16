@@ -96,3 +96,5 @@ self.addEventListener('pushsubscriptionchange', (event) => {
     }
   })());
 });
+
+self.addEventListener('fetch', () => {});
