@@ -924,14 +924,14 @@ function maybeShowRatingSheet(role) {
 // v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
 // وزرار «تفاصيل» بيفتح صفحة تفاصيل الطلب.
 function customerCard(order, names, orderNo, offerCount) {
-  const no = orderNo ? `(${esc(String(orderNo))})` : '';
+  const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
   const cancelled = order.status === 'cancelled';
+  // v386 — الكارت كله بيتضغط ويفتح التفاصيل: التخصص على اليمين ورقم الطلب على الشمال، ومفيش زرار «تفاصيل».
   return `
-  <article class="card order-head-card order-row" data-order-card="${esc(order.id)}">
+  <article class="card order-head-card order-row" data-order-card="${esc(order.id)}" data-order-open="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(orderTitle(order))}">
     <div class="order-head-top">
-      <span class="order-row-no">${esc(no)}</span>
       <strong class="order-row-title">${esc(orderTitle(order))}</strong>
-      <button class="btn btn-quiet btn-sm" data-order-open="${esc(order.id)}" type="button">تفاصيل</button>
+      <span class="order-row-no">${noLabel}</span>
     </div>
     ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount)}
   </article>`;
@@ -997,12 +997,47 @@ function techOrderCountsHtml(counts) {
   </span>`;
 }
 
+// v386 — كارت «جاري التنفيذ»: عدادات الحالات تحت التنفيذ / قيد التنفيذ / تم التنفيذ.
+const CARD_COUNT_STATES = [
+  { key: 'open', label: 'تحت التنفيذ' },
+  { key: 'in_progress', label: 'قيد التنفيذ' },
+  { key: 'done', label: 'تم التنفيذ' },
+];
+
+function cardCountTilesHtml(counts) {
+  if (!counts || !CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(counts[key]) && counts[key] >= 0)) return '';
+  return `<span class="step-count-tiles" dir="rtl" role="list" aria-label="حالات طلبات الفني">
+    ${CARD_COUNT_STATES.map(({ key, label }) => `<span class="step-count-tile" data-status="${key}" role="listitem" aria-label="${label}: ${counts[key]}"><span class="step-count-tile-number" aria-hidden="true">${counts[key]}</span><span class="step-count-tile-label" aria-hidden="true">${esc(label)}</span></span>`).join('')}
+  </span>`;
+}
+
+// نفس مصدر الملف الشخصي (order_counts) لو موجود، وإلا عدّاد من جدول الطلبات.
+async function loadTechJobCounts(techId, known) {
+  if (known && CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(known[key]) && known[key] >= 0)) return known;
+  if (!techId) return null;
+  const groups = [['open'], ['accepted', 'in_progress'], ['done']];
+  try {
+    const values = await Promise.all(groups.map(async (list) => {
+      const { count, error } = await supabase.from('orders')
+        .select('*', { count: 'exact', head: true })
+        .eq('technician_id', techId)
+        .in('status', list);
+      return error || !Number.isInteger(count) ? null : count;
+    }));
+    if (values.some((value) => value === null)) return null;
+    return { open: values[0], in_progress: values[1], done: values[2] };
+  } catch (error) {
+    return null;
+  }
+}
+
 function stepRowsHtml(rows, extraClass) {
   if (!rows.length) return '<p class="muted">مفيش بيانات هنا لسه.</p>';
   return `<ul class="step-list${extraClass ? ' ' + extraClass : ''}">${rows.map((r) => {
     if (r[3] === 'order-counts') return `<li class="step-order-count-row"><b>طلبات الفني</b>${r[1]}</li>`;
     if (r[3] === 'offers') return `<li class="step-offers-row">${r[1]}</li>`;
     if (r[3] === 'rating-chip') return `<li class="step-rating-row"><b>التقييم</b>${r[1]}</li>`;
+    if (r[3] === 'counts-tiles') return `<li class="step-counts-row">${r[1]}</li>`;
     if (r[3] === 'block') return `<li class="step-block-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     return `<li><b>${esc(r[0])}${r[2] || ''}</b><span>${r[1]}</span></li>`;
   }).join('')}</ul>`;
@@ -1084,6 +1119,24 @@ async function techDetailRows(techId, options) {
   const nameHtml = opts.linkName
     ? `<button class="step-tech-open" type="button" data-tech-open="${esc(techId)}">${nameInner}</button>`
     : nameInner;
+  // v386 — كارت «جاري التنفيذ»: نفس البيانات لكن بترتيب وتسميات الملف الشخصي المرجعي.
+  if (opts.cardStyle) {
+    const rows = [['الاسم', nameHtml]];
+    if (t.phone) {
+      rows.push(['رقم الفون', opts.callablePhone === false
+        ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
+        : `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+    }
+    rows.push(['نوع الحساب', 'فني']);
+    if (specs.length) rows.push(['التخصص', esc(specs.join(' · '))]);
+    if (opts.withRating !== false) {
+      const counts = await loadTechRatingBreakdown(techId);
+      rows.push(['التقييم', counts ? `<div class="step-star-chip is-plain">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+    }
+    const tiles = cardCountTilesHtml(await loadTechJobCounts(techId, t.order_counts));
+    if (tiles) rows.push(['', tiles, '', 'counts-tiles']);
+    return rows;
+  }
   const rows = [['الفني', nameHtml]];
   if (t.phone) {
     rows.push(['الجوال', opts.callablePhone === false
@@ -1183,7 +1236,7 @@ async function stepPanelRows(order, i) {
   }
   if (i === 2) {
     if (!order.technician_id) return [];
-    return techDetailRows(order.technician_id, { callablePhone: true, linkName: true, withRating: false });
+    return techDetailRows(order.technician_id, { callablePhone: true, linkName: true, cardStyle: true });
   }
   if (order.status !== 'done') return [];
   const rows = [];
@@ -1304,13 +1357,15 @@ function mineStarsHtml(stars) {
 
 async function stepPanelHtml(order, i) {
   // الخانة الأولى «تم الطلب» محتواها كارت بيانات الطلب نفسه.
-  if (i === 0) return orderFieldsCardHtml(order);
+  if (i === 0) return `<p class="step-panel-title">بيانات الطلب</p>${orderFieldsCardHtml(order)}`;
   const rows = await stepPanelRows(order, i).catch(() => []);
   if (i === 1 && !rows.length) return '<p class="muted">لسه مفيش عروض على الطلب ده.</p>';
   if (i === 2 && !rows.length) return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
   if (i === 3 && !rows.length) return '<p class="muted">الطلب لسه ما اتقفلش.</p>';
   // الخانة التالتة: كل بيان في مربع 3D لوحده.
   const list = stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
+  // v386 — عنوان صغير فوق بيانات الفني في «جاري التنفيذ».
+  if (i === 2) return `<p class="step-panel-title is-lifted">بيانات الفني</p>${list}`;
   // v375 — التقييم بقى في خانة «تم الإصلاح» (نجوم تتضغط + حفظ)، ومش بيظهر قبل كده.
   if (i === 3 && order.status === 'done' && order.technician_id) return list + ratingHtml(order);
   return list;
@@ -5796,6 +5851,14 @@ function wireEvents() {
     else enablePush();
   });
   document.addEventListener('click', onOrderOpen);
+// v386 — الكارت بقى زرار: Enter أو Space بيفتحوا التفاصيل زي الضغط.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const card = event.target.closest('[data-order-open][role="button"]');
+  if (!card) return;
+  event.preventDefault();
+  openOrderDetail(card.dataset.orderOpen);
+});
   document.addEventListener('click', onOfferClick);
   // v373 — خانة «السعر شامل» بتطول لوحدها لو الكلام زاد.
   document.addEventListener('input', (event) => {

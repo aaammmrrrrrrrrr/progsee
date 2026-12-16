@@ -5929,3 +5929,91 @@ html:not(.dark) .rate-sheet-note {
   background: #ffffff;
   color: #0d1b33;
 }
+
+/* v386 — كارت «جاري التنفيذ»: عدادات الحالات في تلات مربعات (تحت التنفيذ / قيد التنفيذ / تم التنفيذ) */
+.step-list.step-list-boxed li.step-counts-row,
+html.dark .step-list.step-list-boxed li.step-counts-row {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+.step-count-tiles { display: flex; gap: clamp(6px, 2.6vw, 10px); }
+.step-count-tile {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: .18rem;
+  padding: .5rem .3rem .45rem;
+  border-radius: 18px;
+  border: 1px solid rgba(4, 24, 64, .16);
+  background: linear-gradient(170deg, #ffffff 0%, #eff5fe 58%, #e4ecf9 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -2px 4px rgba(9, 30, 66, .05),
+    0 1px 1px rgba(9, 30, 66, .09),
+    0 4px 9px rgba(9, 30, 66, .09);
+}
+html.dark .step-count-tile {
+  border-color: #234684;
+  background-color: #051a49;
+  background-image: none;
+  box-shadow:
+    0 0 0 .5px #234684,
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 6px 12px -8px rgba(0, 0, 0, .55);
+}
+.step-count-tile-number { font-size: 1.06rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.step-count-tile-label { font-size: .72rem; font-weight: 700; color: #5b6072; white-space: nowrap; }
+html.dark .step-count-tile-label { color: #a9bcd8; }
+.step-count-tile[data-status="open"] .step-count-tile-number { color: #1d4ed8; }
+.step-count-tile[data-status="in_progress"] .step-count-tile-number { color: #986c00; }
+.step-count-tile[data-status="done"] .step-count-tile-number { color: #177848; }
+html.dark .step-count-tile[data-status="open"] .step-count-tile-number { color: #9dc7ff; }
+html.dark .step-count-tile[data-status="in_progress"] .step-count-tile-number { color: #f2c53d; }
+html.dark .step-count-tile[data-status="done"] .step-count-tile-number { color: #46cf88; }
+
+/* v386 — في كارت «جاري التنفيذ» النجوم في الصف نفسه من غير صندوق جوه الصندوق */
+.step-rating-row .step-star-chip.is-plain,
+html.dark .step-rating-row .step-star-chip.is-plain {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* v386 — عنوان صغير فوق بيانات الفني في خانة «جاري التنفيذ» */
+.step-panel > p.step-panel-title {
+  margin: .35rem 0 .9rem;
+  padding-inline: 0;
+  text-align: center;
+  font-size: .86rem;
+  font-weight: 800;
+  color: #3b4256;
+}
+html.dark .step-panel > p.step-panel-title { color: #d5e1f2; }
+.step-panel > p.step-panel-title.is-lifted { margin-top: -.2rem; }
+
+/* v386 — كارت الطلب في «طلباتي»: المشكلة على اليمين ورقم الطلب على الشمال، والكارت كله بيتضغط ويفتح التفاصيل */
+.order-row {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease;
+}
+.order-row:active { transform: scale(.994); }
+.order-row .order-head-top { align-items: baseline; }
+.order-row .order-row-title { min-width: 0; }
+.order-row .order-row-no {
+  flex: 0 0 auto;
+  direction: rtl;
+  font-size: .84rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
