@@ -960,7 +960,7 @@ function openRatingSheet(role, order) {
       <div class="rate-sheet-stars" data-rate-stars>
         ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-sheet-rate="${n}" type="button" aria-label="${n} من 5">★</button>`).join('')}
       </div>
-      <textarea class="rate-sheet-note" data-rate-note maxlength="200" rows="2" placeholder="${isCustomer ? 'ملاحظتك عن الفني (اختياري)' : 'ملاحظتك عن العميل (اختياري)'}"></textarea>
+      <textarea class="rate-sheet-note" data-rate-note maxlength="200" rows="2" placeholder="${isCustomer ? 'ملاحظتك عن الفني' : 'ملاحظتك عن العميل'}"></textarea>
       <button class="btn btn-primary btn-sm rate-sheet-send" data-rate-submit type="button" disabled>إرسال التقييم</button>
     </div>`;
   document.body.appendChild(wrap);
@@ -1068,7 +1068,11 @@ async function saveTechRating(order, stars, note) {
 async function submitRatingSheet() {
   if (!rateSheet) return;
   const { role, order, stars } = rateSheet;
-  if (!stars) return;
+  // v431 — التقييم إجباري: مفيش إرسال من غير نجمة
+  if (!stars) {
+    toast('اختار النجوم الأول.', 'error');
+    return;
+  }
   const wrap = document.getElementById('rate-sheet');
   const btn = wrap ? wrap.querySelector('[data-rate-submit]') : null;
   const noteEl = wrap ? wrap.querySelector('[data-rate-note]') : null;
@@ -1217,7 +1221,8 @@ function stepRowsHtml(rows, extraClass) {
   if (!rows.length) return '<p class="muted">مفيش بيانات هنا لسه.</p>';
   return `<ul class="step-list${extraClass ? ' ' + extraClass : ''}">${rows.map((r) => {
     if (r[3] === 'order-counts') return `<li class="step-order-count-row"><b>طلبات الفني</b>${r[1]}</li>`;
-    if (r[3] === 'offers') return `<li class="step-offers-row">${r[1]}</li>`;
+    // v430 — مربع عنوان «عروض الفنيين» فوق كروت العروض
+    if (r[3] === 'offers') return `<li class="step-offers-row"><p class="detail-block-head">عروض الفنيين</p>${r[1]}</li>`;
     if (r[3] === 'rating-chip') return `<li class="step-rating-row"><b>التقييم</b>${r[1]}</li>`;
     if (r[3] === 'counts-tiles') return `<li class="step-counts-row">${r[1]}</li>`;
     if (r[3] === 'rating-line') return `<li class="step-rating-line"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
@@ -1642,7 +1647,8 @@ async function stepPanelHtml(order, i) {
   const rows = await stepPanelRows(order, i).catch(() => []);
   if (i === 1 && !rows.length) return '<p class="muted">لسه مفيش عروض على الطلب ده.</p>';
   if (i === 2 && !rows.length) return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
-  if (i === 3 && !rows.length) return '<p class="muted">الطلب لسه ما اتقفلش.</p>';
+  // v430 — سجل الطلب بقى في آخر خانة (اتشال من خانة «تم الطلب»)
+  if (i === 3 && !rows.length) return `<p class="muted">الطلب لسه ما اتقفلش.</p>${timelineHtml(order)}`;
   // الخانة التالتة: كل بيان في مربع 3D لوحده.
   const list = stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
   // عنوان صغير فوق بيانات الفني في «جاري التنفيذ».
@@ -1711,7 +1717,6 @@ function orderFieldsCardHtml(order) {
       <p class="detail-block-head">تفاصيل الطلب</p>
       ${stepRowsHtml(customerOrderDetailRows(order), 'step-list-boxed')}
       ${photosHtml(order)}
-      ${timelineHtml(order)}
       ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
     </article>
   </div>`;
