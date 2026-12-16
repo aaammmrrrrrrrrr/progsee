@@ -38,11 +38,11 @@ const STATUS_LABELS = {
 };
 
 const PHOTO_BUCKET = 'order-photos';
-// v325 — صور الفنيين: bucket خاص، والمسار بيتخزن في profiles.avatar_path
+// صور الفنيين: bucket خاص، والمسار بيتخزن في profiles.avatar_path
 const AVATAR_BUCKET = 'avatars';
 const AVATAR_URL_SECONDS = 3600;
 const AVATAR_MAX_PX = 512;
-// v327 — صورة الفني مطلوبة، وبنرفض الصور الصغيرة أو اللي مش صور
+// صورة الفني مطلوبة، وبنرفض الصور الصغيرة أو اللي مش صور
 const AVATAR_MIN_PX = 200;
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -114,7 +114,7 @@ function fmtDate(iso) {
 
 const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-// v321 — موعد الزيارة النهارده أو بكرة بس، والتاريخ الحقيقي بيتخزن في order_offers.visit_date.
+// موعد الزيارة النهارده أو بكرة بس، والتاريخ الحقيقي بيتخزن في order_offers.visit_date.
 function dayAt(offset) {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
@@ -131,7 +131,7 @@ function visitDateFor(day) {
   return isoDay(dayAt(day));
 }
 
-// v366 — تلات اختيارات: انهارده / بكرة / بعده، واسم اليوم بيتحسب من التاريخ كل مرة.
+// تلات اختيارات: انهارده / بكرة / بعده، واسم اليوم بيتحسب من التاريخ كل مرة.
 function visitChoiceLabel(day) {
   const d = dayAt(day);
   return `${visitShortLabel(day)} ${AR_WEEKDAYS[d.getDay()]}`;
@@ -471,7 +471,7 @@ async function collectPhotoUrls(orders) {
   }
 }
 
-// v325 — صور الفنيين: المسارات في profiles.avatar_path، والقراءة بلينكات موقّعة لأن الـ bucket خاص.
+// صور الفنيين: المسارات في profiles.avatar_path، والقراءة بلينكات موقّعة لأن الـ bucket خاص.
 // لو العمود أو الـ bucket لسه مش موجودين، بنرجع لأيقونة العدة عادي من غير ما نكسر حاجة.
 const avatarUrls = new Map(); // path -> { url, at }
 const AVATAR_URL_TTL_MS = 50 * 60 * 1000;
@@ -515,7 +515,7 @@ function techAvatarHtml(t, extraClass) {
   return avatarCoinHtml(t ? t.avatar_path : '', extraClass);
 }
 
-// v325 — تصغير الصورة قبل الرفع (صورة الموبايل 3-5 ميجا).
+// تصغير الصورة قبل الرفع (صورة الموبايل 3-5 ميجا).
 function resizeImageFile(file, maxPx, quality) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -607,12 +607,12 @@ function timelineHtml(order) {
 // ---------------------------------------------------------------
 //  الشاشة: عميل
 // ---------------------------------------------------------------
-// v321 — الموعد بقى النهارده أو بكرة بس (visit_date)، وكارت العرض أربع سطور بالمحافظة والموعد.
-// v322 — كارت العرض زي الموكاب (أفاتار وبروفايل وسعر، كلمة، موعد، تقييم، قبول/رفض)، والفني لازم يختار اليوم بنفسه.
-// v323 — شيلنا شيب البروفايل، والكارت بقى بألوان التطبيق (أزرق وأبيض) وكل صندوق فيه 3D.
-// v320 — الخانات الأربعة هي اللي بتبدّل المحتوى، وكارت بيانات الطلب جوّه «تم الطلب».
-// v319 — اتشال شريط التابات وخانة العروض من صفحة تفاصيل الطلب.
-// v318 — ملاحظة العميل بتتكتب مع التقييم في order_ratings.note، والتقييم بقى له خانة ملاحظة وزر إرسال.
+// الموعد بقى النهارده أو بكرة بس (visit_date)، وكارت العرض أربع سطور بالمحافظة والموعد.
+// كارت العرض زي الموكاب (أفاتار وبروفايل وسعر، كلمة، موعد، تقييم، قبول/رفض)، والفني لازم يختار اليوم بنفسه.
+// شيلنا شيب البروفايل، والكارت بقى بألوان التطبيق (أزرق وأبيض) وكل صندوق فيه 3D.
+// الخانات الأربعة هي اللي بتبدّل المحتوى، وكارت بيانات الطلب جوّه «تم الطلب».
+// اتشال شريط التابات وخانة العروض من صفحة تفاصيل الطلب.
+// ملاحظة العميل بتتكتب مع التقييم في order_ratings.note، والتقييم بقى له خانة ملاحظة وزر إرسال.
 // اختيار النجوم الأول، وبعدين الإرسال مع الملاحظة. نجمة ١ على اليمين.
 function selectRating(button) {
   const box = button.closest('.rating-box');
@@ -634,7 +634,7 @@ function isMissingNoteColumn(error) {
   return error.code === '42703' || (msg.includes('note') && msg.toLowerCase().includes('column'));
 }
 
-// v378 — التقييم بيتكتب ويتقرأ من دوال في قاعدة البيانات (security definer)،
+// التقييم بيتكتب ويتقرأ من دوال في قاعدة البيانات (security definer)،
 // والتحقق كله جوه القاعدة: الطلب «تم الإصلاح»، الكاتب طرف فيه، والتاني هو الطرف التاني.
 function isMissingRatingRpc(error) {
   if (!error) return false;
@@ -709,14 +709,17 @@ async function rateOrder(orderId, stars, note, button) {
 }
 
 // ---------------------------------------------------------------
-//  v375 — شيت تقييم إجباري على الرئيسية (العميل يقيّم الفني / الفني يقيّم العميل)
+// شيت تقييم إجباري على الرئيسية (العميل يقيّم الفني / الفني يقيّم العميل)
 //  مفيش إغلاق: لا X ولا «بعدين» ولا ضغط بره ولا Esc. ميقفلش غير بعد الإرسال.
 // ---------------------------------------------------------------
 let rateSheet = null;
 let techDoneOrdersCache = [];
+// كاش الذاكرة لقوايم الفني، عشان الشاشة تفتح فورًا بدل ما تستنى السيرفر.
+let techActiveOrdersCache = [];
+let techCustomerNames = {};
 let techRatedOrders = new Set();
 let ratingSheetNoticeShown = false;
-// v377 — لو قاعدة البيانات رفضت كتابة تقييم العميل (صلاحيات)، بنعلّم على الجهاز
+// لو قاعدة البيانات رفضت كتابة تقييم العميل (صلاحيات)، بنعلّم على الجهاز
 // عشان الشيت الإجباري ما يفضلش يرجع في وشه كل مرة.
 function customerLocalRatedKey(id) { return `fixit.rating-skipped.${id}`; }
 function customerLocalRatedHas(id) {
@@ -896,7 +899,7 @@ async function submitRatingSheet() {
 function customerCard(order, names, orderNo, offerCount) {
   const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
   const cancelled = order.status === 'cancelled';
-  // v386 — الكارت كله بيتضغط ويفتح التفاصيل: التخصص على اليمين ورقم الطلب على الشمال، ومفيش زرار «تفاصيل».
+  // الكارت كله بيتضغط ويفتح التفاصيل: التخصص على اليمين ورقم الطلب على الشمال، ومفيش زرار «تفاصيل».
   return `
   <article class="card order-head-card order-row" data-order-card="${esc(order.id)}" data-order-open="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(orderTitle(order))}">
     <div class="order-head-top">
@@ -911,7 +914,7 @@ let detailOrderId = '';
 
 function openOrderDetail(id) {
   if (!id) return;
-  // v340 — لو على الطلب عرض جديد لسه ما اتفتحش، الصفحة بتفتح على خانة «وصل عرض» على طول
+  // لو على الطلب عرض جديد لسه ما اتفتحش، الصفحة بتفتح على خانة «وصل عرض» على طول
   const freshOffer = newOfferOrderIds.has(id) || computeNewOffers(offerLatestCache).has(id);
   if (detailOrderId !== id || freshOffer) detailOpenStep = freshOffer ? 1 : 0;
   detailOrderId = id;
@@ -921,7 +924,7 @@ function openOrderDetail(id) {
 
 const STEP_LABELS = ['تم الطلب', 'وصل عرض', 'جاري التنفيذ', 'تم الإصلاح'];
 
-// v342 — رقم الطلب الحقيقي من orders.order_no، ولو لسه null بنرجع لترتيب القايمة
+// رقم الطلب الحقيقي من orders.order_no، ولو لسه null بنرجع لترتيب القايمة
 function orderNumberValue(order, fallback) {
   const raw = order && order.order_no;
   if (raw === null || raw === undefined || raw === '') return fallback;
@@ -948,7 +951,7 @@ function stepsHtml(order, offerCount, tap) {
   }).join('')}</div>`;
 }
 
-// v317 — الضغط على أي خطوة في كارت التفاصيل بيفتح تحتها بياناتها
+// الضغط على أي خطوة في كارت التفاصيل بيفتح تحتها بياناتها
 let detailOpenStep = -1;
 let stepPanelRequest = 0;
 
@@ -967,9 +970,9 @@ function techOrderCountsHtml(counts) {
   </span>`;
 }
 
-// v386 — كارت «جاري التنفيذ»: عدادات الحالات تحت التنفيذ / قيد التنفيذ / تم التنفيذ.
+// عدادات كارت الفني: تم الإلغاء / قيد التنفيذ / تم التنفيذ (مفيش حالة «تحت التنفيذ» عند الفني).
 const CARD_COUNT_STATES = [
-  { key: 'open', label: 'تحت التنفيذ' },
+  { key: 'cancelled', label: 'تم الإلغاء' },
   { key: 'in_progress', label: 'قيد التنفيذ' },
   { key: 'done', label: 'تم التنفيذ' },
 ];
@@ -985,7 +988,7 @@ function cardCountTilesHtml(counts) {
 async function loadTechJobCounts(techId, known) {
   if (known && CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(known[key]) && known[key] >= 0)) return known;
   if (!techId) return null;
-  // v387 — العدادات من الدالة (security definer) فمش بتتأثر بصلاحيات القراءة.
+  // العدادات من الدالة (security definer) فمش بتتأثر بصلاحيات القراءة.
   let res = null;
   try {
     res = await supabase.rpc('tech_job_counts', { p_tech_ids: [techId] });
@@ -994,15 +997,17 @@ async function loadTechJobCounts(techId, known) {
   }
   if (res && !res.error && Array.isArray(res.data) && res.data.length) {
     const row = res.data.find((item) => String(item.technician_id) === String(techId)) || res.data[0];
+    // الدالة بترجّع cancelled_count بدل open_count. لو النسخة القديمة لسه متشغّلة،
+    // القيمة بتبقى NaN فبنروح للعدّ من الجدول بدل ما نعرض رقم غلط.
     const fromRpc = {
-      open: Number(row.open_count),
+      cancelled: Number(row.cancelled_count),
       in_progress: Number(row.active_count),
       done: Number(row.done_count),
     };
     if (CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(fromRpc[key]) && fromRpc[key] >= 0)) return fromRpc;
   }
   // الدالة لسه مش متشغّلة أو رجّعت خطأ: بنعدّ من جدول الطلبات زي الأول.
-  const groups = [['open'], ['accepted', 'in_progress'], ['done']];
+  const groups = [['cancelled'], ['accepted', 'in_progress'], ['done']];
   try {
     const values = await Promise.all(groups.map(async (list) => {
       const { count, error } = await supabase.from('orders')
@@ -1012,7 +1017,7 @@ async function loadTechJobCounts(techId, known) {
       return error || !Number.isInteger(count) ? null : count;
     }));
     if (values.some((value) => value === null)) return null;
-    return { open: values[0], in_progress: values[1], done: values[2] };
+    return { cancelled: values[0], in_progress: values[1], done: values[2] };
   } catch (error) {
     return null;
   }
@@ -1050,25 +1055,6 @@ async function loadTechRatingBreakdown(techId) {
   return counts && counts.every((count) => count !== null) ? counts : null;
 }
 
-// عدد التقييمات لكل نجمة لكل فني، في استعلام واحد.
-async function loadTechRatingBreakdowns(ids) {
-  const unique = [...new Set((ids || []).filter(Boolean))];
-  if (!unique.length) return {};
-  const out = {};
-  const { data, error } = await supabase.rpc('tech_rating_stats', { p_tech_ids: unique });
-  if (!error && data) {
-    unique.forEach((id) => { out[id] = countsFromStats(data, id); });
-    return out;
-  }
-  if (!isMissingRatingRpc(error)) return {};
-  const legacy = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
-  if (legacy.error || !legacy.data) return {};
-  unique.forEach((id) => {
-    const mine = legacy.data.filter((r) => r.technician_id === id);
-    out[id] = RATING_LEVELS.map((level) => mine.filter((r) => Number(r.stars) === level).length);
-  });
-  return out;
-}
 
 function ratingBreakdownHtml(counts) {
   if (!counts) return 'التقييم مش متاح دلوقتي';
@@ -1080,7 +1066,7 @@ function ratingBreakdownHtml(counts) {
   </span>`;
 }
 
-// v325 — بيانات الفني في صفوف واحدة: نفسها بتغذّي صفحة بيانات الفني وخانة «جاري التنفيذ».
+// بيانات الفني في صفوف واحدة: نفسها بتغذّي صفحة بيانات الفني وخانة «جاري التنفيذ».
 // options: { callablePhone, linkName } — الرقم في صفحة الفني معطّل، وفي «جاري التنفيذ» بيتصل.
 async function techDetailRows(techId, options) {
   const opts = options || {};
@@ -1108,7 +1094,7 @@ async function techDetailRows(techId, options) {
   const nameHtml = opts.linkName
     ? `<button class="step-tech-open" type="button" data-tech-open="${esc(techId)}">${nameInner}</button>`
     : nameInner;
-  // v386 — كارت «جاري التنفيذ»: نفس البيانات لكن بترتيب وتسميات الملف الشخصي المرجعي.
+  // كارت «جاري التنفيذ»: نفس البيانات لكن بترتيب وتسميات الملف الشخصي المرجعي.
   if (opts.cardStyle) {
     const rows = [['الاسم', nameHtml]];
     if (t.phone) {
@@ -1137,7 +1123,7 @@ async function techDetailRows(techId, options) {
   const orderCounts = techOrderCountsHtml(t.order_counts);
   if (orderCounts) rows.push(['', orderCounts, '', 'order-counts']);
   // التقييم في مربع لوحده: «التقييم» على اليمين والنجوم وعددها على الشمال.
-  // v375 — في شاشة الطلب بيظهر بس في خانة «تم الإصلاح» (withRating: false قبل كده).
+  // في شاشة الطلب بيظهر بس في خانة «تم الإصلاح» (withRating: false قبل كده).
   if (opts.withRating !== false) {
     const counts = await loadTechRatingBreakdown(techId);
     rows.push(['التقييم', counts ? `<div class="step-star-chip">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
@@ -1227,7 +1213,7 @@ async function stepPanelRows(order, i) {
     if (!order.technician_id) return [];
     return techDetailRows(order.technician_id, { callablePhone: true, linkName: true, cardStyle: true });
   }
-  // v391 — الترتيب: المبلغ المتفق عليه، الملاحظة، سجل الطلب، وبعدين التقييمين.
+  // الترتيب: المبلغ المتفق عليه، الملاحظة، سجل الطلب، وبعدين التقييمين.
   if (order.status !== 'done') return [];
   if (!techRatingsLoaded.has(order.id)) {
     techRatingsLoaded.add(order.id);
@@ -1253,7 +1239,7 @@ async function stepPanelRows(order, i) {
   return rows;
 }
 
-// v391 — العرض المختار للطلب: المبلغ المتفق عليه والملاحظة اللي معاه.
+// العرض المختار للطلب: المبلغ المتفق عليه والملاحظة اللي معاه.
 let chosenOfferCache = {};
 let chosenOfferLoaded = new Set();
 
@@ -1270,7 +1256,7 @@ async function loadChosenOffer(orderId) {
   return true;
 }
 
-// v390 — نجوم التقييم وتحتها الملاحظة لو موجودة.
+// نجوم التقييم وتحتها الملاحظة لو موجودة.
 function ratingWithNoteHtml(rating) {
   const stars = mineStarsHtml(rating.stars);
   const note = String(rating.note || '').trim();
@@ -1285,7 +1271,7 @@ const ORDER_LOG_LABELS = {
   cancelled: 'تم الإلغاء',
 };
 
-// v390 — سجل الطلب: وقت الطلب، وقت وصول العرض، وقت القبول، ووقت التنفيذ — من بيانات الطلب نفسها.
+// سجل الطلب: وقت الطلب، وقت وصول العرض، وقت القبول، ووقت التنفيذ — من بيانات الطلب نفسها.
 function orderLogRows(order) {
   const rows = [];
   const push = (label, when) => {
@@ -1320,13 +1306,13 @@ function orderLogHtml(order) {
   return `<ul class="step-log">${rows.map((row) => `<li><b>${esc(row.label)}</b><time>${esc(fmtDate(row.when))}</time></li>`).join('')}</ul>`;
 }
 
-// v324 — كارت العرض: أفاتار واسم ومنطقة وسعر، كلمة الفني، والموعد. تقييم الفني اتشال من الكارت،
+// كارت العرض: أفاتار واسم ومنطقة وسعر، كلمة الفني، والموعد. تقييم الفني اتشال من الكارت،
 // والضغط على الاسم أو الأفاتار بيفتح ورقة بيانات الفني (نفس مربعات خانة «جاري التنفيذ»).
 const OFFER_TOOLS_ICON = `<svg class="oc-avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>
     </svg>`;
 
-// v328 — أيقونة شخص (رأس وكتفين) لمكان الصورة الفاضي في فورم تسجيل الفني
+// أيقونة شخص (رأس وكتفين) لمكان الصورة الفاضي في فورم تسجيل الفني
 const PROFILE_PERSON_ICON = `<svg class="profile-photo-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
       <circle cx="12" cy="8.2" r="3.7"/>
       <path d="M12 14c-4.1 0-7.4 2.6-7.4 5.8 0 .9.7 1.7 1.6 1.7h11.6c.9 0 1.6-.8 1.6-1.7 0-3.2-3.3-5.8-7.4-5.8z"/>
@@ -1338,7 +1324,7 @@ const OFFER_CALENDAR_ICON = `<svg class="oc-visit-icon" viewBox="0 0 24 24" aria
       <path d="M7.8 13h2.4M13.8 13h2.4M7.8 16.6h2.4M13.8 16.6h2.4" stroke-width="1.5"/>
     </svg>`;
 
-// v324 — الضغط على الأفاتار أو اسم الفني (نفس الهدف) بيفتح صفحة بيانات الفني.
+// الضغط على الأفاتار أو اسم الفني (نفس الهدف) بيفتح صفحة بيانات الفني.
 function offerWhoHtml(o) {
   const inner = `${avatarCoinHtml(o.avatarPath)}
         <span class="oc-who">
@@ -1349,7 +1335,7 @@ function offerWhoHtml(o) {
   return `<button class="oc-who-btn" type="button" data-tech-open="${esc(o.techId)}" aria-label="بيانات الفني ${esc(o.name)}">${inner}</button>`;
 }
 
-// v325 — صفحة بيانات الفني (صفحة جوة التطبيق، مش شيت)، بتفتح من أي مكان بيظهر فيه اسم الفني.
+// صفحة بيانات الفني (صفحة جوة التطبيق، مش شيت)، بتفتح من أي مكان بيظهر فيه اسم الفني.
 let techProfileId = '';
 
 function openTechProfile(techId) {
@@ -1373,7 +1359,7 @@ async function renderTechProfile() {
 }
 
 function offerListHtml(items) {
-  // v374 — بعد التأكيد مع فني: كارت الفني ده هو الوحيد اللي يفضل، ومفيش شريط «العرض المختار».
+  // بعد التأكيد مع فني: كارت الفني ده هو الوحيد اللي يفضل، ومفيش شريط «العرض المختار».
   const picked = items.filter((o) => o.chosen);
   const list = picked.length ? picked : items;
   return `<div class="step-offer-list" role="list">
@@ -1428,9 +1414,9 @@ async function stepPanelHtml(order, i) {
   if (i === 3 && !rows.length) return '<p class="muted">الطلب لسه ما اتقفلش.</p>';
   // الخانة التالتة: كل بيان في مربع 3D لوحده.
   const list = stepRowsHtml(rows, i === 2 ? 'step-list-boxed' : '');
-  // v386 — عنوان صغير فوق بيانات الفني في «جاري التنفيذ».
+  // عنوان صغير فوق بيانات الفني في «جاري التنفيذ».
   if (i === 2) return `<p class="step-panel-title is-lifted">بيانات الفني</p>${list}`;
-  // v389 — مفيش صندوق تقييم جوه الخانة: التقييم بيفتح في الشيت الخارجي العادي.
+  // مفيش صندوق تقييم جوه الخانة: التقييم بيفتح في الشيت الخارجي العادي.
   return list;
 }
 
@@ -1441,7 +1427,7 @@ async function toggleStepPanel(i) {
   const request = ++stepPanelRequest;
   // الخانات هي اللي بتبدّل المحتوى، فمفيش قفل: الضغط على خانة بيفتح محتواها دايماً.
   detailOpenStep = i;
-  // v340 — «وصل عرض» اتفتح: النقطة الحمرا بتطفي
+  // «وصل عرض» اتفتح: النقطة الحمرا بتطفي
   if (i === 1) markOffersSeen(order.id);
   document.querySelectorAll('#order-detail-body .steps.is-tap .step').forEach((btn) => {
     const expanded = Number(btn.dataset.step) === detailOpenStep;
@@ -1459,14 +1445,14 @@ async function toggleStepPanel(i) {
   const html = await stepPanelHtml(order, i);
   clearTimeout(loadingTimer);
   if (request === stepPanelRequest && panel.isConnected) panel.innerHTML = html;
-  // v389 — خانة «تم الإصلاح» بتفتح شيت التقييم العادي لنفس الطلب (لو لسه ما اتقيّمش).
+  // خانة «تم الإصلاح» بتفتح شيت التقييم العادي لنفس الطلب (لو لسه ما اتقيّمش).
   if (i === 3 && order.status === 'done' && order.technician_id
     && !myRatings[order.id] && !customerLocalRatedHas(order.id)) {
     openRatingSheet('customer', order);
   }
 }
 
-// v320 — كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
+// كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
 function orderFieldsCardHtml(order) {
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
@@ -1555,7 +1541,7 @@ async function loadOfferCounts(orderIds) {
 }
 
 // ---------------------------------------------------------------
-//  v340 — النقطة الحمرا: عرض جديد على طلب لسه ما اتفتحش.
+// النقطة الحمرا: عرض جديد على طلب لسه ما اتفتحش.
 //  «شافه» بيتخزن لكل مستخدم في المتصفح: آخر وقت عرض اتشاف لكل طلب.
 // ---------------------------------------------------------------
 let newOfferOrderIds = new Set();
@@ -1605,7 +1591,7 @@ function setNewDot(el, on) {
   }
 }
 
-// v388 — نقطة حمرا على أي طلب واقف عند «تم الإصلاح» لحد ما صاحب الدور يقيّم فعلاً.
+// نقطة حمرا على أي طلب واقف عند «تم الإصلاح» لحد ما صاحب الدور يقيّم فعلاً.
 // المصدر بيانات (myRatings للعميل / techRatedOrders للفني)، فبتفضل بعد الريفريش وبتطفي بعد التقييم.
 function setRatingDot(el, on) {
   if (!el) return;
@@ -1715,7 +1701,7 @@ async function loadOfferTechs(ids) {
   if (!rows) rows = await attempt('id, full_name, phone, specialties');
   if (!rows) rows = await attempt('id, full_name, phone');
   let out = Object.fromEntries((rows || []).map((row) => [row.id, row]));
-  // v339 — لو الجلسة لسه مش جاهزة أول ما الصفحة تترسم، profiles بترجع فاضية والاسم يبقى «فني».
+  // لو الجلسة لسه مش جاهزة أول ما الصفحة تترسم، profiles بترجع فاضية والاسم يبقى «فني».
   // محاولة تانية بعد لحظة قبل ما نستسلم.
   if (Object.keys(out).length < unique.length) {
     await new Promise((resolve) => setTimeout(resolve, 900));
@@ -1724,7 +1710,7 @@ async function loadOfferTechs(ids) {
       || (await attempt('id, full_name, phone'));
     (again || []).forEach((row) => { if (row && row.id && !out[row.id]) out[row.id] = row; });
   }
-  // v338 — أي فني لسه مش راجع (RLS أو صف ناقص): محاولة تانية لوحده بأقل الأعمدة
+  // أي فني لسه مش راجع (RLS أو صف ناقص): محاولة تانية لوحده بأقل الأعمدة
   const missing = unique.filter((id) => !out[id]);
   if (missing.length) {
     for (const id of missing) {
@@ -1740,7 +1726,7 @@ async function loadOfferTechs(ids) {
   return out;
 }
 
-// v338 — اسم الفني في كارت العرض: الاسم من profiles، ولو فاضي بنعرض رقمه بدل «فني»
+// اسم الفني في كارت العرض: الاسم من profiles، ولو فاضي بنعرض رقمه بدل «فني»
 function techCardName(t) {
   const name = t && typeof t.full_name === 'string' ? t.full_name.trim() : '';
   if (name) return name;
@@ -1760,7 +1746,7 @@ async function assignFromCall(offerId) {
   renderOrderDetail();
 }
 
-// v374 — مودال من جوه التطبيق بدل رسايل المتصفح (confirm/alert/prompt).
+// مودال من جوه التطبيق بدل رسايل المتصفح (confirm/alert/prompt).
 let appModalEl = null;
 
 function appModal() {
@@ -1834,12 +1820,14 @@ async function chooseOffer(offerId, button) {
     return;
   }
   toast('تمام، الفني ده هو اللي هيشتغل على طلبك.');
-  await loadCustomerOrders();
+  // الطلب اللي فاتحينه بيتعدّل محليًا فورًا، والقايمة بتتحدث في الخلفية.
+  if (detailOrderId) applyOrderLocally(detailOrderId, 'accepted');
   renderOrderDetail();
+  loadCustomerOrders().catch(() => {});
 }
 
 function onOfferClick(event) {
-  // v341 — «تفاصيل» بتفتح بيانات الطلب وتقفلها
+  // «تفاصيل» بتفتح بيانات الطلب وتقفلها
   const toggleBtn = event.target.closest('[data-open-toggle]');
   if (toggleBtn) { openTechOrderDetail(toggleBtn.dataset.openToggle); return; }
   const techBtn = event.target.closest('[data-tech-open]');
@@ -1914,10 +1902,30 @@ function onOrderOpen(event) {
   openOrderDetail(btn.dataset.orderOpen);
 }
 
+function paintCustomerOrders(data) {
+  const box = $('#customer-orders');
+  if (!box) return;
+  updateDashCounts(data);
+  const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
+  // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
+  const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const numbers = new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
+  box.innerHTML = shown.length
+    ? shown.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('')
+    : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
+  // نقط العروض الجديدة على الكروت والخانات
+  newOfferOrderIds = computeNewOffers(offerLatestCache);
+  paintOfferDots();
+  paintCustomerRatingDots();
+  startNewOfferWatch();
+}
+
 async function loadCustomerOrders() {
   const box = $('#customer-orders');
   if (!box) return;
-  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  // القايمة المحفوظة بتترسم فورًا، والتحديث بيحصل بعدها من غير ما الشاشة تستنى.
+  if (customerOrders.length) paintCustomerOrders(customerOrders);
+  else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const cols = 'id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_no, order_photos(path), order_events(from_status, to_status, created_at)';
   let { data, error } = await supabase
     .from('orders')
@@ -1938,34 +1946,26 @@ async function loadCustomerOrders() {
     toast(mapError(error), 'error');
     return;
   }
-  await collectPhotoUrls(data);
   customerOrders = data;
+  // الأربع طلبات اللي كانوا ورا بعض بقوا متوازيين (طلب واحد زمن بدل أربعة).
+  const ids = data.map((o) => o.id);
+  await Promise.all([
+    collectPhotoUrls(data),
+    loadMyRatings(data),
+    loadTechRatingsToCustomer(data),
+    loadProfileNames(data.map((o) => o.technician_id)).then((names) => { customerOrderNames = names; }),
+    loadOfferCounts(ids).then((counts) => { offerCountsCache = counts; }),
+  ]);
   if (!data.length) {
     box.innerHTML = '';
+    updateDashCounts(data);
     return;
   }
-  await loadMyRatings(data);
-  await loadTechRatingsToCustomer(data);
-  const names = await loadProfileNames(data.map((o) => o.technician_id));
-  customerOrderNames = names;
-  updateDashCounts(data);
-  const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
-  // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
-  const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  const numbers = new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
-  const offerCounts = await loadOfferCounts(data.map((o) => o.id));
-  box.innerHTML = shown.length
-    ? shown.map((order) => customerCard(order, names, numbers.get(order.id), offerCounts[order.id])).join('')
-    : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
-  // v340 — نقط العروض الجديدة على الكروت والخانات
-  newOfferOrderIds = computeNewOffers(offerLatestCache);
-  paintOfferDots();
-  paintCustomerRatingDots();
-  startNewOfferWatch();
-  // v388 — التقييم مبقاش يفتح لوحده خالص: مكانه جوه خانة «تم الإصلاح» بس.
+  paintCustomerOrders(data);
+  // التقييم مبقاش يفتح لوحده خالص: مكانه جوه خانة «تم الإصلاح» بس.
 }
 
-// v390 — تقييم الفني للعميل (العميل بيقرا صفوفه هو بس حسب سياسة order_customer_ratings).
+// تقييم الفني للعميل (العميل بيقرا صفوفه هو بس حسب سياسة order_customer_ratings).
 let techRatingsForCustomer = {};
 const techRatingsLoaded = new Set();
 
@@ -2042,7 +2042,41 @@ async function loadAreas() {
 
 let catalogLoadedAt = 0;
 
+// كاش على الجهاز: الكتالوج والفيلدز ثابتين، فبنحفظهم عشان الفتح يبقى فوري بدون انتظار.
+const CATALOG_CACHE_KEY = 'fixit.catalog.v1';
+const FIELDS_CACHE_KEY = 'fixit.fields.v1';
+
+function readJsonCache(key) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+
+function writeJsonCache(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* مش مشكلة */ }
+}
+
+function readCachedFields(serviceId) {
+  const all = readJsonCache(FIELDS_CACHE_KEY) || {};
+  return all[serviceId] || null;
+}
+
+function writeCachedFields(serviceId, rows) {
+  const all = readJsonCache(FIELDS_CACHE_KEY) || {};
+  all[serviceId] = rows;
+  writeJsonCache(FIELDS_CACHE_KEY, all);
+}
+
 async function loadCatalog(force) {
+  // أول ما التطبيق يفتح: نقرا الكتالوج المحفوظ على الجهاز فورًا (صفر انتظار).
+  if (!catalog.categories.length) {
+    const saved = readJsonCache(CATALOG_CACHE_KEY);
+    if (saved && Array.isArray(saved.categories) && saved.categories.length) {
+      catalog.categories = saved.categories;
+      catalog.governorates = saved.governorates || [];
+      catalog.areas = saved.areas || [];
+      catalogLoadedAt = Date.now() - 540000; // يعتبر شبه قديم، فبيتجدد في الخلفية
+      renderSpecGrid();
+    }
+  }
   // الكتالوج بيتحمل مرة واحدة وبيفضل في الذاكرة (بنحدّثه كل ١٠ دقايق)
   if (!force && catalog.categories.length && Date.now() - catalogLoadedAt < 600000) {
     renderSpecGrid();
@@ -2057,6 +2091,11 @@ async function loadCatalog(force) {
   catalog.governorates = govs.data || [];
   catalog.areas = areas.data || [];
   catalogLoadedAt = Date.now();
+  writeJsonCache(CATALOG_CACHE_KEY, {
+    categories: catalog.categories,
+    governorates: catalog.governorates,
+    areas: catalog.areas,
+  });
   renderSpecGrid();
 }
 
@@ -2370,7 +2409,7 @@ function showHomePart(part) {
   const orderDetailView = $('#order-detail-view');
   if (orderDetailView) orderDetailView.classList.toggle('hidden', part !== 'order');
   if (part === 'order') renderOrderDetail();
-  // v325 — صفحة بيانات الفني
+  // صفحة بيانات الفني
   const techProfileView = $('#tech-profile-view');
   if (techProfileView) techProfileView.classList.toggle('hidden', part !== 'techprofile');
   if (part === 'techprofile') renderTechProfile();
@@ -2415,9 +2454,9 @@ function fillAccount() {
   put('account-kind', profile.is_admin ? 'مدير' : (techMode ? 'فني' : 'عميل'));
   put('account-role', profile.is_admin ? 'مدير النظام' : (techMode ? 'فني صيانة' : 'عميل'));
   renderPushState().catch(() => {});
-  // v334 — التقييم وعدد الأعمال وحالاتها في كارت «حسابي» (للفني بس)
+  // التقييم وعدد الأعمال وحالاتها في كارت «حسابي» (للفني بس)
   loadAccountStats().catch(() => {});
-  // v337 — صف «التخصص» تحت «نوع الحساب»: التخصص اللي اختاره هو بس (من profiles.specialties)
+  // صف «التخصص» تحت «نوع الحساب»: التخصص اللي اختاره هو بس (من profiles.specialties)
   const specRow = document.getElementById('account-specialty-row');
   if (specRow) specRow.classList.toggle('hidden', !techMode || !!profile.is_admin);
   if (techMode) {
@@ -2429,17 +2468,17 @@ function fillAccount() {
   }
   const avatar = document.getElementById('account-avatar');
   if (avatar) avatar.textContent = name ? name.charAt(0) : '؟';
-  // v325 — صورة الحساب: بتظهر لو موجودة، وإلا أول حرف من الاسم
+  // صورة الحساب: بتظهر لو موجودة، وإلا أول حرف من الاسم
   renderAccountPhoto();
   if (profile.avatar_path && !avatarUrlFor(profile.avatar_path)) {
     collectAvatarUrls([profile]).then(renderAccountPhoto).catch(() => {});
   }
 }
 
-// v334 — بلوك «حسابي»: التقييم بالنجوم الموجودة + عدد الأعمال + عدّاد لكل حالة.
-// الحالات حقيقية من orders.status: accepted = تحت التنفيذ، in_progress = قيد التنفيذ، done = تم التنفيذ.
+// بلوك «حسابي»: التقييم بالنجوم الموجودة + عدد الأعمال + عدّاد لكل حالة.
+// نفس حالات كارت الفني بالظبط: cancelled = تم الإلغاء، in_progress = قيد التنفيذ، done = تم التنفيذ.
 const ACCOUNT_STATES = [
-  { key: 'accepted', label: 'تحت التنفيذ' },
+  { key: 'cancelled', label: 'تم الإلغاء' },
   { key: 'in_progress', label: 'قيد التنفيذ' },
   { key: 'done', label: 'تم التنفيذ' },
 ];
@@ -2453,16 +2492,9 @@ async function loadAccountStats() {
   if (!isTech) return;
   const request = ++accountStatsRequest;
   const techId = profile.id;
-  // عدّ دقيق من السيرفر (head + count) عشان أي limit ما يقصّش الرقم
-  const countJobs = async (status) => {
-    const { count, error } = await supabase.from('orders')
-      .select('id', { count: 'exact', head: true })
-      .eq('technician_id', techId)
-      .eq('status', status);
-    return error || !Number.isInteger(count) ? null : count;
-  };
-  const [jobs, ratingCounts] = await Promise.all([
-    Promise.all(ACCOUNT_STATES.map(({ key }) => countJobs(key))).catch(() => [null, null, null]),
+  // نفس مصدر عدادات كارت الفني (tech_job_counts) فالأرقام متطابقة في التطبيق كله، وطلب واحد بدل تلاتة.
+  const [counts, ratingCounts] = await Promise.all([
+    loadTechJobCounts(techId, profile.order_counts).catch(() => null),
     loadTechRatingBreakdown(techId).catch(() => null),
   ]);
   if (request !== accountStatsRequest) return;
@@ -2477,11 +2509,13 @@ async function loadAccountStats() {
       : 'التقييم مش متاح دلوقتي');
   }
 
-  ACCOUNT_STATES.forEach(({ key, label }, i) => {
+  ACCOUNT_STATES.forEach(({ key, label }) => {
     const num = document.getElementById(`acct-count-${key}`);
-    if (num) num.textContent = jobs[i] === null ? '—' : String(jobs[i]);
+    const value = counts ? counts[key] : null;
+    const shown = Number.isSafeInteger(value) && value >= 0 ? value : '—';
+    if (num) num.textContent = String(shown);
     const tile = num && num.closest('.acct-tile');
-    if (tile) tile.setAttribute('aria-label', `${label}: ${jobs[i] === null ? '—' : jobs[i]}`);
+    if (tile) tile.setAttribute('aria-label', `${label}: ${shown}`);
   });
 }
 
@@ -2503,7 +2537,7 @@ function renderAccountPhoto() {
   if (btn) btn.classList.toggle('hidden', currentMode() !== 'technician');
 }
 
-// v327 — فحص بسيط قبل الرفع: لازم صورة، ومش أقل من 200×200.
+// فحص بسيط قبل الرفع: لازم صورة، ومش أقل من 200×200.
 function imageSize(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -2532,12 +2566,12 @@ async function checkAvatarFile(file) {
   return { ok: true };
 }
 
-// v326 — صورة اختيارية في فورم تسجيل الفني: بتفضل في الذاكرة لحد ما الحساب يتعمل.
+// صورة اختيارية في فورم تسجيل الفني: بتفضل في الذاكرة لحد ما الحساب يتعمل.
 let pendingAvatarFile = null;
 let profilePhotoPreviewUrl = '';
 
 // «تم» في فورم الفني مش بيتفعّل غير لما يكون فيه صورة.
-// v330 — «تم» بيفضل شغال، والتحقق كله بيحصل عند الضغط برسالة واضحة تحت الحقل (زي الصورة والتخصص وغيره).
+// «تم» بيفضل شغال، والتحقق كله بيحصل عند الضغط برسالة واضحة تحت الحقل (زي الصورة والتخصص وغيره).
 function syncProfileSubmit() {
   const btn = $('#tsu-submit');
   if (btn) btn.disabled = false;
@@ -2589,7 +2623,7 @@ async function savePendingAvatar(userId) {
   return true;
 }
 
-// v336 — «تغيير الرقم السري»: بنتأكد من الرقم القديم بتسجيل دخول بالحساب اللي داخل دلوقتي،
+// «تغيير الرقم السري»: بنتأكد من الرقم القديم بتسجيل دخول بالحساب اللي داخل دلوقتي،
 // وبعدين بنحدّث رقمه هو بس (نفس رقم الدخول، ومش بنلمس أي حساب تاني).
 function closePassForm(close) {
   const form = $('#account-pass-form');
@@ -2635,10 +2669,10 @@ async function changeAccountPassword() {
   }
 }
 
-// v325 — رفع صورة الفني: تصغير، رفع على bucket «avatars» في فولدر الـ uid، وحفظ المسار في profiles.avatar_path.
+// رفع صورة الفني: تصغير، رفع على bucket «avatars» في فولدر الـ uid، وحفظ المسار في profiles.avatar_path.
 async function handleAvatarFile(file) {
   if (!file || !profile || !profile.id) return;
-  // v327 — نفس الفحص البسيط في «حسابي» كمان
+  // نفس الفحص البسيط في «حسابي» كمان
   const check = await checkAvatarFile(file);
   if (!check.ok) { toast(check.message, 'error'); return; }
   const btn = $('#account-photo-pick');
@@ -2771,10 +2805,6 @@ function flowBack() {
 }
 
 const ROOT_EMOJI = { 'صيانة': '🔧', 'تركيب': '🛠️' };
-const ROOT_ICONS = {
-  'صيانة': ICO('<path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/>'),
-  'تركيب': ICO('<path d="M15 3l6 6-3 3-6-6z"/><path d="M12 6 3 15v6h6l9-9"/>')
-};
 
 function rootEmojiFor(cat) {
   const key = String(cat.name || '').trim();
@@ -2784,13 +2814,6 @@ function rootEmojiFor(cat) {
   return null;
 }
 
-function rootIconFor(cat) {
-  const key = String(cat.name || '').trim();
-  if (ROOT_ICONS[key]) return ROOT_ICONS[key];
-  if (/تركيب/.test(key)) return ROOT_ICONS['تركيب'];
-  if (/صيان/.test(key)) return ROOT_ICONS['صيانة'];
-  return null;
-}
 
 function rootPickerHtml() {
   return `<div class="pick-grid">${childrenOf(null).map((c) => {
@@ -2886,16 +2909,41 @@ function renderFlow() {
   }
 }
 
-async function openForm(serviceId) {
-  flow.service = serviceId;
+async function fetchServiceFields(serviceId) {
   const { data, error } = await supabase
     .from('service_fields')
     .select('field_key,label,field_type,options,placeholder,is_required,sort_order')
     .eq('category_id', serviceId)
     .order('sort_order');
-  if (error) { toast(mapError(error), 'error'); return; }
-  catalog.fields[serviceId] = data || [];
-  renderForm();
+  if (error) return null;
+  return data || [];
+}
+
+function sameFieldSet(a, b) {
+  if (!a || !b) return false;
+  const keys = (list) => list.map((row) => row.field_key).join('|');
+  return keys(a) === keys(b);
+}
+
+// الفورم بيفتح فورًا من الكاش، والطلب للسيرفر بيمشي في الخلفية.
+async function openForm(serviceId) {
+  flow.service = serviceId;
+  const cached = catalog.fields[serviceId] || readCachedFields(serviceId);
+  if (cached) {
+    catalog.fields[serviceId] = cached;
+    renderForm();
+  }
+  const fresh = await fetchServiceFields(serviceId);
+  if (fresh === null) {
+    if (!cached) toast('مش قادر أجيب بيانات الخدمة. جرّب تاني.', 'error');
+    return;
+  }
+  catalog.fields[serviceId] = fresh;
+  writeCachedFields(serviceId, fresh);
+  // بنعيد الرسم بس لو الفيلدز نفسها اتغيرت فعلاً (عشان مانمسحش اللي المستخدم كتبه)
+  if (!cached || !sameFieldSet(cached, fresh)) {
+    if (String(flow.service) === String(serviceId)) renderForm();
+  }
 }
 
 // ===== نموذج خاص بقسم الدش (الشبكات الهوائية) =====
@@ -3241,38 +3289,6 @@ function openPhotoSheet(onCamera, onGallery) {
   wrap.querySelector('#photo-sheet-gal').addEventListener('click', () => { close(); setTimeout(onGallery, 30); });
 }
 
-// شيت صغير للاختيار بين كاميرا أو صور
-function openPickSheet(title, items) {
-  const old = document.getElementById('pick-sheet');
-  if (old) old.remove();
-  const wrap = document.createElement('div');
-  wrap.id = 'pick-sheet';
-  wrap.className = 'time-sheet';
-  wrap.innerHTML = `
-    <div class="time-sheet-bar">
-      <span class="time-sheet-title">${esc(title)}</span>
-      <button type="button" class="time-sheet-cancel" id="pick-sheet-cancel">إلغاء</button>
-    </div>
-    <div class="time-sheet-list">
-      ${items.map((it, i) => `
-        <button type="button" class="time-opt" data-i="${i}">
-          <span class="time-opt-text">${esc(it.label)}</span>
-          <span class="pick-sheet-ico">${ICO(it.ico)}</span>
-        </button>`).join('')}
-    </div>`;
-  document.body.appendChild(wrap);
-  document.body.classList.add('sheet-open');
-  const close = () => { wrap.remove(); document.body.classList.remove('sheet-open'); };
-  wrap.querySelector('#pick-sheet-cancel').addEventListener('click', close);
-  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
-  wrap.querySelectorAll('.time-opt').forEach((b) => {
-    b.addEventListener('click', () => {
-      const it = items[Number(b.dataset.i)];
-      close();
-      if (it && it.run) setTimeout(it.run, 30);
-    });
-  });
-}
 
 // شيت اختيار الساعة زي القديم
 function openHourSheet(title, hours, current, onPick) {
@@ -4001,7 +4017,7 @@ function fmtPrice(v) {
   return n % 1 === 0 ? String(n) : n.toFixed(2);
 }
 
-// v322 — مفيش اختيار افتراضي: الفني لازم يختار يوم، والمكتوب هو اللي بيتحفظ.
+// مفيش اختيار افتراضي: الفني لازم يختار يوم، والمكتوب هو اللي بيتحفظ.
 // لما يعدّل عرض قديم، يوم العرض نفسه هو اللي بيتعلّم عليه.
 function visitShortLabel(day) {
   const n = Number(day);
@@ -4052,37 +4068,47 @@ function offerFormHtml(order, mine) {
 
 function offerMineHtml(order, mine) {
   if (!mine) return '';
-  const state = mine.status === 'chosen'
-    ? 'العميل اختارك'
-    : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار');
+  const state = mine.pendingSync
+    ? 'العرض اتبعت'
+    : (mine.status === 'chosen'
+      ? 'العميل اختارك'
+      : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار'));
   return `
     <div class="offer-mine">
       <div class="offer-mine-top">
         <span>عرضك: <b>${esc(fmtPrice(mine.price))} جنيه</b>${visitLabel(mine.visit_date) ? ` — ${esc(visitLabel(mine.visit_date))}` : ''}</span>
         <span class="offer-state">${state}</span>
       </div>
-      ${mine.status === 'pending' ? `<div class="card-actions">
+      ${mine.status === 'pending' && !mine.pendingSync ? `<div class="card-actions">
         <button class="btn btn-quiet btn-sm" data-offer-edit="${esc(order.id)}" type="button">تعديل العرض</button>
         <button class="btn btn-ghost btn-sm" data-offer-withdraw="${esc(order.id)}" type="button">سحب العرض</button>
       </div>` : ''}
     </div>`;
 }
 
-// v341 — كارت الطلب للفني: اسم العميل ورقم الطلب وزرار «تفاصيل» بس،
-// وباقي البيانات (المشكلة، العنوان، الوقت، اللوكيشن، اتعمل) و«ابعت عرض» بيظهروا لما يدوس «تفاصيل».
+// كارت الطلب للفني: الاسم ورقم الطلب، وباقي البيانات و«ابعت عرض» جوه صفحة التفاصيل.
+// الكارت كله بيتضغط ومفيش زرار «تفاصيل»: الاسم والعنوان يمين، رقم الطلب والتخصص شمال.
 function openOrderCard(order, orderNo) {
-  const no = orderNo ? `(${esc(String(orderNo))})` : '';
+  const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
+  const title = orderTitle(order);
+  const address = String(order.address || '').trim();
   return `
-  <article class="card tech-open-card" data-tech-order="${esc(order.id)}">
-    <div class="card-head tech-open-head">
-      <strong class="tech-open-name">${esc(no)} ${esc(order.customer_name || 'عميل')}</strong>
-      <button class="btn btn-quiet btn-sm tech-open-toggle" data-open-toggle="${esc(order.id)}" type="button">تفاصيل</button>
+  <article class="card tech-open-card" data-open-toggle="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
+    <div class="tech-open-grid">
+      <div class="tech-open-col">
+        <strong class="tech-open-name">${esc(order.customer_name || 'عميل')}</strong>
+        ${address ? `<span class="tech-open-sub">${esc(address)}</span>` : ''}
+      </div>
+      <div class="tech-open-col tech-open-col-end">
+        <span class="tech-open-no">${noLabel}</span>
+        ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
+      </div>
     </div>
   </article>`;
 }
 
-// v343 — كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
-// v345 — ترتيب الخانات: العميل → الطلب → الماركة → المشكلة → التردد → الشبكة → اللوكيشن → العنوان → الوقت → اتعمل → الحالة
+// كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
+// ترتيب الخانات: العميل → الطلب → الماركة → المشكلة → التردد → الشبكة → اللوكيشن → العنوان → الوقت → اتعمل → الحالة
 const TECH_DETAIL_ANSWER_ORDER = ['brand', 'problem', 'frequency', 'network_name'];
 
 function techOrderDetailRows(order) {
@@ -4111,15 +4137,15 @@ function techOrderDetailRows(order) {
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
-  // v344 — الحالة آخر خانة، تحت «اتعمل» وفوق كارت العرض
+  // الحالة آخر خانة، تحت «اتعمل» وفوق كارت العرض
   rows.push(['الحالة', statusBadge(order.status)]);
   return rows;
 }
 
-// v342 — محتوى صفحة «تفاصيل الطلب»: صف 3D لكل تفصيلة + عرض الفني وأزراره
+// محتوى صفحة «تفاصيل الطلب»: صف 3D لكل تفصيلة + عرض الفني وأزراره
 function techOrderDetailHtml(order) {
   const mine = techOffers[order.id];
-  // v354 — طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
+  // طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
   // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
   return `<article class="card tech-detail-card">
   <h3 class="tech-detail-title">بيانات الطلب</h3>
@@ -4150,7 +4176,7 @@ function hideTechOrderDetail() {
   techDetailOrderNo = '';
 }
 
-// v342 — «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
+// «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
 function openTechOrderDetail(id) {
   const order = (techOpenOrdersCache || []).find((o) => o.id === id);
   if (!order) return;
@@ -4173,7 +4199,7 @@ function renderTechOrderDetail() {
   box.innerHTML = order ? techOrderDetailHtml(order) : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
 }
 
-// v341 — رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
+// رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
 function openOrderNumbers(list) {
   const byAge = (list || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   return new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
@@ -4181,7 +4207,7 @@ function openOrderNumbers(list) {
 
 function jobCard(order, customer) {
   const buttons = [];
-  // v388 — الفني يقيّم العميل من كارت الطلب المنتهي (بس لو لسه ما قيّمش).
+  // الفني يقيّم العميل من كارت الطلب المنتهي (بس لو لسه ما قيّمش).
   if (order.status === 'done' && !techRatedOrders.has(order.id)) {
     buttons.push(`<button class="btn btn-quiet btn-sm" data-tech-rate="${esc(order.id)}" type="button">قيّم العميل</button>`);
   }
@@ -4221,7 +4247,9 @@ async function loadOpenOrders() {
     box.innerHTML = '<div class="empty">اختار تخصصك من فوق عشان تشوف الطلبات اللي تناسبك.</div>';
     return;
   }
-  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  // اعرض المحفوظ فورًا، والتحديث بعدها.
+  if (techOpenOrdersCache.length) paintOpenOrders(techOpenOrdersCache);
+  else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_no, order_photos(path)';
   const fetchOpen = (cols) => supabase
     .from('orders')
@@ -4240,15 +4268,20 @@ async function loadOpenOrders() {
     toast(mapError(error), 'error');
     return;
   }
-  await collectPhotoUrls(data);
+  await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id))]);
+  techOpenOrdersCache = data;
+  paintOpenOrders(data);
+}
+
+function paintOpenOrders(data) {
+  const box = $('#tech-open-orders');
+  if (!box) return;
   setCount('#count-open', data.length);
   if (!data.length) {
     techOffers = {};
     box.innerHTML = '<div class="empty">مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.</div>';
     return;
   }
-  await loadTechOffers(data.map((o) => o.id));
-  techOpenOrdersCache = data;
   const numbers = openOrderNumbers(data);
   box.innerHTML = data.map((order) => openOrderCard(order, numbers.get(order.id))).join('');
   // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
@@ -4278,7 +4311,20 @@ function offerFormFor(orderId) {
   return document.querySelector(`[data-offer-form="${orderId}"]`);
 }
 
+// قفل إرسال العرض: طلب واحد = عملية واحدة، والدوسة التانية أثناء الإرسال مبتعملش حاجة.
+const pendingOffers = new Set();
+
+// السيرفر بيرد «العرض اتبعت بالفعل» لو الطلب اتبعت قبل كده — ده نجاح مش خطأ.
+function isOfferAlreadySent(error) {
+  if (!error) return false;
+  if (String(error.code || '') === '23505') return true;
+  const raw = String(error.message || error.details || error.hint || error).toLowerCase();
+  return raw.includes('بالفعل') || raw.includes('already') || raw.includes('duplicate key');
+}
+
 async function saveOffer(orderId, button) {
+  // الدوسة التانية بتترمي من هنا قبل أي انتظار، فمفيش إرسال مكرر.
+  if (pendingOffers.has(orderId)) return;
   const form = offerFormFor(orderId);
   if (!form) return;
   const errBox = form.querySelector('[data-offer-error]');
@@ -4298,30 +4344,70 @@ async function saveOffer(orderId, button) {
     setErr(errBox, 'اختار اليوم: انهارده ولا بكرة ولا بعده.');
     return;
   }
-  button.disabled = true;
+  // رد فعل فوري: الزرار بيتقفل ونصّه بيتغيّر قبل أي طلب للسيرفر.
+  const wasPending = Boolean(techOffers[orderId] && techOffers[orderId].price);
+  const label = button ? button.textContent : '';
+  pendingOffers.add(orderId);
+  if (button) {
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'بيبعت...';
+  }
+  const sentVisit = visitDateFor(visitDay);
   const payload = {
     order_id: orderId,
     technician_id: profile.id,
     price,
     note: note || null,
     status: 'pending',
-    visit_date: visitDateFor(visitDay),
+    visit_date: sentVisit,
     updated_at: new Date().toISOString(),
   };
-  let { error } = await supabase.from('order_offers').upsert(payload, { onConflict: 'order_id,technician_id' });
-  if (error && isMissingVisitColumn(error)) {
-    // العمود لسه مش متضاف: العرض يتبعت عادي من غير الموعد.
-    const withoutVisit = { ...payload };
-    delete withoutVisit.visit_date;
-    ({ error } = await supabase.from('order_offers').upsert(withoutVisit, { onConflict: 'order_id,technician_id' }));
+  try {
+    let { error } = await supabase.from('order_offers').upsert(payload, { onConflict: 'order_id,technician_id' });
+    if (error && isMissingVisitColumn(error)) {
+      // العمود لسه مش متضاف: العرض يتبعت عادي من غير الموعد.
+      const withoutVisit = { ...payload };
+      delete withoutVisit.visit_date;
+      ({ error } = await supabase.from('order_offers').upsert(withoutVisit, { onConflict: 'order_id,technician_id' }));
+    }
+    if (error && isOfferAlreadySent(error)) {
+      // اتبعت قبل كده (دوسة قديمة أو نت بطيء) — بنكمّل كنجاح ونقفل الفورم.
+      error = null;
+    }
+    if (error) {
+      setErr(errBox, mapError(error));
+      return;
+    }
+    // بنعرض العرض في الكارت فورًا من غير ما نستنى إعادة تحميل القايمة.
+    const optimistic = {
+      ...(techOffers[orderId] || {}),
+      order_id: orderId,
+      technician_id: profile.id,
+      price,
+      note: note || null,
+      status: 'pending',
+      visit_date: sentVisit,
+      pendingSync: true,
+    };
+    techOffers[orderId] = optimistic;
+    if (techDetailOrderId === orderId) renderTechOrderDetail();
+    toast(wasPending ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.');
+    // القايمة بتتحدث في الخلفية، مش في وش المستخدم.
+    loadOpenOrders().catch(() => {});
+    // لو القراءة رجعت من غير العرض (تأخير أو صلاحيات)، بنفضل عارضينه بدل «ابعت عرض».
+    if (!techOffers[orderId] || !techOffers[orderId].price) {
+      techOffers[orderId] = optimistic;
+      if (techDetailOrderId === orderId) renderTechOrderDetail();
+    }
+  } finally {
+    pendingOffers.delete(orderId);
+    if (button) {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+      button.textContent = label;
+    }
   }
-  button.disabled = false;
-  if (error) {
-    setErr(errBox, mapError(error));
-    return;
-  }
-  toast(techOffers[orderId] ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.');
-  await loadOpenOrders();
 }
 
 async function withdrawOffer(orderId, button) {
@@ -4343,11 +4429,30 @@ async function withdrawOffer(orderId, button) {
   await loadOpenOrders();
 }
 
+function paintMyJobs(activeRows, doneRows) {
+  const activeBox = $('#tech-active-orders');
+  const doneBox = $('#tech-done-orders');
+  if (!activeBox || !doneBox) return;
+  setCount('#count-active', activeRows.length);
+  setCount('#count-done', doneRows.length);
+  activeBox.innerHTML = activeRows.length
+    ? activeRows.map((o) => jobCard(o, techCustomerNames[o.customer_id])).join('')
+    : '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
+  doneBox.innerHTML = doneRows.length
+    ? doneRows.map((o) => jobCard(o, techCustomerNames[o.customer_id])).join('')
+    : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
+}
+
 async function loadMyJobs() {
   const activeBox = $('#tech-active-orders');
   const doneBox = $('#tech-done-orders');
-  activeBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  doneBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  // اعرض المحفوظ فورًا، والتحديث بعدها.
+  if (techActiveOrdersCache.length || techDoneOrdersCache.length) {
+    paintMyJobs(techActiveOrdersCache, techDoneOrdersCache);
+  } else {
+    activeBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
+    doneBox.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  }
 
   const cols = 'id, category, service_root, service_name, answers, address, lat, lng, time_from, time_to, customer_name, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)';
 
@@ -4360,8 +4465,6 @@ async function loadMyJobs() {
 
   const activeRows = active.data || [];
   const doneRows = done.data || [];
-  setCount('#count-active', activeRows.length);
-  setCount('#count-done', doneRows.length);
 
   if (active.error || done.error) {
     activeBox.innerHTML = '';
@@ -4370,23 +4473,21 @@ async function loadMyJobs() {
     return;
   }
 
-  await collectPhotoUrls(activeRows.concat(doneRows));
-  const names = await loadProfileNames(activeRows.concat(doneRows).map((o) => o.customer_id));
-
-  activeBox.innerHTML = activeRows.length
-    ? activeRows.map((o) => jobCard(o, names[o.customer_id])).join('')
-    : '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
-  doneBox.innerHTML = doneRows.length
-    ? doneRows.map((o) => jobCard(o, names[o.customer_id])).join('')
-    : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
+  // الصور والأسماء والتقييمات بتيجي مع بعض بدل ما يستنوا ورا بعض.
+  await Promise.all([
+    collectPhotoUrls(activeRows.concat(doneRows)),
+    loadProfileNames(activeRows.concat(doneRows).map((o) => o.customer_id)).then((names) => { techCustomerNames = names; }),
+    loadTechRatedOrders(doneRows.map((o) => o.id)),
+  ]);
+  techActiveOrdersCache = activeRows;
   techDoneOrdersCache = doneRows;
-  await loadTechRatedOrders(doneRows.map((o) => o.id));
-  // v388 — مفيش فتح تلقائي لشيت التقييم، والنقط بتحسب من البيانات بعد التحميل.
+  paintMyJobs(activeRows, doneRows);
+  // مفيش فتح تلقائي لشيت التقييم، والنقط بتحسب من البيانات بعد التحميل.
   refreshRatingDots();
 }
 
 function renderSpecialtiesForm() {
-  // v337 — خانة «التخصصات» اتشالت من «حسابي»، فالفورم بقى مش موجود
+  // خانة «التخصصات» اتشالت من «حسابي»، فالفورم بقى مش موجود
   if (!$('#tech-specialties')) return;
   const mine = profile.specialties || [];
   const choices = specialtyChoices();
@@ -4435,6 +4536,33 @@ const ACTION_SUCCESS = {
   cancel: 'الطلب اتلغى.',
 };
 
+const ACTION_STATUS = { accept: 'accepted', start: 'in_progress', finish: 'done', cancel: 'cancelled' };
+
+// بنعدّل الطلب محليًا ونعيد رسم الكارت فورًا، والسيرفر بيتزامن في الخلفية.
+function applyOrderLocally(id, status, extra) {
+  const key = String(id);
+  const pool = [techActiveOrdersCache, techDoneOrdersCache, techOpenOrdersCache, customerOrders];
+  let rec = null;
+  pool.forEach((list) => { const hit = list.find((o) => String(o.id) === key); if (hit && !rec) rec = hit; });
+  if (!rec) return;
+  rec = { ...rec, status, ...(extra || {}) };
+  techActiveOrdersCache = techActiveOrdersCache.filter((o) => String(o.id) !== key);
+  techDoneOrdersCache = techDoneOrdersCache.filter((o) => String(o.id) !== key);
+  techOpenOrdersCache = techOpenOrdersCache.filter((o) => String(o.id) !== key);
+  if (status === 'accepted' || status === 'in_progress') techActiveOrdersCache = [rec, ...techActiveOrdersCache];
+  else if (status === 'done') techDoneOrdersCache = [rec, ...techDoneOrdersCache];
+  else if (status === 'open') techOpenOrdersCache = [rec, ...techOpenOrdersCache];
+  customerOrders = customerOrders.map((o) => (String(o.id) === key ? rec : o));
+  if (profile && profile.role === 'technician') {
+    paintOpenOrders(techOpenOrdersCache);
+    paintMyJobs(techActiveOrdersCache, techDoneOrdersCache);
+  } else {
+    paintCustomerOrders(customerOrders);
+  }
+  if (detailOrderId === key) renderOrderDetail();
+  if (techDetailOrderId === key) renderTechOrderDetail();
+}
+
 async function runAction(action, id, button) {
   if (action === 'cancel' && !(await appConfirm('متأكد إنك عايز تلغي الطلب؟'))) return;
   button.disabled = true;
@@ -4445,15 +4573,18 @@ async function runAction(action, id, button) {
     return;
   }
   toast(ACTION_SUCCESS[action] || 'تمام.');
-  await refreshCurrentView();
+  applyOrderLocally(id, ACTION_STATUS[action] || 'open');
+  // تحديث واحد في الخلفية بدل إعادة تحميل قايمتين كاملتين في وش المستخدم.
+  refreshCurrentView();
 }
 
-async function refreshCurrentView() {
+function refreshCurrentView() {
   if (!profile) return;
   if (profile.role === 'technician') {
-    await Promise.all([loadOpenOrders(), loadMyJobs()]);
+    loadOpenOrders().catch(() => {});
+    loadMyJobs().catch(() => {});
   } else {
-    await loadCustomerOrders();
+    loadCustomerOrders().catch(() => {});
   }
 }
 
@@ -5099,7 +5230,7 @@ function switchTab(name) {
   if (paneUp) paneUp.classList.toggle('hidden', !isSignup);
   const paneProfile = $('#pane-profile');
   if (paneProfile) paneProfile.classList.toggle('hidden', !isProfile);
-  // v330 — صفحة تسجيل الفني، وزر «إنشاء حساب» بيظهر في شاشة الدخول بس
+  // صفحة تسجيل الفني، وزر «إنشاء حساب» بيظهر في شاشة الدخول بس
   const paneTechSignup = $('#pane-signup-tech');
   if (paneTechSignup) paneTechSignup.classList.toggle('hidden', !isTechSignup);
   const goBtn = $('#go-signup');
@@ -5149,7 +5280,7 @@ async function signIn(event) {
   const signinDigits = idRaw.replace(/[^0-9]/g, '');
   const signinIsEmail = idRaw.includes('@');
   if (authMode === 'technician') {
-    // v329 — رسالة واحدة واضحة على شاشة «دخول كفني»: رقم 11 خانة وكلمة سر.
+    // رسالة واحدة واضحة على شاشة «دخول كفني»: رقم 11 خانة وكلمة سر.
     // التطبيق من v276 بيخفي رسايل [id$="-error"] وبيعرضها في بيل اللوجو؛ هنا بنعرضها تحت الحقل كمان.
     if (!idRaw || !password || (!signinIsEmail && signinDigits.length !== 11)) {
       errorBox.classList.add('is-inline');
@@ -5279,7 +5410,7 @@ async function signUp(event) {
   await showProfileStep(role);
 }
 
-// v330 — صفحة «إنشاء حساب» للفني: كل البيانات في صفحة واحدة بدل خطوتين.
+// صفحة «إنشاء حساب» للفني: كل البيانات في صفحة واحدة بدل خطوتين.
 async function openTechSignup() {
   authMode = 'technician';
   pendingRole = 'technician';
@@ -5370,7 +5501,7 @@ async function showProfileStep(role) {
 
   $('#profile-name').value = '';
   setErr('#profile-error', '');
-  // v326 — أي صورة اتاختارت قبل كده تتشال
+  // أي صورة اتاختارت قبل كده تتشال
   pendingAvatarFile = null;
   setErr('#profile-photo-error', '');
   renderProfilePhotoPick();
@@ -5447,7 +5578,7 @@ async function saveProfile(event) {
       setErr(errorBox, 'اختار المنطقة.');
       return;
     }
-    // v327 — الصورة مطلوبة للفني
+    // الصورة مطلوبة للفني
     if (!pendingAvatarFile) {
       setErr($('#profile-photo-error'), 'لازم تحط صورة شخصية واضحة لوجهك قبل ما تكمّل.');
       return;
@@ -5487,7 +5618,7 @@ async function saveProfile(event) {
     return;
   }
 
-  // v327 — الصورة مطلوبة: لو رفعها فشل، الحساب بيفضل بس ملفه مش كامل وبنقوله بصراحة.
+  // الصورة مطلوبة: لو رفعها فشل، الحساب بيفضل بس ملفه مش كامل وبنقوله بصراحة.
   if (tech && pendingAvatarFile) {
     const avatarSaved = await savePendingAvatar(session.user.id);
     if (!avatarSaved) {
@@ -5596,7 +5727,11 @@ function paintHeader() {
   if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
 }
 
+// بنمنع boot من إعادة رسم رئيسية العميل لما الدخول أصله على شاشة الفني.
+let enteringTech = false;
+
 function showFirstScreen() {
+  if (enteringTech) return;
   showView('customer-view');
   showHomePart('home');
   refreshHomeCards();
@@ -5666,16 +5801,18 @@ async function boot() {
   paintHeader();
 
   // التطبيق بيفتح دايماً على الرئيسية — شاشة الفني بتيجي بالدوس على كارت الفني
-  showView('customer-view');
-  showHomePart('home');
-  refreshHomeCards();
+  // لو الدخول أصله على شاشة الفني، منرسمش رئيسية العميل في النص (كان بيحصل رفة).
+  if (!enteringTech) {
+    showView('customer-view');
+    showHomePart('home');
+    refreshHomeCards();
+  }
   loadCatalog().catch(() => {});
   if (currentMode() !== 'technician') loadCustomerOrders().catch(() => {});
   askPushOnce().catch(() => {});
 
   loadNotifications().catch(() => {});
   startNotifPolling();
-  refreshHomeCards();
   clearFatal();
 }
 
@@ -5685,7 +5822,7 @@ async function boot() {
 function wireEvents() {
   const goSignup = $('#go-signup');
   if (goSignup) goSignup.addEventListener('click', () => {
-    // v330 — الفني بيروح لصفحة تسجيل كاملة، العميل زي ما هو
+    // الفني بيروح لصفحة تسجيل كاملة، العميل زي ما هو
     if (authMode === 'technician') { openTechSignup(); return; }
     switchTab('signup');
   });
@@ -5711,7 +5848,7 @@ function wireEvents() {
   if (accTheme) accTheme.addEventListener('click', () => {
     applyTheme(!document.documentElement.classList.contains('dark'));
   });
-  // v336 — تغيير الرقم السري من «حسابي»
+  // تغيير الرقم السري من «حسابي»
   const passToggle = $('#account-pass-toggle');
   if (passToggle) passToggle.addEventListener('click', () => {
     const form = $('#account-pass-form');
@@ -5721,8 +5858,8 @@ function wireEvents() {
   if (passCancel) passCancel.addEventListener('click', () => closePassForm(true));
   const passSave = $('#account-pass-save');
   if (passSave) passSave.addEventListener('click', () => { changeAccountPassword().catch(() => {}); });
-  // v325 — اختيار صورة الحساب
-  // v336 — الضغط على الصورة نفسها بيفتح خانة «تغيير الصورة»
+  // اختيار صورة الحساب
+  // الضغط على الصورة نفسها بيفتح خانة «تغيير الصورة»
   const accPhotoTap = $('#account-photo-tap');
   const accPhotoPop = $('#account-photo-pop');
   const closePhotoPop = () => { if (accPhotoPop) accPhotoPop.classList.add('hidden'); };
@@ -5744,7 +5881,7 @@ function wireEvents() {
     accPhotoFile.value = '';
     handleAvatarFile(file);
   });
-  // v326 — صورة اختيارية في فورم تسجيل الفني
+  // صورة اختيارية في فورم تسجيل الفني
   const profPhotoPick = $('#profile-photo-pick');
   if (profPhotoPick) profPhotoPick.addEventListener('click', () => {
     const input = $('#profile-photo-file');
@@ -5755,7 +5892,7 @@ function wireEvents() {
     const file = profPhotoFile.files && profPhotoFile.files[0];
     setErr('#profile-photo-error', '');
     if (!file) return;
-    // v327 — فحص بسيط قبل ما نقبل الصورة
+    // فحص بسيط قبل ما نقبل الصورة
     const check = await checkAvatarFile(file);
     if (!check.ok) {
       pendingAvatarFile = null;
@@ -5921,10 +6058,19 @@ function wireEvents() {
     btn.addEventListener('click', async () => {
       const part = btn.dataset.home;
       if (part === 'tech') {
+        // شاشة الفني بتظهر فورًا، والجلسة والبيانات بيتمّوا بعدها.
         setSessionMode('technician');
+        enteringTech = true;
+        showView('technician-view');
+        showTechMenu();
+        resetNav('tech');
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session) { profile = null; openAuth('technician'); return; }
-        await boot();
+        if (!session) { enteringTech = false; profile = null; openAuth('technician'); return; }
+        try {
+          await boot();
+        } finally {
+          enteringTech = false;
+        }
         if (currentMode() === 'technician') openTechScreen();
         return;
       }
@@ -5989,23 +6135,31 @@ function wireEvents() {
     else enablePush();
   });
   document.addEventListener('click', onOrderOpen);
-// v386 — الكارت بقى زرار: Enter أو Space بيفتحوا التفاصيل زي الضغط.
+// الكارت بقى زرار: Enter أو Space بيفتحوا التفاصيل زي الضغط.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   const card = event.target.closest('[data-order-open][role="button"]');
-  if (!card) return;
-  event.preventDefault();
-  openOrderDetail(card.dataset.orderOpen);
+  if (card) {
+    event.preventDefault();
+    openOrderDetail(card.dataset.orderOpen);
+    return;
+  }
+  // كارت الطلب عند الفني بقى زرار كامل زي «طلباتي».
+  const techCard = event.target.closest('[data-open-toggle][role="button"]');
+  if (techCard) {
+    event.preventDefault();
+    openTechOrderDetail(techCard.dataset.openToggle);
+  }
 });
   document.addEventListener('click', onOfferClick);
-  // v373 — خانة «السعر شامل» بتطول لوحدها لو الكلام زاد.
+  // خانة «السعر شامل» بتطول لوحدها لو الكلام زاد.
   document.addEventListener('input', (event) => {
     const note = event.target.closest('[data-offer-note]');
     if (!note) return;
     note.style.height = '0px';
     note.style.height = `${Math.min(Math.max(note.scrollHeight, 52), 160)}px`;
   });
-  // v366 — أي دوسة برّه خانة «هجيلك» بتقفل قايمة الاختيارات.
+  // أي دوسة برّه خانة «هجيلك» بتقفل قايمة الاختيارات.
   document.addEventListener('click', (event) => {
     if (event.target.closest('.visit-select-wrap')) return;
     document.querySelectorAll('[data-visit-choice].is-open').forEach((w) => {
@@ -6535,7 +6689,7 @@ async function loadAdminTechnicians() {
   const list = $('#admin-tech-list');
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
 
-  // v325 — صور الفنيين في قايمة الأدمن (مع رجوع تلقائي لو العمود لسه مش متضاف)
+  // صور الفنيين في قايمة الأدمن (مع رجوع تلقائي لو العمود لسه مش متضاف)
   let profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at,avatar_path').eq('role', 'technician').limit(500);
   if (profilesRes.error && /avatar_path/.test(String(profilesRes.error.message || ''))) {
     profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500);
