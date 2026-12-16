@@ -239,7 +239,14 @@ function isBackDead() {
 
 function syncBackBtn() {
   const back = document.querySelector('#bottom-nav [data-nav="back"]');
-  if (back) back.classList.toggle('is-off', isBackDead());
+  if (!back) return;
+  if (adminActive) {
+    back.classList.toggle('hidden', adminStack.length <= 1);
+    back.classList.remove('is-off');
+    return;
+  }
+  back.classList.remove('hidden');
+  back.classList.toggle('is-off', isBackDead());
 }
 
 function showView(name) {
@@ -270,6 +277,12 @@ function isTechScreen() {
 // ---------------------------------------------------------------
 let navHistory = ['home'];
 let suppressNavPush = false;
+
+// سجل شاشات الإدارة: «رجوع» اللي تحت بيرجع شاشة ورا شاشة، ولما نوصل لأول شاشة
+// جوه اللوحة (لوحة الإدارة نفسها) الزرار بيختفي، عشان مفيش خطوة ورا كده غير الخروج.
+let adminActive = false;
+let adminStack = [{ screen: 'admin-home' }];
+let adminSilentNav = false;
 
 function pushNav(state) {
   if (suppressNavPush) return;
@@ -405,7 +418,6 @@ function currentMode() {
 //  دخول الإدارة: مخفي ورا صورة الفني (10 ضغطات ورا بعض)، جلسة لوحدها
 //  بمفتاح تخزين تالت، الدخول بإيميل وكلمة سر، وبروفايلات is_admin بس.
 // ---------------------------------------------------------------
-let adminActive = false;
 let adminPrev = null;
 let adminTapCount = 0;
 let adminTapTimer = null;
@@ -448,6 +460,7 @@ async function openAdminEntry() {
 function enterAdminPanel(row) {
   if (!adminActive) adminPrev = { mode: sessionMode, profile };
   adminActive = true;
+  adminStack = [{ screen: 'admin-home' }];
   supabase = clientAdmin;
   profile = row;
   showView('admin-view');
@@ -458,6 +471,7 @@ function enterAdminPanel(row) {
 // الخروج بيرجّع جلسة العميل/الفني زي ما كانت بالظبط.
 async function exitAdminPanel() {
   adminActive = false;
+  adminStack = [{ screen: 'admin-home' }];
   const mode = adminPrev && adminPrev.mode === 'technician' ? 'technician' : 'customer';
   adminPrev = null;
   profile = null;
@@ -1910,6 +1924,17 @@ function appAsk(message, opts = {}) {
 
 function appConfirm(message, opts = {}) {
   return appAsk(message, opts);
+}
+
+// رسالة فيها زرار واحد، بتفضل على الشاشة لحد ما المشرف يقفلها
+function appAlert(message, okText = 'تمام') {
+  const wrap = appModal();
+  const cancel = wrap.querySelector('[data-modal-cancel]');
+  const before = cancel ? cancel.style.display : '';
+  if (cancel) cancel.style.display = 'none';
+  return appAsk(message, { okText }).finally(() => {
+    if (cancel) cancel.style.display = before;
+  });
 }
 
 function appPrompt(message, value) {
@@ -6026,8 +6051,6 @@ function wireEvents() {
   const adminBack = $('#admin-auth-back');
   if (adminBack) adminBack.addEventListener('click', () => goHome());
   document.addEventListener('click', onAdminListClick);
-  const adminDetailBack = $('#btn-admin-detail-back');
-  if (adminDetailBack) adminDetailBack.addEventListener('click', adminCloseDetail);
   const adminPanelBtn = $('#btn-admin-panel');
   if (adminPanelBtn) {
     adminPanelBtn.addEventListener('click', () => {
@@ -6037,13 +6060,6 @@ function wireEvents() {
     });
   }
   $('#btn-admin-exit').addEventListener('click', () => { exitAdminPanel(); });
-  $('#btn-admin-settings-back').addEventListener('click', closeAdminSettings);
-  $('#btn-admin-orders-back').addEventListener('click', closeAdminOrders);
-  $('#btn-admin-areas-back').addEventListener('click', closeAdminAreas);
-  $('#btn-admin-messages-back').addEventListener('click', closeAdminMessages);
-  $('#btn-admin-tech-back').addEventListener('click', closeAdminTechnicians);
-  $('#btn-admin-cust-back').addEventListener('click', closeAdminCustomers);
-  $('#btn-admin-banned-back').addEventListener('click', closeAdminBanned);
   $('#btn-banned-add').addEventListener('click', adminBanNumber);
   $('#admin-cust-search').addEventListener('input', (e) => {
     adminCustSearch = e.target.value;
@@ -6204,6 +6220,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
+        if (adminActive) { adminGoBack(); return; }
         if (isBackDead()) return;
         navBack();
         return;
@@ -6818,98 +6835,89 @@ let adminDetailSection = null;
 
 function adminOpenDetail(section, id) {
   adminDetailSection = section;
-  hideAdminScreens();
   $('#admin-detail-title').textContent = ADMIN_LISTS[section].title;
   $('#admin-detail-body').innerHTML = adminDetailBody(section, id);
-  $('#admin-detail').classList.remove('hidden');
+  adminShow('admin-detail', { section, id });
   window.scrollTo({ top: 0 });
 }
 
-function adminCloseDetail() {
-  const section = adminDetailSection;
-  $('#admin-detail').classList.add('hidden');
-  if (section && ADMIN_LISTS[section]) ADMIN_LISTS[section].open();
-  else $('#admin-home').classList.remove('hidden');
-}
+// كل حذف بيمر على دالة SECURITY DEFINER في قاعدة البيانات (admin_delete_*)
+// لأن RLS بيمنع المسح من الكلاينت، والمسح من الكلاينت كان بيرجع «فشل» من غير سبب.
+// لو الدالة مش متشغّلة، الرسالة بتقول اسم الدالة اللي ناقصة بدل ما تسكت.
 
-// حذف طلب واحد وكل اللي متعلق بيه (صور + ملفاتها + أحداث + عروض + تقييمات)
-async function adminDeleteOrderDeep(orderId) {
-  const { data: photos } = await supabase.from('order_photos').select('path').eq('order_id', orderId);
-  const paths = (photos || []).map((p) => p.path).filter(Boolean);
-  if (paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(paths).catch(() => {});
-  const kids = ['order_photos', 'order_events', 'order_offers', 'order_ratings', 'order_customer_ratings'];
-  for (const table of kids) {
-    const { error } = await supabase.from(table).delete().eq('order_id', orderId);
-    if (error && !/does not exist|42P01/i.test(String(error.message || ''))) return error;
-  }
-  const { error } = await supabase.from('orders').delete().eq('id', orderId);
-  return error || null;
-}
-
-// حذف عميل أو فني من الجذر: الدالة على السيرفر بتمسح كل حاجة وحساب الدخول كمان.
-// بنشيل ملفات الصور من الستوريج من هنا الأول (الـSQL مش بيمسح ملفات)، وبعدها بننادي الدالة.
-// لو الدالة لسه مش متشغّلة، بنرجع للمسح من الكلاينت (من غير حساب الدخول).
-let adminRpcMissingWarned = false;
 let adminPhotoWarned = false;
 
-async function adminDeletePersonDeep(personId) {
-  const photoPaths = [];
-  const asCust = await supabase.from('orders').select('id').eq('customer_id', personId);
-  const asTechnician = await supabase.from('orders').select('id').eq('technician_id', personId);
-  const allOrderIds = [...new Set([...(asCust.data || []), ...(asTechnician.data || [])].map((o) => o.id))];
-  for (const orderId of allOrderIds) {
-    const { data: photos } = await supabase.from('order_photos').select('path').eq('order_id', orderId);
-    (photos || []).forEach((p) => { if (p.path) photoPaths.push(p.path); });
+async function adminRpcCall(fn, args) {
+  const { error } = await supabase.rpc(fn, args);
+  if (!error) return null;
+  const raw = String(error.message || '');
+  if (/does not exist|42P01|Could not find the function|404/i.test(raw)) {
+    return `الدالة ${fn} مش متشغّلة على قاعدة البيانات، فالحذف مش هيتم. شغّل بلوك الـSQL بتاع v399 وجرّب تاني.`;
   }
-  // الصور بتتشال من الستوريج من هنا؛ لو الصلاحية رفضت، الحذف بيكمل وبنقول للمشرف.
-  let photosLeft = 0;
-  if (photoPaths.length) {
-    try {
-      const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(photoPaths);
-      if (error) photosLeft = photoPaths.length;
-    } catch (e) { photosLeft = photoPaths.length; }
-  }
-  if (photosLeft && !adminPhotoWarned) {
+  const mapped = mapError(error) || '';
+  if (!mapped) return raw || 'حصل خطأ مش معروف.';
+  // بنحط نص الخطأ الأصلي جنب الرسالة العربي عشان السبب يبان مش يتخبى
+  return mapped.includes(raw) || !raw ? mapped : `${mapped}\nنص الخطأ: ${raw}`;
+}
+
+// مسارات ملفات الصور لطلبات معيّنة (بنقراها قبل المسح عشان نعرف نشيل الملفات بعده)
+async function adminPhotoPathsForOrders(orderIds) {
+  if (!orderIds.length) return [];
+  const { data } = await supabase.from('order_photos').select('path').in('order_id', orderIds);
+  return (data || []).map((p) => p.path).filter(Boolean);
+}
+
+// ملفات الصور بتتشال من الستوريج بعد نجاح المسح. لو الصلاحية رفضت بنقول للمشرف.
+async function adminRemovePhotoFiles(paths) {
+  if (!paths.length) return;
+  let failed = false;
+  try {
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(paths);
+    failed = Boolean(error);
+  } catch (e) { failed = true; }
+  if (failed && !adminPhotoWarned) {
     adminPhotoWarned = true;
     toast('الصور اتمسحت من قاعدة البيانات بس ملفاتها لسه في التخزين، محتاجة صلاحية أدمن على الستوريج.', 'error');
   }
+}
 
-  const viaRpc = (await supabase.rpc('admin_delete_person', { p_profile_id: personId })) || {};
-  if (!viaRpc.error) return null;
-  const missing = /does not exist|42P01|Could not find the function|404/i.test(String(viaRpc.error.message || ''));
-  if (!missing) return viaRpc.error;
-  if (!adminRpcMissingWarned) {
-    adminRpcMissingWarned = true;
-    toast('دالة admin_delete_person مش متشغّلة على قاعدة البيانات، فاتمسح البروفايل بس من غير حساب الدخول.', 'error');
-  }
+// الطلبات: دالة واحدة بتمسح الطلبات وكل اللي متعلق بيها
+async function adminDeleteOrdersDeep(ids) {
+  const orderIds = ids.map(String);
+  const paths = await adminPhotoPathsForOrders(orderIds);
+  const error = await adminRpcCall('admin_delete_orders', { p_ids: orderIds });
+  if (error) return error;
+  await adminRemovePhotoFiles(paths);
+  return null;
+}
 
-  // مسار قديم: نفس الحذف من الكلاينت (مش بيقدر يمسح حساب الدخول)
-  const asCustomer = { data: asCust.data };
-  const asTech = { data: asTechnician.data };
-  const orderIds = [...new Set([...(asCustomer.data || []), ...(asTech.data || [])].map((o) => o.id))];
-  for (const orderId of orderIds) {
-    const error = await adminDeleteOrderDeep(orderId);
-    if (error) return error;
-  }
-  // أي عروض أو تقييمات لسه متعلقة بالشخص نفسه (مش بطلب محدد)
-  const loose = ['order_offers', 'order_ratings', 'order_customer_ratings'];
-  for (const table of loose) {
-    for (const column of ['technician_id', 'customer_id']) {
-      const { error } = await supabase.from(table).delete().eq(column, personId);
-      if (error && !/does not exist|42P01|column .* does not exist/i.test(String(error.message || ''))) return error;
-    }
-  }
-  try { await supabase.from('push_subscriptions').delete().eq('user_id', personId); } catch (e) { /* الجدول ممكن مش موجود */ }
-  const { error } = await supabase.from('profiles').delete().eq('id', personId);
-  return error || null;
+// عميل أو فني: دالة واحدة بتمسح طلباته وعروضه وتقييماته وبروفايله وحساب الدخول
+async function adminDeletePersonDeep(personId) {
+  const [asCust, asTech] = await Promise.all([
+    supabase.from('orders').select('id').eq('customer_id', personId),
+    supabase.from('orders').select('id').eq('technician_id', personId),
+  ]);
+  const orderIds = [...new Set([...(asCust.data || []), ...(asTech.data || [])].map((o) => o.id))];
+  const paths = await adminPhotoPathsForOrders(orderIds);
+  const error = await adminRpcCall('admin_delete_person', { p_profile_id: personId });
+  if (error) return error;
+  await adminRemovePhotoFiles(paths);
+  return null;
+}
+
+// الأرقام المحظورة والمناطق والرسائل: دالة عامة بأسماء جداول مسموحة بس
+const ADMIN_DELETE_TABLES = { areas: 'areas', banned: 'banned_numbers', messages: 'support_messages' };
+
+async function adminDeleteRowsDeep(section, ids) {
+  const table = ADMIN_DELETE_TABLES[section];
+  if (!table) return 'القسم ده مش معروف.';
+  return adminRpcCall('admin_delete_rows', { p_table: table, p_ids: ids.map(String) });
 }
 
 async function adminDeleteOne(section, id) {
-  if (section === 'orders') return adminDeleteOrderDeep(id);
+  if (section === 'orders') return adminDeleteOrdersDeep([id]);
   if (section === 'customers' || section === 'technicians') return adminDeletePersonDeep(id);
-  const table = section === 'areas' ? 'areas' : (section === 'banned' ? 'banned_numbers' : 'support_messages');
-  const { error } = await supabase.from(table).delete().eq('id', id);
-  return error || null;
+  return adminDeleteRowsDeep(section, [id]);
 }
 
 async function adminBulkDelete() {
@@ -6923,18 +6931,34 @@ async function adminBulkDelete() {
     : '';
   const ok = await appConfirm(`هل أنت متأكد؟ هيتم حذف ${ids.length} ${conf.one} نهائي، ومفيش رجوع.${note}`, { okText: 'حذف نهائي', cancelText: 'إلغاء' });
   if (!ok) return;
-  let failed = 0;
-  for (const id of ids) {
-    const error = await adminDeleteOne(section, id);
-    if (error) failed += 1;
+
+  // الطلبات بنداء واحد، والباقي عنصر عنصر عشان نعرف مين فشل وليه
+  const failures = [];
+  if (section === 'orders') {
+    const error = await adminDeleteOrdersDeep(ids);
+    if (error) failures.push(error);
+  } else {
+    for (const id of ids) {
+      const error = await adminDeleteOne(section, id);
+      if (error) failures.push(error);
+    }
   }
+
+  const failed = section === 'orders' ? (failures.length ? ids.length : 0) : failures.length;
+  const doneCount = ids.length - failed;
+
   adminSel.mode = false;
   adminSel.ids = new Set();
   await conf.reload().catch(() => {});
   await loadAdminDashboard().catch(() => {});
-  if (failed) toast(`اتمسح ${ids.length - failed}، وفشل ${failed}.`, 'error');
-  else toast(`اتمسح ${ids.length}.`);
+
+  if (!failed) { toast(`اتمسح ${doneCount}.`); return; }
+
+  console.error('admin bulk delete failures', failures);
+  const firstError = String(failures[0] || '').slice(0, 300);
+  await appAlert(`اتمسح ${doneCount}، وفشل ${failed} من ${ids.length}.\n\nسبب الفشل: ${firstError}`, 'تمام');
 }
+
 
 function onAdminListClick(event) {
   const selBtn = event.target.closest('[data-admin-sel]');
@@ -6969,20 +6993,75 @@ function onAdminListClick(event) {
   }
 }
 
+const ADMIN_SCREENS = ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages', 'admin-technicians', 'admin-customers', 'admin-banned', 'admin-detail'];
+
 function hideAdminScreens() {
-  ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages', 'admin-technicians', 'admin-customers', 'admin-banned', 'admin-detail']
-    .forEach((id) => $(`#${id}`).classList.add('hidden'));
+  ADMIN_SCREENS.forEach((id) => {
+    const el = $(`#${id}`);
+    if (el) el.classList.add('hidden');
+  });
+}
+
+// بتفتح شاشة إدارة وبتسجّلها في السجل (إلا لو بنرجع لشاشة قديمة)
+function adminShow(screen, extra) {
+  hideAdminScreens();
+  const el = $(`#${screen}`);
+  if (el) el.classList.remove('hidden');
+  if (!adminSilentNav) {
+    const top = adminStack[adminStack.length - 1];
+    const same = top && top.screen === screen && String(top.id || '') === String((extra && extra.id) || '');
+    if (!same) {
+      adminStack.push({ screen, ...(extra || {}) });
+      if (adminStack.length > 20) adminStack.shift();
+    }
+  }
+  syncBackBtn();
+}
+
+function adminStackTop() {
+  return adminStack[adminStack.length - 1] || { screen: 'admin-home' };
+}
+
+function adminRestoreScreen(screen) {
+  const openers = {
+    'admin-settings': openAdminSettings,
+    'admin-orders': openAdminOrders,
+    'admin-areas': openAdminAreas,
+    'admin-messages': openAdminMessages,
+    'admin-technicians': openAdminTechnicians,
+    'admin-customers': openAdminCustomers,
+    'admin-banned': openAdminBanned,
+  };
+  if (openers[screen]) openers[screen]();
+}
+
+// خطوة واحدة لورا جوه لوحة الإدارة. بترجّع false لو مفيش خطوة (الزرار مخفي).
+function adminGoBack() {
+  if (!adminActive || adminStack.length <= 1) return false;
+  adminStack.pop();
+  const target = adminStackTop();
+  adminSilentNav = true;
+  try {
+    if (target.screen === 'admin-detail') {
+      adminOpenDetail(target.section, target.id);
+    } else if (target.screen === 'admin-home') {
+      hideAdminScreens();
+      $('#admin-home').classList.remove('hidden');
+      loadAdminDashboard();
+    } else {
+      adminRestoreScreen(target.screen);
+    }
+  } finally {
+    adminSilentNav = false;
+  }
+  syncBackBtn();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  return true;
 }
 
 async function openAdminCustomers() {
-  hideAdminScreens();
-  $('#admin-customers').classList.remove('hidden');
+  adminShow('admin-customers');
   await loadAdminCustomers();
-}
-
-function closeAdminCustomers() {
-  $('#admin-customers').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 async function loadAdminCustomers() {
@@ -7016,14 +7095,8 @@ function renderAdminCustomers() {
 }
 
 async function openAdminBanned() {
-  hideAdminScreens();
-  $('#admin-banned').classList.remove('hidden');
+  adminShow('admin-banned');
   await loadBanned();
-}
-
-function closeAdminBanned() {
-  $('#admin-banned').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 async function loadBanned() {
@@ -7094,16 +7167,8 @@ let adminTechSort = 'orders';
 let adminTechSearch = '';
 
 async function openAdminTechnicians() {
-  ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages'].forEach((id) => {
-    $(`#${id}`).classList.add('hidden');
-  });
-  $('#admin-technicians').classList.remove('hidden');
+  adminShow('admin-technicians');
   await loadAdminTechnicians();
-}
-
-function closeAdminTechnicians() {
-  $('#admin-technicians').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 async function loadAdminTechnicians() {
@@ -7165,17 +7230,8 @@ function renderAdminTechnicians() {
 let adminSupport = [];
 
 async function openAdminMessages() {
-  $('#admin-home').classList.add('hidden');
-  $('#admin-settings').classList.add('hidden');
-  $('#admin-orders').classList.add('hidden');
-  $('#admin-areas').classList.add('hidden');
-  $('#admin-messages').classList.remove('hidden');
+  adminShow('admin-messages');
   await loadAdminMessages();
-}
-
-function closeAdminMessages() {
-  $('#admin-messages').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 async function loadAdminMessages() {
@@ -7218,16 +7274,8 @@ let adminAreas = [];
 let adminAreaGov = null;
 
 async function openAdminAreas() {
-  $('#admin-home').classList.add('hidden');
-  $('#admin-settings').classList.add('hidden');
-  $('#admin-orders').classList.add('hidden');
-  $('#admin-areas').classList.remove('hidden');
+  adminShow('admin-areas');
   await loadAdminAreas();
-}
-
-function closeAdminAreas() {
-  $('#admin-areas').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 async function loadAdminAreas() {
@@ -7328,15 +7376,8 @@ let adminOrderSearch = '';
 let adminTechList = [];
 
 async function openAdminOrders() {
-  $('#admin-home').classList.add('hidden');
-  $('#admin-settings').classList.add('hidden');
-  $('#admin-orders').classList.remove('hidden');
+  adminShow('admin-orders');
   await loadAdminOrders();
-}
-
-function closeAdminOrders() {
-  $('#admin-orders').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 async function loadAdminOrders() {
@@ -7458,14 +7499,8 @@ async function adminAssignOrder(id, button) {
 }
 
 function openAdminSettings() {
-  $('#admin-home').classList.add('hidden');
-  $('#admin-settings').classList.remove('hidden');
+  adminShow('admin-settings');
   loadAdminSettings();
-}
-
-function closeAdminSettings() {
-  $('#admin-settings').classList.add('hidden');
-  $('#admin-home').classList.remove('hidden');
 }
 
 function fmtWhen(iso) {
