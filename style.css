@@ -5385,6 +5385,3 @@ body.has-nav .wrap { padding-bottom: calc(var(--nav-h, 140px) + env(safe-area-in
 
 /* ===== v405 — لوحة الإدارة من غير أي زرار خروج ===== */
 body.in-admin #btn-signout { display: none !important; }
-
-/* ===== v408 — الزرار اللي تحت يطلع مكان التاني والتاني ينزل مكانه ===== */
-#pane-signin .auth-swap-up { position: static; margin: .35rem 0 0; width: 100%; left: auto; right: auto; }

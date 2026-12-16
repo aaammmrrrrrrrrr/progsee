@@ -5995,29 +5995,15 @@ async function boot() {
 // ---------------------------------------------------------------
 //  الأحداث
 // ---------------------------------------------------------------
-// v408 — تبديل مكان زرّي الدخول والإنشاء: اللي تدوس عليه وهو تحت بيطلع مكان التاني
-// والتاني ينزل تحت مكانه، وكل زرار بيعمل شغله زي ما هو.
+// v409 — الزرارين قاعدين جوه الكارت على طول، واللي تحت بيتثبت في آخر الشاشة بالـCSS.
+// التبديل بقى تبديل كلاس بس: مفيش نقل عناصر، فمفيش زرار تالت ولا تكرار في أي حالة.
 function swapAuthButtons() {
-  const form = $('#form-signin');
-  const pane = $('#pane-signin');
   const signin = $('#signin-submit');
   const go = $('#go-signup');
-  if (!form || !pane || !signin || !go) return;
-  if (form.contains(go)) {
-    // رجوع للحالة الأصلية: «تسجيل دخول» جوه الكارت و«إنشاء حساب» تحت
-    form.appendChild(signin);
-    signin.classList.remove('auth-signup-bottom', 'auth-swap-down');
-    go.classList.remove('auth-swap-up');
-    go.classList.add('auth-signup-bottom');
-    pane.parentNode.insertBefore(go, pane.nextSibling);
-  } else {
-    // «إنشاء حساب» يطلع مكان «تسجيل دخول» جوه الكارت، و«تسجيل دخول» ينزل تحت
-    form.appendChild(go);
-    go.classList.remove('auth-signup-bottom');
-    go.classList.add('auth-swap-up');
-    signin.classList.add('auth-signup-bottom', 'auth-swap-down');
-    pane.parentNode.insertBefore(signin, pane.nextSibling);
-  }
+  if (!signin || !go) return;
+  const goDown = go.classList.contains('auth-signup-bottom');
+  go.classList.toggle('auth-signup-bottom', !goDown);
+  signin.classList.toggle('auth-signup-bottom', goDown);
 }
 
 function wireEvents() {
@@ -6030,15 +6016,9 @@ function wireEvents() {
     switchTab('signup');
   });
   const signinBtn = $('#signin-submit');
-  if (signinBtn) signinBtn.addEventListener('click', (event) => {
-    const form = $('#form-signin');
+  if (signinBtn) signinBtn.addEventListener('click', () => {
     // لما «تسجيل دخول» يبقى تحت بيطلع مكان التاني، والتاني ينزل مكانه
     if (signinBtn.classList.contains('auth-signup-bottom')) swapAuthButtons();
-    // وهو بره الفورم لازم نبعت الفورم بنفسنا
-    if (form && !form.contains(signinBtn)) {
-      event.preventDefault();
-      form.requestSubmit();
-    }
   });
   const formSignupTech = $('#form-signup-tech');
   if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
