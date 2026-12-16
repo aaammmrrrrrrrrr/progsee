@@ -6081,15 +6081,14 @@ function openSignupPage() {
 function wireEvents() {
   const goSignup = $('#go-signup');
   if (goSignup) goSignup.addEventListener('click', () => {
-    // v414 — الفني: صفحة واحدة فيها كل خاناته. العميل: صفحة تلات خانات.
+    // v414/v415 — الفني: صفحة واحدة فيها كل خاناته. العميل: صفحة تلات خانات.
+    // صفحة التسجيل مفيها «تسجيل دخول» خالص، والرجوع من شريط الموجة اللي تحت.
     if (authMode === 'technician') { openTechSignup(); return; }
     openSignupPage();
   });
   wireAuthLayout();
   const formSignupTech = $('#form-signup-tech');
   if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
-  const tsuBack = $('#tsu-back');
-  if (tsuBack) tsuBack.addEventListener('click', () => switchTab('signin'));
   const tsuGov = $('#tsu-gov');
   if (tsuGov) tsuGov.addEventListener('change', () => fillAreaSelect('#tsu-area', tsuGov.value));
   $('#form-signin').addEventListener('submit', signIn);
