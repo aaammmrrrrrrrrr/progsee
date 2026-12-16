@@ -91,18 +91,35 @@ function categoryLabel(id) {
 
 // التخصصات بقت جاية من الداتابيز (service_categories): أول مستوى تحت
 // صيانة/تركيب. لو الداتابيز لسه ما اتحمّلتش، بنرجع للقايمة القديمة.
+// v416 — كل تخصصات الفني (18) بترتيب شبكة تخصصات العميل، مش بس اللي موجود في الداتابيز.
+// السلاج بيفضل زي ما الداتابيز بترجّعه لو التخصص موجود، وغير كده بنستخدم الاسم العربي نفسه
+// (نفس شكل سلاجات service_categories) عشان المطابقة بين طلب العميل وتخصص الفني تفضل مظبوطة.
 function specialtyChoices() {
   const cats = catalog.categories || [];
   const rootIds = new Set(cats.filter((c) => !c.parent_id).map((c) => c.id));
-  const seen = new Map();
+  const bySlug = new Map();
+  const byName = new Map();
   cats.forEach((c) => {
     if (!c.parent_id || !rootIds.has(c.parent_id)) return;
     // الـ id في الداتابيز شكله صيانة/دش، والطلب بيتخزن بآخر جزء بس (دش).
     const slug = String(c.id).split('/').pop();
-    if (!seen.has(slug)) seen.set(slug, { slug, name: c.name });
+    if (!slug || bySlug.has(slug)) return;
+    bySlug.set(slug, { slug, name: c.name });
+    const key = normAr(c.name);
+    if (key && !byName.has(key)) byName.set(key, { slug, name: c.name });
   });
-  if (seen.size) return Array.from(seen.values());
-  return CATEGORIES.map((c) => ({ slug: c.id, name: c.label }));
+  const full = SPECIALTIES.map(({ label }) => {
+    const hit = bySlug.get(label) || byName.get(normAr(label));
+    return hit ? { slug: hit.slug, name: label } : { slug: label, name: label };
+  });
+  // أي تخصص في الداتابيز مش في القايمة بيتحط في الآخر بدل ما يضيع
+  const have = new Set(full.map((item) => item.slug));
+  bySlug.forEach((item, slug) => {
+    if (have.has(slug)) return;
+    have.add(slug);
+    full.push({ slug, name: item.name });
+  });
+  return full;
 }
 
 function fmtDate(iso) {
@@ -1312,7 +1329,7 @@ async function stepPanelRows(order, i) {
       if (!v || k === 'photo') return;
       rows.push([FIELD_LABELS[k] || k, esc(String(v))]);
     });
-    if (order.address) rows.push(['العنوان', esc(order.address)]);
+    rows.push(...addressRows(order.address));
     rows.push(['اتعمل', esc(fmtDate(order.created_at))]);
     return rows;
   }
@@ -1627,6 +1644,7 @@ async function toggleStepPanel(i) {
 
 // كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
 function orderFieldsCardHtml(order) {
+  const addr = addressParts(order.address);
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
   const canCancel = order.status === 'open';
@@ -1635,7 +1653,8 @@ function orderFieldsCardHtml(order) {
       ${answersHtml(order)}
       ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
       <ul class="meta">
-        <li><b>العنوان:</b> ${esc(order.address)}</li>
+        <li><b>العنوان:</b> ${esc(addr.head)}</li>
+        ${addr.rest ? `<li><b>تفاصيل العنوان:</b> ${esc(addr.rest)}</li>` : ''}
         ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
         <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
         ${technician ? `<li><b>الفني:</b> <button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
@@ -4274,12 +4293,42 @@ function offerMineHtml(order, mine) {
     </div>`;
 }
 
+// v418 — في كارت الطلب (القوايم بره) بنعرض المحافظة والمنطقة بس.
+// العنوان بيتخزن «محافظة - منطقة - شارع» (شوف مكان الطلب)، فبناخد أول جزئين
+// ونسيب الشارع لصفحة تفاصيل الطلب.
+function addressCardText(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const parts = text.split(' - ').map((part) => part.trim()).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' - ');
+  return parts.slice(0, 2).join(' - ');
+}
+
+// v420 — في تفاصيل الطلب خانتين منفصلتين: «العنوان» فيها المحافظة والمنطقة،
+// و«تفاصيل العنوان» فيها الشارع والعمارة وأي حاجة زيادة.
+// لو العنوان مش متقسم بفواصل « - » بنعرضه زي ما هو في «العنوان» من غير اختراع محافظة ولا منطقة.
+function addressParts(raw) {
+  const text = String(raw || '').trim();
+  const parts = text.split(' - ').map((part) => part.trim()).filter(Boolean);
+  if (parts.length <= 2) return { head: parts.join(' - '), rest: '' };
+  return { head: parts.slice(0, 2).join(' - '), rest: parts.slice(2).join(' - ') };
+}
+
+// صفوف جاهزة للخانات اللي بتتبني من مصفوفة [عنوان الخانة، القيمة]
+function addressRows(raw) {
+  const { head, rest } = addressParts(raw);
+  const rows = [];
+  if (head) rows.push(['العنوان', esc(head)]);
+  if (rest) rows.push(['تفاصيل العنوان', esc(rest)]);
+  return rows;
+}
+
 // كارت الطلب للفني: الاسم ورقم الطلب، وباقي البيانات و«ابعت عرض» جوه صفحة التفاصيل.
 // الكارت كله بيتضغط ومفيش زرار «تفاصيل»: الاسم والعنوان يمين، رقم الطلب والتخصص شمال.
 function openOrderCard(order, orderNo) {
   const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
   const title = orderTitle(order);
-  const address = String(order.address || '').trim();
+  const address = addressCardText(order.address);
   return `
   <article class="card tech-open-card" data-open-toggle="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
     <div class="tech-open-grid">
@@ -4319,7 +4368,7 @@ function techOrderDetailRows(order) {
   if (order.lat && order.lng) {
     rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
   }
-  if (order.address) rows.push(['العنوان', esc(order.address)]);
+  rows.push(...addressRows(order.address));
   if (order.time_from || order.time_to) {
     const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
@@ -4408,19 +4457,33 @@ function jobCard(order, customer) {
   if (order.status === 'accepted') {
     buttons.push(`<button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
   }
+  // v421 — كل سطر في صفه، بنفس خانات «بيانات الطلب» اللي في صفحة التفاصيل
+  const addr = addressParts(order.address);
+  const rows = [];
+  const answers = order.answers || {};
+  Object.entries(answers).forEach(([key, value]) => {
+    if (!value || key === 'photo') return;
+    rows.push([FIELD_LABELS[key] || key, esc(String(value))]);
+  });
+  if (addr.head) rows.push(['العنوان', esc(addr.head)]);
+  if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
+  if (order.time_from || order.time_to) {
+    const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
+    rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
+  }
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
+  }
+  if (customer) {
+    rows.push(['العميل', `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`]);
+  }
   return `
   <article class="card" data-tech-job="${esc(order.id)}">
     <div class="card-head">
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
-    ${answersHtml(order)}
-    <ul class="meta">
-      <li><b>العنوان:</b> ${esc(order.address)}</li>
-      ${timeHtml(order)}
-      ${mapHtml(order)}
-      ${customer ? `<li><b>العميل:</b> ${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}</li>` : ''}
-    </ul>
+    ${stepRowsHtml(rows, 'step-list-boxed')}
     ${photosHtml(order)}
     ${timelineHtml(order)}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
@@ -5456,9 +5519,19 @@ function selectedSignupRole() {
   return checked ? checked.value : 'customer';
 }
 
+// v417 — التخصصات المختارة من الشيبس (اللي منوّر). لو الشكل القديم بمربعات موجود بنقراه كمان.
+function pickedSpecialties(selector) {
+  const box = $(selector);
+  if (!box) return [];
+  const chips = Array.from(box.querySelectorAll('.chip.is-on')).map((c) => c.dataset.spec).filter(Boolean);
+  if (chips.length) return chips;
+  return Array.from(box.querySelectorAll('input:checked')).map((i) => i.value);
+}
+
 function renderSignupSpecialties() {
+  // v417 — زي شيبس اختيار الشبكة: مفيش مربعات، واللي بتدوس عليه بينوّر
   const html = specialtyChoices().map((c) => (
-    `<label class="chk"><input type="checkbox" value="${esc(c.slug)}"> ${esc(c.name)}</label>`
+    `<button type="button" class="chip" data-spec="${esc(c.slug)}" aria-pressed="false">${esc(c.name)}</button>`
   )).join('');
   ['#signup-specialties', '#profile-specialties', '#tsu-specialties'].forEach((sel) => {
     const box = $(sel);
@@ -5666,7 +5739,7 @@ async function signUpTech(event) {
   const name = ($('#tsu-name').value || '').trim().replace(/\s+/g, ' ');
   const phone = ($('#tsu-phone').value || '').replace(/[^0-9]/g, '');
   const password = $('#tsu-password').value || '';
-  const specialties = Array.from(document.querySelectorAll('#tsu-specialties input:checked')).map((i) => i.value);
+  const specialties = pickedSpecialties('#tsu-specialties');
   const govId = $('#tsu-gov').value;
   const areaId = $('#tsu-area').value;
 
@@ -5790,7 +5863,7 @@ async function saveProfile(event) {
   let areaId = '';
 
   if (tech) {
-    specialties = Array.from(document.querySelectorAll('#profile-specialties input:checked')).map((i) => i.value);
+    specialties = pickedSpecialties('#profile-specialties');
     govId = $('#profile-gov').value;
     areaId = $('#profile-area').value;
     if (!specialties.length) {
@@ -6079,6 +6152,13 @@ function openSignupPage() {
 }
 
 function wireEvents() {
+  // v417 — شيبس التخصصات: دوس بينوّر، ودوس تاني يشيل، وأكتر من واحد ينوروا مع بعض
+  document.addEventListener('click', (event) => {
+    const chip = event.target.closest('.chip[data-spec]');
+    if (!chip) return;
+    chip.classList.toggle('is-on');
+    chip.setAttribute('aria-pressed', chip.classList.contains('is-on') ? 'true' : 'false');
+  });
   const goSignup = $('#go-signup');
   if (goSignup) goSignup.addEventListener('click', () => {
     // v414/v415 — الفني: صفحة واحدة فيها كل خاناته. العميل: صفحة تلات خانات.
@@ -7578,6 +7658,7 @@ function adminOrderMatches(order, names) {
 }
 
 function adminOrderCard(order, names) {
+  const addr = addressParts(order.address);
   const customer = names[order.customer_id];
   const tech = order.technician_id ? names[order.technician_id] : null;
   const buttons = [];
@@ -7601,7 +7682,8 @@ function adminOrderCard(order, names) {
     </div>
     ${answersHtml(order)}
     <ul class="meta">
-      <li><b>العنوان:</b> ${esc(order.address)}</li>
+      <li><b>العنوان:</b> ${esc(addr.head)}</li>
+      ${addr.rest ? `<li><b>تفاصيل العنوان:</b> ${esc(addr.rest)}</li>` : ''}
       ${timeHtml(order)}
       ${mapHtml(order)}
       <li><b>العميل:</b> ${customer ? `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}` : esc(order.customer_name || '—')}</li>
