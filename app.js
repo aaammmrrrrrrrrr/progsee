@@ -359,6 +359,17 @@ function restoreNav(state) {
 
 function navBack() {
   if (isBackDead()) return;
+  // v413 — «رجوع» من صفحة «إنشاء حساب» بيرجع لكارت الدخول
+  const authEl = document.getElementById('auth-view');
+  if (authEl && !authEl.classList.contains('hidden')) {
+    const upPane = document.getElementById('pane-signup');
+    const techUpPane = document.getElementById('pane-signup-tech');
+    if ((upPane && !upPane.classList.contains('hidden')) || (techUpPane && !techUpPane.classList.contains('hidden'))) {
+      switchTab('signin');
+      window.scrollTo({ top: 0 });
+      return;
+    }
+  }
   const flowEl = document.getElementById('order-flow');
   if (flowEl && !flowEl.classList.contains('hidden')) { flowBack(); return; }
   if (navHistory.length > 1) {
@@ -5561,9 +5572,13 @@ async function signUp(event) {
   const submit = $('#signup-submit');
   setErr(errorBox, '');
 
+  const name = ($('#signup-name').value || '').trim().replace(/\s+/g, ' ');
   const phoneRaw = $('#signup-phone').value.trim();
   const password = $('#signup-password').value;
-  const role = selectedSignupRole();
+  // v413 — النوع جاي من الكارت اللي دخلت منه: عميل ولا فني
+  const role = authMode === 'technician' ? 'technician' : 'customer';
+
+  if (name.length < 3) { setErr(errorBox, 'اكتب اسمك.'); return; }
 
   const phone = phoneRaw.replace(/[\s-]/g, '');
   if (!phone) {
@@ -5575,13 +5590,13 @@ async function signUp(event) {
     return;
   }
   if (password.length < 6) {
-    setErr(errorBox, 'كلمة السر 6 حروف على الأقل.');
+    setErr(errorBox, 'رقم سري جديد 6 حروف على الأقل.');
     return;
   }
 
   submit.disabled = true;
   submit.textContent = 'بيعمل الحساب...';
-  const signupOptions = { data: { phone, role, full_name: '', specialties: [] } };
+  const signupOptions = { data: { phone, role, full_name: name, specialties: [] } };
   let { data, error } = await supabase.auth.signUp({
     email: phoneToEmail(phone, role),
     password,
@@ -5610,8 +5625,16 @@ async function signUp(event) {
     return;
   }
 
-  // الحساب اتعمل، نكمّل البيانات (الاسم وأي حاجة للفني).
-  await showProfileStep(role);
+  // v413 — الاسم اتاخد في صفحة التسجيل، فبنكمّل: الفني على خطوة التخصص والصورة،
+  // والعميل على الرئيسية (ولو الداتابيز لسه محتاجة الاسم، boot بيفتح الخطوة وبيتكتب فيها).
+  await boot();
+  const profilePane = $('#pane-profile');
+  if (profilePane && !profilePane.classList.contains('hidden')) {
+    const nameInput = $('#profile-name');
+    if (nameInput && !nameInput.value.trim()) nameInput.value = name;
+    return;
+  }
+  if (currentMode() === 'technician') openTechScreen();
 }
 
 // صفحة «إنشاء حساب» للفني: كل البيانات في صفحة واحدة بدل خطوتين.
@@ -5782,8 +5805,8 @@ async function saveProfile(event) {
       setErr(errorBox, 'اختار المنطقة.');
       return;
     }
-    // الصورة مطلوبة للفني
-    if (!pendingAvatarFile) {
+    // الصورة مطلوبة للفني — بس لو خانتها موجودة في الشاشة دي
+    if ($('#profile-photo-file') && !pendingAvatarFile) {
       setErr($('#profile-photo-error'), 'لازم تحط صورة شخصية واضحة لوجهك قبل ما تكمّل.');
       return;
     }
@@ -6023,55 +6046,52 @@ async function boot() {
 // ---------------------------------------------------------------
 //  الأحداث
 // ---------------------------------------------------------------
-// v410 — كل كارت في شاشة الدخول/التسجيل فيه زرارين بس: واحد جوّه الكارت وواحد متعلّق تحت
-// فوق الشريط. اللي تدوس عليه وهو تحت بيطلع مكان التاني والتاني ينزل تحت مكانه.
-const AUTH_BTN_PAIRS = [
-  ['#signin-submit', '#go-signup'],
-  ['#signup-submit', '#signup-back'],
-  ['#tsu-submit', '#tsu-back'],
-];
-
-function swapAuthButtons(btn) {
-  const pair = AUTH_BTN_PAIRS.find(([a, b]) => btn.matches(a) || btn.matches(b));
-  if (!pair) return;
-  const first = $(pair[0]);
-  const second = $(pair[1]);
-  if (!first || !second) return;
-  const firstDown = first.classList.contains('auth-signup-bottom');
-  first.classList.toggle('auth-signup-bottom', !firstDown);
-  second.classList.toggle('auth-signup-bottom', firstDown);
+// v413/v414 — مفيش تبديل بالدوس: شاشة الدخول فيها زرارين بس — «تسجيل دخول» جوّه الكارت
+// فوق، و«إنشاء حساب» متعلّق تحت فوق الشريط. الضغط على «إنشاء حساب» بيفتح صفحة
+// التسجيل (تلات خانات)، والضغط على «تسجيل دخول» بيبعت الفورم وبيطلّع رسالة الخطأ.
+function normalizeAuthSlots() {
+  const signinBtn = $('#signin-submit');
+  const signupBtn = $('#go-signup');
+  if (signinBtn) signinBtn.classList.remove('auth-signup-bottom');
+  if (signupBtn) signupBtn.classList.add('auth-signup-bottom');
   layoutAuthBottom();
 }
 
-function wireAuthSwap() {
-  AUTH_BTN_PAIRS.flat().forEach((sel) => {
-    const btn = $(sel);
-    if (!btn || btn.dataset.swapWired) return;
-    btn.dataset.swapWired = '1';
-    btn.addEventListener('click', () => {
-      if (btn.classList.contains('auth-signup-bottom')) swapAuthButtons(btn);
-    });
-  });
+function wireAuthLayout() {
+  normalizeAuthSlots();
   window.addEventListener('resize', layoutAuthBottom);
   window.addEventListener('orientationchange', layoutAuthBottom);
+}
+
+// صفحة «إنشاء حساب»: تلات خانات بس — الاسم، رقم التليفون، رقم سري جديد
+function openSignupPage() {
+  setSessionMode(authMode === 'technician' ? 'technician' : 'customer');
+  const name = $('#signup-name');
+  const phone = $('#signup-phone');
+  const pass = $('#signup-password');
+  if (name) name.value = '';
+  if (phone) phone.value = '';
+  if (pass) pass.value = '';
+  setErr('#signup-error', '');
+  showView('auth-view');
+  switchTab('signup');
+  window.scrollTo({ top: 0 });
 }
 
 function wireEvents() {
   const goSignup = $('#go-signup');
   if (goSignup) goSignup.addEventListener('click', () => {
-    // الفني بيروح لصفحة تسجيل كاملة، العميل زي ما هو
+    // v414 — الفني: صفحة واحدة فيها كل خاناته. العميل: صفحة تلات خانات.
     if (authMode === 'technician') { openTechSignup(); return; }
-    switchTab('signup');
+    openSignupPage();
   });
-  wireAuthSwap();
+  wireAuthLayout();
   const formSignupTech = $('#form-signup-tech');
   if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
   const tsuBack = $('#tsu-back');
   if (tsuBack) tsuBack.addEventListener('click', () => switchTab('signin'));
   const tsuGov = $('#tsu-gov');
   if (tsuGov) tsuGov.addEventListener('change', () => fillAreaSelect('#tsu-area', tsuGov.value));
-  const backToSignin = $('#signup-back');
-  if (backToSignin) backToSignin.addEventListener('click', () => switchTab('signin'));
   $('#form-signin').addEventListener('submit', signIn);
   $('#form-signup').addEventListener('submit', signUp);
   const formProfile = $('#form-profile');

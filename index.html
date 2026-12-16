@@ -7,16 +7,16 @@
   <title>فيكس إت — صيانة عندك</title>
 
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
-  <link rel="manifest" href="manifest.json?v=412">
-  <link rel="icon" href="app-icon-192.png?v=412" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="app-icon-180.png?v=412">
+  <link rel="manifest" href="manifest.json?v=414">
+  <link rel="icon" href="app-icon-192.png?v=414" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="app-icon-180.png?v=414">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="فيكس إت">
 
 
-  <link rel="stylesheet" href="style.css?v=412"><link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css?v=414"><link rel="stylesheet" href="fonts.css">
 <style>
   /* v278 — شاشة الافتتاح */
   #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img src="splash.jpg?v=412" alt="فيكس إت"></div>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=414" alt="فيكس إت"></div>
 <script>
   (function () {
     var done = false;
@@ -44,9 +44,9 @@
   })();
 </script>
 
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=412" alt=""></div>
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=414" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
-    <img class="onb-bg" src="onb-1.jpg?v=412" alt="">
+    <img class="onb-bg" src="onb-1.jpg?v=414" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
     <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
     <div class="onb-track" id="onb-track">
@@ -84,7 +84,7 @@
 <header id="topbar" class="topbar hidden">
   <div class="topbar-inner">
     <div class="topbar-user">
-      <img class="topbar-logo" src="app-icon-192.png?v=412" alt="فيكس إت" width="46" height="46">
+      <img class="topbar-logo" src="app-icon-192.png?v=414" alt="فيكس إت" width="46" height="46">
       <div id="user-name" class="topbar-name"></div>
       <div id="user-role" class="topbar-role"></div>
     </div>
@@ -136,24 +136,21 @@
       </form>
     </div>
 
+    <!-- v413 — صفحة «إنشاء حساب»: تلات خانات بس — الاسم، رقم التليفون، رقم سري جديد -->
     <div id="pane-signup" class="card hidden">
       <form id="form-signup" novalidate>
-        <fieldset class="roles hidden">
-          <legend>انت مين؟</legend>
-          <label class="chk"><input type="radio" name="signup-role" value="customer" checked> عميل عايز صيانة</label>
-          <label class="chk"><input type="radio" name="signup-role" value="technician"> فني</label>
-        </fieldset>
-
+        <label>ادخل اسمك
+          <input id="signup-name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العيلة">
+        </label>
         <label>رقم التليفون
           <input id="signup-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
         </label>
-        <label>كلمة السر (6 حروف على الأقل)
+        <label>رقم سري جديد
           <input id="signup-password" type="password" autocomplete="new-password">
         </label>
 
         <p id="signup-error" class="error"></p>
         <button id="signup-submit" class="btn btn-green btn-signup btn-auth" type="submit">إنشاء حساب</button>
-        <button id="signup-back" class="btn btn-primary btn-auth auth-signup-bottom" type="button">تسجيل دخول</button>
       </form>
     </div>
 
@@ -184,19 +181,19 @@
           <select id="tsu-area"><option value="">اختار المحافظة الأول</option></select>
         </label>
 
-          <!-- v327 — صورة الفني مطلوبة وقت التسجيل -->
-          <div class="field profile-photo-field">
-            <span class="field-label">صورة شخصية واضحة لوجهك</span>
-            <div class="profile-photo-box">
-              <span class="profile-photo-thumb" id="profile-photo-thumb"></span>
-              <span class="profile-photo-actions">
-                <button type="button" class="btn btn-quiet btn-sm" id="profile-photo-pick">اختار صورة</button>
-                <button type="button" class="mini-x hidden" id="profile-photo-clear" aria-label="شيل الصورة">✕</button>
-              </span>
-            </div>
-            <p id="profile-photo-error" class="error"></p>
-            <input type="file" accept="image/*" id="profile-photo-file" class="hidden">
+        <!-- v414 — صورة الفني رجعت في صفحة تسجيل الفني، والخطوة الزيادة اتشالت -->
+        <div class="field profile-photo-field">
+          <span class="field-label">صورة شخصية واضحة لوجهك</span>
+          <div class="profile-photo-box">
+            <span class="profile-photo-thumb" id="profile-photo-thumb"></span>
+            <span class="profile-photo-actions">
+              <button type="button" class="btn btn-quiet btn-sm" id="profile-photo-pick">اختار صورة</button>
+              <button type="button" class="mini-x hidden" id="profile-photo-clear" aria-label="شيل الصورة">✕</button>
+            </span>
           </div>
+          <p id="profile-photo-error" class="error"></p>
+          <input type="file" accept="image/*" id="profile-photo-file" class="hidden">
+        </div>
 
         <p id="tsu-error" class="error"></p>
         <button id="tsu-submit" class="btn btn-green btn-signup btn-auth" type="submit">تم</button>
@@ -717,12 +714,12 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite">
-  <span class="toast-logo"><img src="app-icon-192.png?v=412" alt=""></span>
+  <span class="toast-logo"><img src="app-icon-192.png?v=414" alt=""></span>
   <span id="toast-msg" class="toast-msg"></span>
 </div>
 
-<script src="supabase.js?v=412"></script>
-  <script type="module" src="app.js?v=412"></script>
+<script src="supabase.js?v=414"></script>
+  <script type="module" src="app.js?v=414"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">
