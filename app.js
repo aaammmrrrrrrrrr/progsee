@@ -1025,6 +1025,8 @@ function stepRowsHtml(rows, extraClass) {
     if (r[3] === 'offers') return `<li class="step-offers-row">${r[1]}</li>`;
     if (r[3] === 'rating-chip') return `<li class="step-rating-row"><b>التقييم</b>${r[1]}</li>`;
     if (r[3] === 'counts-tiles') return `<li class="step-counts-row">${r[1]}</li>`;
+    if (r[3] === 'rating-line') return `<li class="step-rating-line"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
+    if (r[3] === 'order-log') return `<li class="step-log-row"><b>${esc(r[0])}</b>${r[1]}</li>`;
     if (r[3] === 'block') return `<li class="step-block-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     return `<li><b>${esc(r[0])}${r[2] || ''}</b><span>${r[1]}</span></li>`;
   }).join('')}</ul>`;
@@ -1225,22 +1227,97 @@ async function stepPanelRows(order, i) {
     if (!order.technician_id) return [];
     return techDetailRows(order.technician_id, { callablePhone: true, linkName: true, cardStyle: true });
   }
+  // v391 — الترتيب: المبلغ المتفق عليه، الملاحظة، سجل الطلب، وبعدين التقييمين.
   if (order.status !== 'done') return [];
-  const rows = [];
-  const doneEv = (order.order_events || []).filter((e) => e.to_status === 'done').pop();
-  if (doneEv) rows.push(['تم الإصلاح', esc(fmtDate(doneEv.created_at))]);
-  // v375 — تقييم الفني بقى هنا بس: في خانة «تم الإصلاح».
-  if (order.technician_id) {
-    const techCounts = await loadTechRatingBreakdown(order.technician_id);
-    rows.push(['التقييم', techCounts ? `<div class="step-star-chip">${ratingBreakdownHtml(techCounts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
+  if (!techRatingsLoaded.has(order.id)) {
+    techRatingsLoaded.add(order.id);
+    await loadTechRatingsToCustomer([order]);
+  }
+  if (!chosenOfferLoaded.has(order.id)) {
+    chosenOfferLoaded.add(order.id);
+    await loadChosenOffer(order.id);
   }
   const mine = myRatings[order.id];
-  if (mine) {
-    rows.push(['تقييمك', mineStarsHtml(mine.stars)]);
-    // ملاحظة العميل عن الفني، من عمود note في order_ratings (loadMyRatings بترجّعه).
-    if (mine.note) rows.push(['ملاحظتك', esc(mine.note), '', 'block']);
-  }
+  const theirs = techRatingsForCustomer[order.id];
+  const deal = chosenOfferCache[order.id] || {};
+  const dealNote = String(deal.note || '').trim();
+  const hasPrice = deal.price !== null && deal.price !== undefined && deal.price !== '';
+  const rows = [];
+  if (hasPrice) rows.push(['المبلغ المتفق عليه', `${esc(fmtPrice(deal.price))} ج.م`, '', 'block']);
+  if (dealNote) rows.push(['الملاحظة', `<p class="step-rate-note step-deal-note">${esc(dealNote)}</p>`, '', 'block']);
+  rows.push(
+    ['سجل الطلب', orderLogHtml(order), '', 'order-log'],
+    ['تقييمك للفني', mine ? ratingWithNoteHtml(mine) : '<span class="step-rate-empty">لسه ما قيّمتش الفني.</span>', '', 'rating-line'],
+    ['تقييم الفني ليك', theirs ? ratingWithNoteHtml(theirs) : '<span class="step-rate-empty">الفني لسه ما قيّمكش.</span>', '', 'rating-line'],
+  );
   return rows;
+}
+
+// v391 — العرض المختار للطلب: المبلغ المتفق عليه والملاحظة اللي معاه.
+let chosenOfferCache = {};
+let chosenOfferLoaded = new Set();
+
+async function loadChosenOffer(orderId) {
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('price,note')
+    .eq('order_id', orderId)
+    .eq('status', 'chosen')
+    .order('created_at', { ascending: true })
+    .limit(1);
+  if (error) return false;
+  chosenOfferCache[orderId] = (data && data[0]) || {};
+  return true;
+}
+
+// v390 — نجوم التقييم وتحتها الملاحظة لو موجودة.
+function ratingWithNoteHtml(rating) {
+  const stars = mineStarsHtml(rating.stars);
+  const note = String(rating.note || '').trim();
+  return `${stars}${note ? `<p class="step-rate-note">${esc(note)}</p>` : ''}`;
+}
+
+const ORDER_LOG_LABELS = {
+  open: 'تم الطلب',
+  accepted: 'قبلت العرض',
+  in_progress: 'بدأ التنفيذ',
+  done: 'تم الإصلاح',
+  cancelled: 'تم الإلغاء',
+};
+
+// v390 — سجل الطلب: وقت الطلب، وقت وصول العرض، وقت القبول، ووقت التنفيذ — من بيانات الطلب نفسها.
+function orderLogRows(order) {
+  const rows = [];
+  const push = (label, when) => {
+    if (!when) return;
+    const t = new Date(when).getTime();
+    if (!Number.isFinite(t)) return;
+    rows.push({ t, label, when });
+  };
+  push(ORDER_LOG_LABELS.open, order.created_at);
+  const offers = offerTimesCache[order.id] || [];
+  if (offers.length) push('وصل عرض', offers[0]);
+  const wanted = new Set(['تم الطلب', 'وصل عرض', 'قبلت العرض', 'تم الإصلاح']);
+  (order.order_events || []).forEach((event) => {
+    if (!event || !event.to_status) return;
+    const label = ORDER_LOG_LABELS[event.to_status] || STATUS_LABELS[event.to_status] || event.to_status;
+    if (!wanted.has(label)) return;
+    push(label, event.created_at);
+  });
+  rows.sort((a, b) => a.t - b.t);
+  const seen = new Set();
+  return rows.filter((row) => {
+    const key = `${row.label}|${row.t}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function orderLogHtml(order) {
+  const rows = orderLogRows(order);
+  if (!rows.length) return '<span class="step-rate-empty">مفيش سجل متاح.</span>';
+  return `<ul class="step-log">${rows.map((row) => `<li><b>${esc(row.label)}</b><time>${esc(fmtDate(row.when))}</time></li>`).join('')}</ul>`;
 }
 
 // v324 — كارت العرض: أفاتار واسم ومنطقة وسعر، كلمة الفني، والموعد. تقييم الفني اتشال من الكارت،
@@ -1868,6 +1945,7 @@ async function loadCustomerOrders() {
     return;
   }
   await loadMyRatings(data);
+  await loadTechRatingsToCustomer(data);
   const names = await loadProfileNames(data.map((o) => o.technician_id));
   customerOrderNames = names;
   updateDashCounts(data);
@@ -1885,6 +1963,24 @@ async function loadCustomerOrders() {
   paintCustomerRatingDots();
   startNewOfferWatch();
   // v388 — التقييم مبقاش يفتح لوحده خالص: مكانه جوه خانة «تم الإصلاح» بس.
+}
+
+// v390 — تقييم الفني للعميل (العميل بيقرا صفوفه هو بس حسب سياسة order_customer_ratings).
+let techRatingsForCustomer = {};
+const techRatingsLoaded = new Set();
+
+async function loadTechRatingsToCustomer(orders) {
+  const ids = (orders || []).filter((o) => o.status === 'done').map((o) => o.id);
+  if (!ids.length) return;
+  ids.forEach((id) => techRatingsLoaded.add(id));
+  const { data, error } = await supabase
+    .from('order_customer_ratings')
+    .select('order_id, stars, note')
+    .in('order_id', ids);
+  if (error) return;
+  const out = {};
+  (data || []).forEach((row) => { if (row && row.order_id) out[row.order_id] = row; });
+  techRatingsForCustomer = { ...techRatingsForCustomer, ...out };
 }
 
 let customerOrderNames = {};

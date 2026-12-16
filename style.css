@@ -6039,3 +6039,51 @@ html.dark .rate-dot {
     0 0 0 2px rgba(0, 25, 70, .92),
     0 2px 8px rgba(255, 80, 90, .65);
 }
+
+/* v390 — خانة «تم الإصلاح»: تقييمك للفني / تقييم الفني ليك / سجل الطلب */
+.step-list li.step-rating-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: .35rem;
+  padding-block: .55rem;
+}
+.step-list li.step-rating-line > b { text-align: start; }
+.step-list li.step-rating-line > span { text-align: start; }
+.step-rate-note {
+  margin: .4rem 0 0;
+  font-size: .82rem;
+  font-weight: 600;
+  color: #5b6072;
+  white-space: pre-wrap;
+}
+html.dark .step-rate-note { color: #a9bcd8; }
+.step-rate-empty { font-size: .84rem; font-weight: 600; color: #6b7280; }
+html.dark .step-rate-empty { color: #8fa3bf; }
+.step-list li.step-log-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: .5rem;
+  padding-block: .55rem;
+}
+.step-list li.step-log-row > b { text-align: start; }
+.step-log { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.step-log li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: .82rem;
+}
+.step-log li b { font-weight: 700; color: #5b6072; }
+html.dark .step-log li b { color: #a9bcd8; }
+.step-log li time { font-weight: 800; color: #0d1b33; font-variant-numeric: tabular-nums; }
+html.dark .step-log li time { color: #f7fbff; }
+
+/* v391 — ملاحظة المبلغ المتفق عليه فوق سجل الطلب (نفس تنسيق ملاحظة التقييم من غير مسافة فوقها) */
+.step-deal-note { margin-top: 0; }
