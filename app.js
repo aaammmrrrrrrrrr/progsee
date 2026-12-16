@@ -1349,9 +1349,11 @@ async function stepPanelRows(order, i) {
         .order('created_at', { ascending: true });
     }
     const { data, error } = pendingRes;
-    if (!error && data && data.length) {
-      const techs = await loadOfferTechs(data.map((o) => o.technician_id));
-      return [['', offerListHtml(data.map((o) => {
+    // v427 — العرض اللي العميل رفضه بيتشال من الشاشة على طول، ومينفعش يرجع في أي رسم تاني
+    const offers = (data || []).filter((o) => !rejectedOfferIds.has(String(o.id)));
+    if (!error && offers.length) {
+      const techs = await loadOfferTechs(offers.map((o) => o.technician_id));
+      return [['', offerListHtml(offers.map((o) => {
         const t = techs[o.technician_id];
         return {
           id: o.id,
@@ -1571,6 +1573,9 @@ function offerListHtml(items) {
 }
 
 // رفض العرض: بيتشال من قايمة العميل بحالة rejected، وسجل الفني بيفضل زي ما هو.
+// v427 — الكارت بيتشال من الشاشة فورًا، والطلب بيتعلّم محليًا فميرجعش في أي رسم تاني.
+let rejectedOfferIds = new Set();
+
 async function rejectOffer(offerId, button) {
   if (!offerId) return;
   if (button) button.disabled = true;
@@ -1584,9 +1589,21 @@ async function rejectOffer(offerId, button) {
     toast(mapError(error), 'error');
     return;
   }
+  rejectedOfferIds.add(String(offerId));
+  // 1) كارت العرض بيتشال من الشاشة في نفس اللحظة
+  const card = button ? button.closest('.step-offer') : null;
+  if (card) card.remove();
+  // 2) عدّاد العروض بيقل، فخطوة «وصل عرض» بترجع «تم الطلب» لو مفيش عروض باقية
+  if (detailOrderId && offerCountsCache[detailOrderId] > 0) offerCountsCache[detailOrderId] -= 1;
+  const list = document.querySelector('#step-panel .step-offer-list');
+  if (list && !list.querySelector('.step-offer')) {
+    const panel = $('#step-panel');
+    if (panel) panel.innerHTML = '<p class="muted">لسه مفيش عروض على الطلب ده.</p>';
+  }
   toast('العرض اتشال من القايمة.');
-  await loadCustomerOrders();
+  // 3) الرسم بيتعاد من الحالة المحلية، والتحديث من السيرفر في الخلفية من غير ما يوقف الشاشة
   renderOrderDetail();
+  loadCustomerOrders().catch(() => {});
 }
 
 // نفس قاعدة النجوم: نجمة ١ على اليمين مطفية، ونجمة ٥ على الشمال.
