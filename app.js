@@ -1642,23 +1642,33 @@ async function toggleStepPanel(i) {
   }
 }
 
-// كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
-function orderFieldsCardHtml(order) {
+// v424 — كارت بيانات الطلب عند العميل: كل خانة في صف لوحدها بسطر واحد، بنفس شكل تفاصيل الفني
+function customerOrderDetailRows(order) {
+  const rows = [];
   const addr = addressParts(order.address);
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
+  Object.entries(order.answers || {})
+    .filter(([k, v]) => v && k !== 'photo')
+    .forEach(([k, v]) => rows.push([FIELD_LABELS[k] || k, esc(String(v))]));
+  rows.push(['العنوان', esc(addr.head)]);
+  if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
+  if (order.preferred_at) rows.push(['الوقت المطلوب', esc(fmtDate(order.preferred_at))]);
+  rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
+  if (technician) {
+    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}`]);
+  }
+  return rows;
+}
+
+// كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
+function orderFieldsCardHtml(order) {
   const canCancel = order.status === 'open';
   return `<div id="order-details-box">
     <article class="card">
-      ${answersHtml(order)}
       ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
-      <ul class="meta">
-        <li><b>العنوان:</b> ${esc(addr.head)}</li>
-        ${addr.rest ? `<li><b>تفاصيل العنوان:</b> ${esc(addr.rest)}</li>` : ''}
-        ${order.preferred_at ? `<li><b>الوقت المطلوب:</b> ${esc(fmtDate(order.preferred_at))}</li>` : ''}
-        <li><b>اتعمل:</b> ${esc(fmtRelative(order.created_at))}</li>
-        ${technician ? `<li><b>الفني:</b> <button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}</li>` : ''}
-      </ul>
+      <p class="detail-block-head">تفاصيل الطلب</p>
+      ${stepRowsHtml(customerOrderDetailRows(order), 'step-list-boxed')}
       ${photosHtml(order)}
       ${timelineHtml(order)}
       ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
@@ -4275,20 +4285,23 @@ function offerFormHtml(order, mine) {
 
 function offerMineHtml(order, mine) {
   if (!mine) return '';
+  const rejected = mine.status === 'rejected';
   const state = mine.pendingSync
     ? 'العرض اتبعت'
     : (mine.status === 'chosen'
       ? 'العميل اختارك'
-      : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار'));
+      : (rejected
+        ? 'العميل رفض عرضك'
+        : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار')));
   return `
-    <div class="offer-mine">
+    <div class="offer-mine${rejected ? ' is-rejected' : ''}">
       <div class="offer-mine-top">
         <span>عرضك: <b>${esc(fmtPrice(mine.price))} جنيه</b>${visitLabel(mine.visit_date) ? ` — ${esc(visitLabel(mine.visit_date))}` : ''}</span>
         <span class="offer-state">${state}</span>
       </div>
-      ${mine.status === 'pending' && !mine.pendingSync ? `<div class="card-actions">
-        <button class="btn btn-quiet btn-sm" data-offer-edit="${esc(order.id)}" type="button">تعديل العرض</button>
-        <button class="btn btn-ghost btn-sm" data-offer-withdraw="${esc(order.id)}" type="button">سحب العرض</button>
+      ${(mine.status === 'pending' || rejected) && !mine.pendingSync ? `<div class="card-actions">
+        <button class="btn ${rejected ? 'btn-primary' : 'btn-quiet'} btn-sm" data-offer-edit="${esc(order.id)}" type="button">${rejected ? 'عدّل السعر وابعت تاني' : 'تعديل العرض'}</button>
+        ${rejected ? '' : `<button class="btn btn-ghost btn-sm" data-offer-withdraw="${esc(order.id)}" type="button">سحب العرض</button>`}
       </div>` : ''}
     </div>`;
 }
@@ -4396,7 +4409,7 @@ function techOrderDetailHtml(order) {
     ${mine && mine.status !== 'withdrawn'
       ? ''
       : `<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`}
-    ${offerFormHtml(order, mine && mine.status === 'pending' ? mine : null)}
+    ${offerFormHtml(order, mine && (mine.status === 'pending' || mine.status === 'rejected') ? mine : null)}
   </div>
 </article>`;
 }
@@ -4427,6 +4440,17 @@ function openTechOrderDetail(id) {
   const view = document.getElementById('tech-order-detail-view');
   if (view) view.classList.remove('hidden');
   renderTechOrderDetail();
+  // v426 — أول ما يفتح الطلب: تنبيه إن العميل رفض عرضه (مرة واحدة لكل رفض)
+  const mine = techOffers[id];
+  if (mine && mine.status === 'rejected') {
+    const seen = readRejectedSeen();
+    const stamp = String(mine.updated_at || '');
+    if (seen[id] !== stamp) {
+      seen[id] = stamp;
+      writeRejectedSeen(seen);
+      toast('العميل رفض عرضك — عدّل السعر وابعت عرض تاني.');
+    }
+  }
   pushNav(`techorder:${id}`);
   syncBackBtn();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4538,6 +4562,14 @@ function paintOpenOrders(data) {
   }
   const numbers = openOrderNumbers(data);
   box.innerHTML = data.map((order) => openOrderCard(order, numbers.get(order.id))).join('');
+  // v426 — نقطة حمرا على الطلب اللي عرض الفني عليه اترفض، وعلى خانة «بانتظار التنفيذ»
+  const rejectedIds = new Set(data
+    .filter((order) => techOffers[order.id] && techOffers[order.id].status === 'rejected')
+    .map((order) => order.id));
+  box.querySelectorAll('[data-open-toggle]').forEach((card) => {
+    setNewDot(card, rejectedIds.has(card.dataset.openToggle));
+  });
+  setNewDot(document.querySelector('[data-tech-tab="open"]'), rejectedIds.size > 0);
   // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
   if (techDetailOrderId) renderTechOrderDetail();
 }
@@ -4556,9 +4588,25 @@ async function loadTechOffers(orderIds) {
     .eq('technician_id', profile.id)
     .in('order_id', orderIds);
   if (error) return;
+  // v426 — العرض المرفوض بيفضل في الكاش عشان الفني يعرف إن العميل رفضه ويعدّله.
   (data || []).forEach((row) => {
-    if (row.status !== 'rejected') techOffers[row.order_id] = row;
+    techOffers[row.order_id] = row;
   });
+}
+
+// v426 — «شاف الرفض» بيتخزن على الجهاز زي نمط «شاف العروض» بتاع العميل.
+function rejectedSeenKey() {
+  return `fixit-offer-rejected-seen:${(profile && profile.id) || 'guest'}`;
+}
+function readRejectedSeen() {
+  try {
+    const raw = window.localStorage.getItem(rejectedSeenKey());
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) { return {}; }
+}
+function writeRejectedSeen(map) {
+  try { window.localStorage.setItem(rejectedSeenKey(), JSON.stringify(map || {})); } catch (err) { /* مش مشكلة */ }
 }
 
 function offerFormFor(orderId) {
@@ -4600,6 +4648,7 @@ async function saveOffer(orderId, button) {
   }
   // رد فعل فوري: الزرار بيتقفل ونصّه بيتغيّر قبل أي طلب للسيرفر.
   const wasPending = Boolean(techOffers[orderId] && techOffers[orderId].price);
+  const prevStatus = techOffers[orderId] ? techOffers[orderId].status : '';
   const label = button ? button.textContent : '';
   pendingOffers.add(orderId);
   if (button) {
@@ -4644,9 +4693,10 @@ async function saveOffer(orderId, button) {
       visit_date: sentVisit,
       pendingSync: true,
     };
+    const wasRejected = prevStatus === 'rejected';
     techOffers[orderId] = optimistic;
     if (techDetailOrderId === orderId) renderTechOrderDetail();
-    toast(wasPending ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.');
+    toast(wasRejected ? 'العرض الجديد اتبعت للعميل.' : (wasPending ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.'));
     // القايمة بتتحدث في الخلفية، مش في وش المستخدم.
     loadOpenOrders().catch(() => {});
     // لو القراءة رجعت من غير العرض (تأخير أو صلاحيات)، بنفضل عارضينه بدل «ابعت عرض».
