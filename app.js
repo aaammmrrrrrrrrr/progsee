@@ -258,13 +258,27 @@ function isBackDead() {
   return false;
 }
 
+// v438 — الشاشة الإدارية الظاهرة فعلاً على الشاشة (مش من سجل التنقل).
+const ADMIN_SCREEN_IDS = ['admin-home', 'admin-settings', 'admin-orders', 'admin-areas', 'admin-messages', 'admin-technicians', 'admin-customers', 'admin-banned', 'admin-detail'];
+function currentAdminScreen() {
+  const shown = ADMIN_SCREEN_IDS.filter((id) => {
+    const el = document.getElementById(id);
+    return !!(el && !el.classList.contains('hidden'));
+  });
+  const other = shown.find((id) => id !== 'admin-home');
+  return other || 'admin-home';
+}
+
 function syncBackBtn() {
   const back = document.querySelector('#bottom-nav [data-nav="back"]');
   if (!back) return;
   // نفس سلوك الفني والعميل: جوه لوحة الإدارة «رجوع» بيرجع شاشة ورا شاشة،
   // وعلى شاشة اللوحة الرئيسية بيبقى مقفول — مش بيخرج من اللوحة للرئيسية
   back.classList.remove('hidden');
-  back.classList.toggle('is-off', adminActive ? adminStack.length <= 1 : isBackDead());
+  // v438 — بيتقفل بس على شاشة اللوحة نفسها. أي شاشة إدارية ظاهرة يبقى «رجوع» شغال،
+  // حتى لو الشاشة دي مفتوحة من غير ما تتسجل في السجل (بعد ريفريش أو رجوع من تفاصيل)
+  const adminHomeOnly = adminActive && adminStack.length <= 1 && currentAdminScreen() === 'admin-home';
+  back.classList.toggle('is-off', adminActive ? adminHomeOnly : isBackDead());
 }
 
 function showView(name) {
@@ -1869,9 +1883,12 @@ function paintCustomerRatingDots() {
 }
 
 function paintTechRatingDots() {
-  document.querySelectorAll('[data-tech-job]').forEach((card) => {
-    const order = (techDoneOrdersCache || []).find((o) => o.id === card.dataset.techJob);
-    setRatingDot(card, !!order && order.status === 'done' && !techRatedOrders.has(order.id));
+  // v436 — كارت «تم التنفيذ» بقى مقفول وبـdata-tech-job-open، فالنقطة الحمرا «محتاج تقييم» رجعت عليه
+  document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
+    const order = (techDoneOrdersCache || []).find((o) => o.id === card.dataset.techJobOpen);
+    // v437 — كروت «قيد التنفيذ» ليها نقطة القبول/الرفض، فمش بنلمسها من هنا
+    if (!order) return;
+    setRatingDot(card, order.status === 'done' && !techRatedOrders.has(order.id));
   });
 }
 
@@ -4624,6 +4641,18 @@ function openTechOrderDetail(id) {
       toast('العميل رفض عرضك — عدّل السعر وابعت عرض تاني.');
     }
   }
+  // v437 — فتح الطلب = القبول/الرفض اتشاف، فالنقطة بتطفي وبتفضل مطفيّة
+  const signal = techOrderSignal(order);
+  if (signal) {
+    const seen = readOrderSeen();
+    seen[id] = signal;
+    writeOrderSeen(seen);
+    paintTechSignalDots();
+  }
+  // v437 — طلب «تم التنفيذ» ولسه ما قيّمش: شاشة التقييم بتفتح لوحدها أول ما الصفحة تفتح
+  if (String(order.status) === 'done' && !techRatedOrders.has(order.id)) {
+    openRatingSheet('technician', order);
+  }
   pushNav(`techorder:${id}`);
   syncBackBtn();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4764,14 +4793,13 @@ function paintOpenOrders(data) {
   }
   const numbers = openOrderNumbers(data);
   box.innerHTML = data.map((order) => openOrderCard(order, numbers.get(order.id))).join('');
-  // v426 — نقطة حمرا على الطلب اللي عرض الفني عليه اترفض، وعلى خانة «بانتظار التنفيذ»
+  // v426 — نقطة على خانة «بانتظار التنفيذ» لما يكون فيه عرض اترفض
   const rejectedIds = new Set(data
     .filter((order) => techOffers[order.id] && techOffers[order.id].status === 'rejected')
     .map((order) => order.id));
-  box.querySelectorAll('[data-open-toggle]').forEach((card) => {
-    setNewDot(card, rejectedIds.has(card.dataset.openToggle));
-  });
   setNewDot(document.querySelector('[data-tech-tab="open"]'), rejectedIds.size > 0);
+  // v437 — ونقطة القبول/الرفض على كارت الطلب نفسه (وبتطفي أول ما يفتح الطلب)
+  paintTechSignalDots();
   // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
   if (techDetailOrderId) renderTechOrderDetail();
 }
@@ -4779,6 +4807,20 @@ function paintOpenOrders(data) {
 function setCount(id, n) {
   const el = $(id);
   if (el) el.textContent = String(n);
+}
+
+// v437 — عروض الطلبات الشغالة (قيد التنفيذ/تم التنفيذ) في خريطة لوحدها،
+// عشان techOffers بتتفضّى وتتعبّى بعروض «بانتظار التنفيذ» مع كل تحميل.
+let techMyOffers = {};
+async function mergeTechOffers(orderIds) {
+  if (!profile || !orderIds || !orderIds.length) return;
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('id,order_id,price,note,status,visit_date')
+    .eq('technician_id', profile.id)
+    .in('order_id', orderIds);
+  if (error) return;
+  (data || []).forEach((row) => { techMyOffers[row.order_id] = row; });
 }
 
 async function loadTechOffers(orderIds) {
@@ -4809,6 +4851,43 @@ function readRejectedSeen() {
 }
 function writeRejectedSeen(map) {
   try { window.localStorage.setItem(rejectedSeenKey(), JSON.stringify(map || {})); } catch (err) { /* مش مشكلة */ }
+}
+
+// v437 — «شاف الطلب» عند الفني: نفس أسلوب «شاف الرفض» بس بمفتاح منفصل،
+// بيسجّل آخر إشارة اتشافت لكل طلب (قبول العميل للعرض أو رفضه) لكل مستخدم على الجهاز.
+function orderSeenKey() {
+  return `fixit-order-seen:${(profile && profile.id) || 'guest'}`;
+}
+function readOrderSeen() {
+  try {
+    const raw = window.localStorage.getItem(orderSeenKey());
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) { return {}; }
+}
+function writeOrderSeen(map) {
+  try { window.localStorage.setItem(orderSeenKey(), JSON.stringify(map || {})); } catch (err) { /* مش مشكلة */ }
+}
+
+// v437 — إشارة كارت الطلب عند الفني: العميل رفض العرض، أو العميل قبل العرض (العرض بقى chosen)
+function techOrderSignal(order) {
+  if (!order) return '';
+  const mine = techMyOffers[order.id] || techOffers[order.id];
+  if (mine && mine.status === 'rejected') return `rej:${mine.updated_at || ''}`;
+  if (mine && mine.status === 'chosen') return `acc:${order.id}`;
+  return '';
+}
+
+// نقطة حمرا بنفس شكل .rate-dot على كروت الفني اللي عليها إشارة لسه ما اتشافتش
+function paintTechSignalDots() {
+  const seen = readOrderSeen();
+  const paint = (card, id) => {
+    const sig = techOrderSignal(techOrderById(id));
+    if (!sig) return;
+    setRatingDot(card, seen[id] !== sig);
+  };
+  document.querySelectorAll('[data-open-toggle]').forEach((card) => paint(card, card.dataset.openToggle));
+  document.querySelectorAll('[data-tech-job-open]').forEach((card) => paint(card, card.dataset.techJobOpen));
 }
 
 function offerFormFor(orderId) {
@@ -4960,6 +5039,8 @@ function paintMyJobs(activeRows, doneRows) {
   doneBox.innerHTML = doneRows.length
     ? doneRows.map((o) => jobCard(o, techCustomerNames[o.customer_id], doneNos.get(o.id))).join('')
     : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
+  // v437 — نقطة القبول/الرفض على كروت «قيد التنفيذ»
+  paintTechSignalDots();
 }
 
 async function loadMyJobs() {
@@ -4997,6 +5078,7 @@ async function loadMyJobs() {
     collectPhotoUrls(activeRows.concat(doneRows)),
     loadProfileNames(activeRows.concat(doneRows).map((o) => o.customer_id)).then((names) => { techCustomerNames = names; }),
     loadTechRatedOrders(doneRows.map((o) => o.id)),
+    mergeTechOffers(activeRows.map((o) => o.id)),
   ]);
   techActiveOrdersCache = activeRows;
   techDoneOrdersCache = doneRows;
@@ -6565,6 +6647,7 @@ function wireEvents() {
   $('#btn-admin-area-add').addEventListener('click', adminAddArea);
   $('#admin-area-gov').addEventListener('change', (e) => {
     adminAreaGov = e.target.value;
+    adminAreaPage = 1;
     renderAdminAreas();
   });
   $('#admin-orders-search').addEventListener('input', (e) => {
@@ -6704,7 +6787,7 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
-        if (adminActive) { if (adminStack.length > 1) adminGoBack(); return; }
+        if (adminActive) { adminGoBack(); return; }
         if (isBackDead()) return;
         navBack();
         return;
@@ -6913,6 +6996,13 @@ document.addEventListener('keydown', (event) => {
     const assignBtn = event.target.closest('[data-admin-assign]');
     if (assignBtn) {
       adminAssignOrder(assignBtn.dataset.adminAssign, assignBtn);
+      return;
+    }
+
+    const areaPageBtn = event.target.closest('[data-admin-area-page]');
+    if (areaPageBtn) {
+      adminAreaPage = Number(areaPageBtn.dataset.adminAreaPage) || 1;
+      renderAdminAreas();
       return;
     }
 
@@ -7208,9 +7298,12 @@ function adminItems(section) {
     }));
   }
   if (section === 'areas') {
+    // v438 — كل المناطق (المحافظة فلتر اختياري)، والأكتر طلبات الأول وبعدها أبجدي
+    const gov = String(adminAreaGov || '');
     return adminAreas
-      .filter((a) => String(a.governorate_id) === String(adminAreaGov))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
+      .filter((a) => (!gov ? true : String(a.governorate_id) === gov))
+      .sort((a, b) => (b.orders || 0) - (a.orders || 0)
+        || String(a.name).localeCompare(String(b.name), 'ar'))
       .map((a) => ({ id: a.id, title: a.name, sub: `${a.orders} طلب · ${a.is_open ? 'مفتوحة' : 'مقفولة'}` }));
   }
   if (section === 'banned') {
@@ -7259,9 +7352,31 @@ function adminRenderList(section) {
       <span class="admin-sel-count">محدد: ${picked}</span>
       <button class="btn btn-ghost btn-sm" data-admin-sel="delete" type="button"${picked ? '' : ' disabled'}>حذف</button>` : ''}
   </div>`;
+  // v438 — صفحة المناطق بتتقسم 100 في الصفحة، والباقي صفحات تحت القايمة
+  if (section === 'areas') {
+    const pages = Math.max(1, Math.ceil(items.length / ADMIN_AREAS_PER_PAGE));
+    const page = Math.min(Math.max(1, adminAreaPage), pages);
+    adminAreaPage = page;
+    const slice = items.slice((page - 1) * ADMIN_AREAS_PER_PAGE, page * ADMIN_AREAS_PER_PAGE);
+    box.innerHTML = toolbar + (items.length
+      ? `<div class="admin-list">${slice.map((item) => adminRowHtml(section, item)).join('')}</div>${adminAreaPagerHtml(page, pages, items.length)}`
+      : '<div class="empty">مفيش حاجة هنا.</div>');
+    return;
+  }
   box.innerHTML = toolbar + (items.length
     ? `<div class="admin-list">${items.map((item) => adminRowHtml(section, item)).join('')}</div>`
     : '<div class="empty">مفيش حاجة هنا.</div>');
+}
+
+// v438 — أرقام الصفحات تحت قايمة المناطق
+function adminAreaPagerHtml(page, pages, total) {
+  if (pages <= 1) return '';
+  const nums = [];
+  for (let i = 1; i <= pages; i += 1) nums.push(i);
+  return `<div class="admin-pager">
+    <span class="admin-pager-info">${total} منطقة · صفحة ${page} من ${pages}</span>
+    <div class="admin-pager-btns">${nums.map((n) => `<button class="btn btn-sm ${n === page ? 'btn-primary' : 'btn-quiet'}" data-admin-area-page="${n}" type="button">${n}</button>`).join('')}</div>
+  </div>`;
 }
 
 function adminDetailBody(section, id) {
@@ -7552,6 +7667,21 @@ function adminRestoreScreen(screen) {
 function adminGoBack() {
   if (!adminActive) return false;
   if (adminStack.length <= 1) {
+    // v438 — فيه شاشة إدارية مفتوحة والسجل فاضي: «رجوع» يرجّع لوحة الإدارة
+    if (currentAdminScreen() !== 'admin-home') {
+      adminStack = [{ screen: 'admin-home' }];
+      adminSilentNav = true;
+      try {
+        hideAdminScreens();
+        $('#admin-home').classList.remove('hidden');
+        loadAdminDashboard();
+      } finally {
+        adminSilentNav = false;
+      }
+      syncBackBtn();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    }
     syncBackBtn();
     return true;
   }
@@ -7788,9 +7918,13 @@ async function adminSendReply(id, button) {
 }
 
 let adminAreas = [];
-let adminAreaGov = null;
+let adminAreaGov = '';
+// v438 — المناطق بتتعرض كلها في صفحة واحدة مقسّمة: 100 منطقة في الصفحة
+let adminAreaPage = 1;
+const ADMIN_AREAS_PER_PAGE = 100;
 
 async function openAdminAreas() {
+  adminAreaPage = 1;
   adminShow('admin-areas');
   await loadAdminAreas();
 }
@@ -7802,11 +7936,13 @@ async function loadAdminAreas() {
 
   const govSelect = $('#admin-area-gov');
   if (!govSelect.options.length) {
-    govSelect.innerHTML = catalog.governorates
+    // v438 — «كل المحافظات» هو الافتراضي، والمحافظة بقت فلتر اختياري
+    govSelect.innerHTML = '<option value="">كل المحافظات</option>' + catalog.governorates
       .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
       .join('');
   }
-  if (!adminAreaGov) adminAreaGov = govSelect.value || (catalog.governorates[0] || {}).id;
+  if (adminAreaGov === null || adminAreaGov === undefined) adminAreaGov = '';
+  govSelect.value = String(adminAreaGov || '');
 
   const [areasRes, ordersRes] = await Promise.all([
     loadAreas(),
@@ -7871,6 +8007,11 @@ async function adminAddArea() {
   setErr(errorBox, '');
   if (name.length < 2) {
     setErr(errorBox, 'اكتب اسم المنطقة.');
+    return;
+  }
+  // v438 — الفلتر بقى «كل المحافظات» افتراضي، فلازم محافظة محددة عشان الإضافة
+  if (!Number(adminAreaGov)) {
+    setErr(errorBox, 'اختار المحافظة الأول قبل ما تضيف.');
     return;
   }
   const { error } = await supabase.from('areas').insert({
