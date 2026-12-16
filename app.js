@@ -1336,22 +1336,34 @@ async function stepPanelRows(order, i) {
   if (i === 1) {
     let pendingRes = await supabase
       .from('order_offers')
-      .select('id,price,note,technician_id,visit_date')
+      .select('id,price,note,technician_id,visit_date,updated_at')
       .eq('order_id', order.id)
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
     if (pendingRes.error && isMissingVisitColumn(pendingRes.error)) {
       pendingRes = await supabase
         .from('order_offers')
-        .select('id,price,note,technician_id')
+        .select('id,price,note,technician_id,updated_at')
         .eq('order_id', order.id)
         .eq('status', 'pending')
         .order('created_at', { ascending: true });
     }
     const { data, error } = pendingRes;
-    // v427 — العرض اللي العميل رفضه بيتشال من الشاشة على طول، ومينفعش يرجع في أي رسم تاني
-    const offers = (data || []).filter((o) => !rejectedOfferIds.has(String(o.id)));
-    if (!error && offers.length) {
+    // v429 — لو قراءة العروض نفسها فشلت، منقولش «مفيش عروض»؛ بنقول إن فيه مشكلة قراءة.
+    if (error) return [['العروض', 'مقدرتش أجيب العروض — جرّب تحديث الصفحة.', '', 'block']];
+    // v427 — العرض اللي العميل رفضه بيتشال من الشاشة على طول.
+    // v429 — ولو السيرفر رجّعه pending بسعر جديد (الفني بعته تاني)، العلامة بتتفك والعرض بيظهر.
+    const offers = (data || []).filter((o) => {
+      const markAt = rejectedOfferMarks.get(String(o.id));
+      if (!markAt) return true;
+      const updatedAt = o.updated_at ? new Date(o.updated_at).getTime() : 0;
+      if (updatedAt && updatedAt > markAt - 5000) {
+        rejectedOfferMarks.delete(String(o.id));
+        return true;
+      }
+      return false;
+    });
+    if (offers.length) {
       const techs = await loadOfferTechs(offers.map((o) => o.technician_id));
       return [['', offerListHtml(offers.map((o) => {
         const t = techs[o.technician_id];
@@ -1574,7 +1586,18 @@ function offerListHtml(items) {
 
 // رفض العرض: بيتشال من قايمة العميل بحالة rejected، وسجل الفني بيفضل زي ما هو.
 // v427 — الكارت بيتشال من الشاشة فورًا، والطلب بيتعلّم محليًا فميرجعش في أي رسم تاني.
-let rejectedOfferIds = new Set();
+// v429 — علامة الرفض بوقتها: العرض بيتشال فورًا، لكن لو السيرفر رجّعه pending بسعر جديد
+// (الفني عدّل وبعت تاني) العلامة بتتفك والعرض بيظهر للعميل. والعلامة بتنتهي لوحدها بعد دقيقة.
+const rejectedOfferMarks = new Map();
+
+function markOfferRejected(offerId) {
+  const key = String(offerId);
+  const at = Date.now();
+  rejectedOfferMarks.set(key, at);
+  window.setTimeout(() => {
+    if (rejectedOfferMarks.get(key) === at) rejectedOfferMarks.delete(key);
+  }, 60000);
+}
 
 async function rejectOffer(offerId, button) {
   if (!offerId) return;
@@ -1589,7 +1612,7 @@ async function rejectOffer(offerId, button) {
     toast(mapError(error), 'error');
     return;
   }
-  rejectedOfferIds.add(String(offerId));
+  markOfferRejected(offerId);
   // 1) كارت العرض بيتشال من الشاشة في نفس اللحظة
   const card = button ? button.closest('.step-offer') : null;
   if (card) card.remove();
@@ -1604,7 +1627,7 @@ async function rejectOffer(offerId, button) {
   // 3) الرسم بيتعاد من الحالة المحلية، والتحديث من السيرفر في الخلفية من غير ما يوقف الشاشة
   renderOrderDetail();
   // بعد ما السيرفر يرجّع الحقيقة، بنفكّ العلامة المحلية: لو الفني بعت عرض جديد على نفس الطلب، العميل يشوفه.
-  loadCustomerOrders().then(() => { rejectedOfferIds.clear(); }).catch(() => {});
+  loadCustomerOrders().then(() => { rejectedOfferMarks.clear(); }).catch(() => {});
 }
 
 // نفس قاعدة النجوم: نجمة ١ على اليمين مطفية، ونجمة ٥ على الشمال.
@@ -1895,15 +1918,29 @@ function markOffersSeen(orderId) {
   paintOfferDots();
 }
 
+// v429 — لو العميل سايب خانة «وصل عرض» مفتوحة، الخانة بتتحدّث لوحدها لما يرجع للتطبيق
+// أو مع الفحص الدوري، فالعرض الجديد اللي الفني بعته بيبان من غير ما يقفل ويفتح.
+function refreshOpenOffersPanel() {
+  if (!detailOrderId || detailOpenStep !== 1) return;
+  const panel = $('#step-panel');
+  const order = (customerOrders || []).find((o) => o.id === detailOrderId);
+  if (!panel || !order) return;
+  const orderId = order.id;
+  stepPanelHtml(order, 1).then((html) => {
+    if (!panel.isConnected || detailOpenStep !== 1 || detailOrderId !== orderId) return;
+    if (html !== panel.innerHTML) panel.innerHTML = html;
+  }).catch(() => {});
+}
+
 function startNewOfferWatch() {
   if (newOfferTimer) return;
   newOfferTimer = window.setInterval(() => {
     if (document.hidden) return;
     if (!profile || currentMode() !== 'customer') return;
-    syncNewOfferDots().catch(() => {});
+    syncNewOfferDots().then(refreshOpenOffersPanel).catch(() => {});
   }, 60000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncNewOfferDots().catch(() => {});
+    if (!document.hidden) syncNewOfferDots().then(refreshOpenOffersPanel).catch(() => {});
   });
 }
 
