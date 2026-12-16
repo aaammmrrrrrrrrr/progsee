@@ -5329,3 +5329,9 @@ html.dark .step-log li time { color: #f7fbff; }
 
 /* ملاحظة المبلغ المتفق عليه فوق سجل الطلب (نفس تنسيق ملاحظة التقييم من غير مسافة فوقها) */
 .step-deal-note { margin-top: 0; }
+
+/* شاشة دخول الإدارة: نفس مربعات التطبيق، مفيش ألوان جديدة */
+.admin-auth-card { display: grid; gap: .6rem; }
+.admin-auth-title { margin: 0; font-size: 1.06rem; font-weight: 800; text-align: center; }
+.admin-auth-sub { margin: -.2rem 0 .2rem; font-size: .8rem; font-weight: 600; color: var(--muted); text-align: center; }
+.admin-auth-card input { direction: ltr; text-align: left; }

@@ -243,17 +243,17 @@ function syncBackBtn() {
 }
 
 function showView(name) {
-  ['setup-view', 'auth-view', 'customer-view', 'technician-view', 'admin-view'].forEach((id) => {
+  ['setup-view', 'auth-view', 'admin-auth-view', 'customer-view', 'technician-view', 'admin-view'].forEach((id) => {
     $(`#${id}`).classList.toggle('hidden', id !== name);
   });
   const loggedIn = name === 'customer-view' || name === 'technician-view' || name === 'admin-view';
-  $('#topbar').classList.toggle('hidden', !(loggedIn || name === 'auth-view'));
+  $('#topbar').classList.toggle('hidden', !(loggedIn || name === 'auth-view' || name === 'admin-auth-view'));
   document.body.classList.toggle('on-home', name === 'customer-view');
   if (name !== 'customer-view') document.body.classList.remove('on-home');
-  document.body.classList.toggle('is-auth', name === 'auth-view');
+  document.body.classList.toggle('is-auth', name === 'auth-view' || name === 'admin-auth-view');
   const signoutBtn = $('#btn-signout');
   if (signoutBtn) signoutBtn.classList.toggle('hidden', !profile);
-  if (name === 'auth-view' || name === 'technician-view' || name === 'admin-view') {
+  if (name === 'auth-view' || name === 'admin-auth-view' || name === 'technician-view' || name === 'admin-view') {
     $('#bottom-nav').classList.remove('hidden');
     document.body.classList.add('has-nav');
   }
@@ -368,12 +368,16 @@ let authMode = 'customer';
 // جلسة منفصلة لكل وضع
 let clientCustomer = null;
 let clientTech = null;
+// جلسة الإدارة منفصلة تماماً: مفتاح تخزين تالت، فمبتلمسش جلسة العميل ولا الفني
+let clientAdmin = null;
 
 function clientForMode(mode) {
+  if (mode === 'admin') return clientAdmin;
   return mode === 'technician' ? clientTech : clientCustomer;
 }
 
 function authStorageKey(mode) {
+  if (mode === 'admin') return 'fixit-auth-admin';
   return mode === 'technician' ? 'fixit-auth-technician' : 'fixit-auth-customer';
 }
 
@@ -395,6 +399,108 @@ function setSessionMode(mode) {
 function currentMode() {
   if (sessionMode === 'technician' || sessionMode === 'customer') return sessionMode;
   return profile && profile.role === 'technician' ? 'technician' : 'customer';
+}
+
+// ---------------------------------------------------------------
+//  دخول الإدارة: مخفي ورا صورة الفني (10 ضغطات ورا بعض)، جلسة لوحدها
+//  بمفتاح تخزين تالت، الدخول بإيميل وكلمة سر، وبروفايلات is_admin بس.
+// ---------------------------------------------------------------
+let adminActive = false;
+let adminPrev = null;
+let adminTapCount = 0;
+let adminTapTimer = null;
+const ADMIN_TAP_TARGET = 10;
+const ADMIN_TAP_WINDOW_MS = 1600;
+
+// الضغط العادي على الصورة مبيعملش أي حاجة. 10 ضغطات متتالية كل واحدة
+// في أقل من 1.6 ثانية من اللي قبلها هي اللي بتفتح الشاشة، ومفيش أي أثر بصري.
+function adminTapTick() {
+  if (adminActive) return;
+  adminTapCount += 1;
+  if (adminTapTimer) clearTimeout(adminTapTimer);
+  adminTapTimer = setTimeout(() => { adminTapCount = 0; adminTapTimer = null; }, ADMIN_TAP_WINDOW_MS);
+  if (adminTapCount >= ADMIN_TAP_TARGET) {
+    adminTapCount = 0;
+    clearTimeout(adminTapTimer);
+    adminTapTimer = null;
+    openAdminEntry();
+  }
+}
+
+async function adminProfileFromSession() {
+  if (!clientAdmin) return null;
+  const { data: { session } } = await clientAdmin.auth.getSession();
+  if (!session) return null;
+  const { data, error } = await clientAdmin.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  if (error || !data || data.is_admin !== true) return null;
+  return data;
+}
+
+async function openAdminEntry() {
+  setErr($('#admin-auth-error'), '');
+  showView('admin-auth-view');
+  const existing = await adminProfileFromSession();
+  if (existing) { enterAdminPanel(existing); return; }
+  const email = $('#admin-auth-email');
+  if (email) setTimeout(() => email.focus(), 80);
+}
+
+function enterAdminPanel(row) {
+  if (!adminActive) adminPrev = { mode: sessionMode, profile };
+  adminActive = true;
+  supabase = clientAdmin;
+  profile = row;
+  showView('admin-view');
+  pushNav('admin');
+  loadAdminDashboard();
+}
+
+// الخروج بيرجّع جلسة العميل/الفني زي ما كانت بالظبط.
+async function exitAdminPanel() {
+  adminActive = false;
+  const mode = adminPrev && adminPrev.mode === 'technician' ? 'technician' : 'customer';
+  adminPrev = null;
+  profile = null;
+  setSessionMode(mode);
+  // نرجع للرئيسية فورًا، وبعدها نقرا جلسة العميل/الفني زي ما كانت
+  goHome();
+  try {
+    await boot();
+  } catch (error) {
+    /* لو الجلسة القديمة اتلغت، الرئيسية زي ما هي */
+  }
+}
+
+async function submitAdminLogin(event) {
+  event.preventDefault();
+  const errBox = $('#admin-auth-error');
+  const btn = $('#admin-auth-submit');
+  const email = String($('#admin-auth-email').value || '').trim();
+  const password = String($('#admin-auth-password').value || '');
+  setErr(errBox, '');
+  if (!email || !email.includes('@')) { setErr(errBox, 'اكتب إيميل الإدارة.'); return; }
+  if (password.length < 6) { setErr(errBox, 'كلمة السر 6 حروف على الأقل.'); return; }
+  if (!clientAdmin) { setErr(errBox, 'الإعدادات لسه مش مظبوطة.'); return; }
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'بيدخل...';
+  try {
+    const { error } = await clientAdmin.auth.signInWithPassword({ email, password });
+    if (error) { setErr(errBox, mapError(error)); return; }
+    const { data: { session } } = await clientAdmin.auth.getSession();
+    const { data: row, error: rowErr } = await clientAdmin
+      .from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+    if (rowErr || !row || row.is_admin !== true) {
+      await clientAdmin.auth.signOut();
+      setErr(errBox, 'الحساب ده مش حساب إدارة.');
+      return;
+    }
+    $('#admin-auth-password').value = '';
+    enterAdminPanel(row);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 }
 
 function openAuth(mode) {
@@ -5724,7 +5830,7 @@ function paintHeader() {
   if (!profile) return;
   $('#user-name').textContent = profile.full_name || '';
   $('#user-role').textContent = profile.is_admin ? 'مدير' : (currentMode() === 'technician' ? 'فني' : 'عميل');
-  if (profile.is_admin) $('#btn-admin-panel').classList.remove('hidden');
+
 }
 
 // بنمنع boot من إعادة رسم رئيسية العميل لما الدخول أصله على شاشة الفني.
@@ -5912,12 +6018,22 @@ function wireEvents() {
     renderProfilePhotoPick();
     setErr('#profile-photo-error', 'لازم تحط صورة شخصية واضحة لوجهك قبل ما تكمّل.');
   });
-  $('#btn-admin-panel').addEventListener('click', () => {
-    showView('admin-view');
-    pushNav('admin');
-    loadAdminDashboard();
-  });
-  $('#btn-admin-exit').addEventListener('click', () => showView('customer-view'));
+  // الضغط المتكرر على صورة الفني = مدخل الإدارة المخفي (مفيش أي زرار ظاهر).
+  const heroImg = document.querySelector('#brand-hero .hero-bg');
+  if (heroImg) heroImg.addEventListener('click', adminTapTick);
+  const adminForm = $('#form-admin-auth');
+  if (adminForm) adminForm.addEventListener('submit', submitAdminLogin);
+  const adminBack = $('#admin-auth-back');
+  if (adminBack) adminBack.addEventListener('click', () => goHome());
+  const adminPanelBtn = $('#btn-admin-panel');
+  if (adminPanelBtn) {
+    adminPanelBtn.addEventListener('click', () => {
+      showView('admin-view');
+      pushNav('admin');
+      loadAdminDashboard();
+    });
+  }
+  $('#btn-admin-exit').addEventListener('click', () => { exitAdminPanel(); });
   $('#btn-admin-settings-back').addEventListener('click', closeAdminSettings);
   $('#btn-admin-orders-back').addEventListener('click', closeAdminOrders);
   $('#btn-admin-areas-back').addEventListener('click', closeAdminAreas);
@@ -7270,6 +7386,9 @@ function start() {
   });
   clientTech = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { storageKey: 'fixit-auth-technician', persistSession: true, autoRefreshToken: true },
+  });
+  clientAdmin = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'fixit-auth-admin', persistSession: true, autoRefreshToken: true },
   });
   // لما الإشعار يتضغط من بره التطبيق: ?as=technician|customer&o=ORDER_ID
   let deepLink = null;
