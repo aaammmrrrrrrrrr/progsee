@@ -906,19 +906,8 @@ async function submitRatingSheet() {
   if (!ok) { if (btn) btn.disabled = false; return; }
   closeRatingSheet();
   if (!ratingSheetNoticeShown) toast('شكرًا على التقييم.');
+  refreshRatingDots();
   if (role === 'customer') renderOrderDetail();
-}
-
-function maybeShowRatingSheet(role) {
-  if (rateSheet) return;
-  if (role === 'customer') {
-    const order = (customerOrders || []).find((o) => o.status === 'done' && o.technician_id
-      && !myRatings[o.id] && !customerLocalRatedHas(o.id));
-    if (order) openRatingSheet('customer', order);
-    return;
-  }
-  const order = (techDoneOrdersCache || []).find((o) => o.status === 'done' && !techRatedOrders.has(o.id));
-  if (order) openRatingSheet('technician', order);
 }
 
 // v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
@@ -1011,10 +1000,27 @@ function cardCountTilesHtml(counts) {
   </span>`;
 }
 
-// نفس مصدر الملف الشخصي (order_counts) لو موجود، وإلا عدّاد من جدول الطلبات.
+// نفس مصدر الملف الشخصي (order_counts) لو موجود، وبعده دالة tech_job_counts، وبعدها عدّ من جدول الطلبات.
 async function loadTechJobCounts(techId, known) {
   if (known && CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(known[key]) && known[key] >= 0)) return known;
   if (!techId) return null;
+  // v387 — العدادات من الدالة (security definer) فمش بتتأثر بصلاحيات القراءة.
+  let res = null;
+  try {
+    res = await supabase.rpc('tech_job_counts', { p_tech_ids: [techId] });
+  } catch (error) {
+    res = null;
+  }
+  if (res && !res.error && Array.isArray(res.data) && res.data.length) {
+    const row = res.data.find((item) => String(item.technician_id) === String(techId)) || res.data[0];
+    const fromRpc = {
+      open: Number(row.open_count),
+      in_progress: Number(row.active_count),
+      done: Number(row.done_count),
+    };
+    if (CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(fromRpc[key]) && fromRpc[key] >= 0)) return fromRpc;
+  }
+  // الدالة لسه مش متشغّلة أو رجّعت خطأ: بنعدّ من جدول الطلبات زي الأول.
   const groups = [['open'], ['accepted', 'in_progress'], ['done']];
   try {
     const values = await Promise.all(groups.map(async (list) => {
@@ -1537,6 +1543,53 @@ function setNewDot(el, on) {
   }
 }
 
+// v388 — نقطة حمرا على أي طلب واقف عند «تم الإصلاح» لحد ما صاحب الدور يقيّم فعلاً.
+// المصدر بيانات (myRatings للعميل / techRatedOrders للفني)، فبتفضل بعد الريفريش وبتطفي بعد التقييم.
+function setRatingDot(el, on) {
+  if (!el) return;
+  const dot = el.querySelector(':scope > .rate-dot');
+  if (on) {
+    el.classList.add('has-rate');
+    if (!dot) {
+      const span = document.createElement('span');
+      span.className = 'rate-dot';
+      span.setAttribute('aria-label', 'محتاج تقييم');
+      el.appendChild(span);
+    }
+  } else {
+    el.classList.remove('has-rate');
+    if (dot) dot.remove();
+  }
+}
+
+function paintCustomerRatingDots() {
+  document.querySelectorAll('[data-order-card]').forEach((card) => {
+    const order = (customerOrders || []).find((o) => o.id === card.dataset.orderCard);
+    const needs = !!order && order.status === 'done' && !!order.technician_id
+      && !myRatings[order.id] && !customerLocalRatedHas(order.id);
+    setRatingDot(card, needs);
+  });
+}
+
+function paintTechRatingDots() {
+  document.querySelectorAll('[data-tech-job]').forEach((card) => {
+    const order = (techDoneOrdersCache || []).find((o) => o.id === card.dataset.techJob);
+    setRatingDot(card, !!order && order.status === 'done' && !techRatedOrders.has(order.id));
+  });
+}
+
+function refreshRatingDots() {
+  paintCustomerRatingDots();
+  paintTechRatingDots();
+  // زرار «قيّم العميل» بيختفي بعد ما الفني يقيّم
+  document.querySelectorAll('[data-tech-rate]').forEach((btn) => {
+    if (!techRatedOrders.has(btn.dataset.techRate)) return;
+    const row = btn.closest('.card-actions');
+    btn.remove();
+    if (row && !row.children.length) row.remove();
+  });
+}
+
 function paintOfferDots() {
   const any = newOfferOrderIds.size > 0;
   document.querySelectorAll('[data-order-card]').forEach((card) => {
@@ -1844,9 +1897,9 @@ async function loadCustomerOrders() {
   // v340 — نقط العروض الجديدة على الكروت والخانات
   newOfferOrderIds = computeNewOffers(offerLatestCache);
   paintOfferDots();
+  paintCustomerRatingDots();
   startNewOfferWatch();
-  // v375 — تقييم إجباري: أول طلب «تم الإصلاح» لسه ما اتقيّمش بيفتح شيت التقييم.
-  maybeShowRatingSheet('customer');
+  // v388 — التقييم مبقاش يفتح لوحده خالص: مكانه جوه خانة «تم الإصلاح» بس.
 }
 
 let customerOrderNames = {};
@@ -4047,6 +4100,10 @@ function openOrderNumbers(list) {
 
 function jobCard(order, customer) {
   const buttons = [];
+  // v388 — الفني يقيّم العميل من كارت الطلب المنتهي (بس لو لسه ما قيّمش).
+  if (order.status === 'done' && !techRatedOrders.has(order.id)) {
+    buttons.push(`<button class="btn btn-quiet btn-sm" data-tech-rate="${esc(order.id)}" type="button">قيّم العميل</button>`);
+  }
   if (order.status === 'accepted') {
     buttons.push(`<button class="btn btn-primary btn-sm" data-action="start" data-id="${esc(order.id)}" type="button">بدأت الشغل</button>`);
   }
@@ -4057,7 +4114,7 @@ function jobCard(order, customer) {
     buttons.push(`<button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
   }
   return `
-  <article class="card">
+  <article class="card" data-tech-job="${esc(order.id)}">
     <div class="card-head">
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
@@ -4241,10 +4298,10 @@ async function loadMyJobs() {
   doneBox.innerHTML = doneRows.length
     ? doneRows.map((o) => jobCard(o, names[o.customer_id])).join('')
     : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
-  // v375 — تقييم إجباري للفني: أول طلب «تم الإصلاح» لسه ما قيّمش العميل بيفتح الشيت.
   techDoneOrdersCache = doneRows;
   await loadTechRatedOrders(doneRows.map((o) => o.id));
-  maybeShowRatingSheet('technician');
+  // v388 — مفيش فتح تلقائي لشيت التقييم، والنقط بتحسب من البيانات بعد التحميل.
+  refreshRatingDots();
 }
 
 function renderSpecialtiesForm() {
@@ -5947,6 +6004,13 @@ document.addEventListener('keydown', (event) => {
     const starBtn = event.target.closest('[data-rate]');
     if (starBtn) {
       selectRating(starBtn);
+      return;
+    }
+
+    const techRateBtn = event.target.closest('[data-tech-rate]');
+    if (techRateBtn) {
+      const order = (techDoneOrdersCache || []).find((o) => o.id === techRateBtn.dataset.techRate);
+      if (order) openRatingSheet('technician', order);
       return;
     }
 

@@ -6017,3 +6017,25 @@ html.dark .step-panel > p.step-panel-title { color: #d5e1f2; }
   font-weight: 800;
   white-space: nowrap;
 }
+
+/* v388 — نقطة حمرا على الطلب اللي مستني تقييم (بتطفي بعد التقييم) */
+.has-rate { position: relative; }
+.rate-dot {
+  position: absolute;
+  top: .45rem;
+  left: .5rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e11d2f;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, .9),
+    0 2px 6px rgba(225, 29, 47, .55);
+  z-index: 3;
+  pointer-events: none;
+}
+html.dark .rate-dot {
+  box-shadow:
+    0 0 0 2px rgba(0, 25, 70, .92),
+    0 2px 8px rgba(255, 80, 90, .65);
+}
