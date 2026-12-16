@@ -1603,7 +1603,8 @@ async function rejectOffer(offerId, button) {
   toast('العرض اتشال من القايمة.');
   // 3) الرسم بيتعاد من الحالة المحلية، والتحديث من السيرفر في الخلفية من غير ما يوقف الشاشة
   renderOrderDetail();
-  loadCustomerOrders().catch(() => {});
+  // بعد ما السيرفر يرجّع الحقيقة، بنفكّ العلامة المحلية: لو الفني بعت عرض جديد على نفس الطلب، العميل يشوفه.
+  loadCustomerOrders().then(() => { rejectedOfferIds.clear(); }).catch(() => {});
 }
 
 // نفس قاعدة النجوم: نجمة ١ على اليمين مطفية، ونجمة ٥ على الشمال.
@@ -4684,19 +4685,30 @@ async function saveOffer(orderId, button) {
     updated_at: new Date().toISOString(),
   };
   try {
-    let { error } = await supabase.from('order_offers').upsert(payload, { onConflict: 'order_id,technician_id' });
+    // v428 — بنطلب الصف اللي اتكتب فعلًا، عشان لو الصلاحيات منعت الكتابة منقولش «اتبعت» وهو ماتسجلش.
+    let { data: savedRows, error } = await supabase.from('order_offers')
+      .upsert(payload, { onConflict: 'order_id,technician_id' })
+      .select('id,status,price');
     if (error && isMissingVisitColumn(error)) {
       // العمود لسه مش متضاف: العرض يتبعت عادي من غير الموعد.
       const withoutVisit = { ...payload };
       delete withoutVisit.visit_date;
-      ({ error } = await supabase.from('order_offers').upsert(withoutVisit, { onConflict: 'order_id,technician_id' }));
+      ({ data: savedRows, error } = await supabase.from('order_offers')
+        .upsert(withoutVisit, { onConflict: 'order_id,technician_id' })
+        .select('id,status,price'));
     }
+    let alreadySent = false;
     if (error && isOfferAlreadySent(error)) {
       // اتبعت قبل كده (دوسة قديمة أو نت بطيء) — بنكمّل كنجاح ونقفل الفورم.
       error = null;
+      alreadySent = true;
     }
     if (error) {
       setErr(errBox, mapError(error));
+      return;
+    }
+    if (!alreadySent && (!savedRows || !savedRows.length)) {
+      setErr(errBox, 'العرض ماتسجلش — جرّب تاني.');
       return;
     }
     // بنعرض العرض في الكارت فورًا من غير ما نستنى إعادة تحميل القايمة.
