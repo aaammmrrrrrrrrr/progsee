@@ -1597,7 +1597,7 @@ function mineStarsHtml(stars) {
 
 async function stepPanelHtml(order, i) {
   // الخانة الأولى «تم الطلب» محتواها كارت بيانات الطلب نفسه.
-  if (i === 0) return `<p class="step-panel-title">بيانات الطلب</p>${orderFieldsCardHtml(order)}`;
+  if (i === 0) return orderFieldsCardHtml(order);
   const rows = await stepPanelRows(order, i).catch(() => []);
   if (i === 1 && !rows.length) return '<p class="muted">لسه مفيش عروض على الطلب ده.</p>';
   if (i === 2 && !rows.length) return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
@@ -4193,7 +4193,7 @@ function answersHtml(order) {
 
 function timeHtml(order) {
   if (!order.time_from && !order.time_to) return '';
-  const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
+  const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
   return `<li><b>الوقت:</b> من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}</li>`;
 }
 
@@ -4350,8 +4350,11 @@ const TECH_DETAIL_ANSWER_ORDER = ['brand', 'problem', 'frequency', 'network_name
 
 function techOrderDetailRows(order) {
   const rows = [];
-  const no = techDetailOrderNo ? `(${esc(String(techDetailOrderNo))}) ` : '';
-  rows.push(['العميل', `${no}${esc(order.customer_name || 'عميل')}`]);
+  const no = techDetailOrderNo ? `(${esc(String(techDetailOrderNo))})` : '';
+  // v423 — رقم الطلب واسم العميل ملزوقين في بعض ككتلة واحدة على الشمال، والليبل لوحده على اليمين
+  rows.push(['العميل', no
+    ? `${no} ${esc(order.customer_name || 'عميل')}`
+    : esc(order.customer_name || 'عميل')]);
   const title = orderTitle(order);
   if (title) rows.push(['الطلب', esc(title)]);
   // الـ answers بالترتيب المتفق عليه، وأي حقل تاني بعدهم (من غير اسم العميل لأنه مكرر)
@@ -4370,7 +4373,7 @@ function techOrderDetailRows(order) {
   }
   rows.push(...addressRows(order.address));
   if (order.time_from || order.time_to) {
-    const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
+    const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
@@ -4384,8 +4387,8 @@ function techOrderDetailHtml(order) {
   const mine = techOffers[order.id];
   // طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
   // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
+  // v422 — عنوان الصفحة «تفاصيل الطلب» بس، فشلت عنوان «بيانات الطلب» من الكارت
   return `<article class="card tech-detail-card">
-  <h3 class="tech-detail-title">بيانات الطلب</h3>
   ${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
   ${photosHtml(order)}
   <div class="tech-detail-offer">
@@ -4468,7 +4471,7 @@ function jobCard(order, customer) {
   if (addr.head) rows.push(['العنوان', esc(addr.head)]);
   if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
   if (order.time_from || order.time_to) {
-    const tail = crossesMidnight(order.time_from, order.time_to) ? ' (اليوم اللي بعده)' : '';
+    const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
   }
   if (order.lat && order.lng) {
@@ -7657,10 +7660,33 @@ function adminOrderMatches(order, names) {
   return hay.includes(q);
 }
 
-function adminOrderCard(order, names) {
+// v423 — كارت تفاصيل الطلب عند الأدمن: كل خانة في صف لوحدها بنفس شكل خانات تفاصيل الفني
+function adminOrderDetailRows(order) {
+  const rows = [];
   const addr = addressParts(order.address);
-  const customer = names[order.customer_id];
-  const tech = order.technician_id ? names[order.technician_id] : null;
+  const customer = adminOrderNames[order.customer_id];
+  const tech = order.technician_id ? adminOrderNames[order.technician_id] : null;
+  Object.entries(order.answers || {})
+    .filter(([k, v]) => v && k !== 'photo')
+    .forEach(([k, v]) => rows.push([FIELD_LABELS[k] || k, esc(String(v))]));
+  rows.push(['العنوان', esc(addr.head)]);
+  if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
+  if (order.time_from || order.time_to) {
+    const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
+    rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
+  }
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
+  }
+  rows.push(['العميل', customer
+    ? `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`
+    : esc(order.customer_name || '—')]);
+  rows.push(['الفني', tech ? esc(tech.full_name) : 'لسه متعينش']);
+  rows.push(['الطلب', `${esc(String(order.id).slice(0, 8))} — ${esc(fmtDate(order.created_at))}`]);
+  return rows;
+}
+
+function adminOrderCard(order, names) {
   const buttons = [];
   if (['open', 'accepted', 'in_progress'].includes(order.status)) {
     buttons.push(`<button class="btn btn-ghost btn-sm" data-admin-cancel="${esc(order.id)}" type="button">إلغاء الطلب</button>`);
@@ -7680,16 +7706,7 @@ function adminOrderCard(order, names) {
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
-    ${answersHtml(order)}
-    <ul class="meta">
-      <li><b>العنوان:</b> ${esc(addr.head)}</li>
-      ${addr.rest ? `<li><b>تفاصيل العنوان:</b> ${esc(addr.rest)}</li>` : ''}
-      ${timeHtml(order)}
-      ${mapHtml(order)}
-      <li><b>العميل:</b> ${customer ? `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}` : esc(order.customer_name || '—')}</li>
-      <li><b>الفني:</b> ${tech ? esc(tech.full_name) : 'لسه متعينش'}</li>
-      <li><b>الطلب:</b> ${esc(String(order.id).slice(0, 8))} — ${esc(fmtDate(order.created_at))}</li>
-    </ul>
+    ${stepRowsHtml(adminOrderDetailRows(order), 'step-list-boxed')}
     ${photosHtml(order)}
     ${timelineHtml(order)}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}

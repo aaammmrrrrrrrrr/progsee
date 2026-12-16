@@ -4884,14 +4884,16 @@ html.dark #cust-orders-menu .tech-order-row {
 /* «تفاصيل الطلب» رجعت لشكلها الأصلي زي صورة عمرو بالحرف:
    الصفوف مستطيل بحواف 14px وحد رفيع شفاف rgba(255,255,255,.12)، من غير تدرّج ولا ظل ولا كبسولة،
    والأرضية الباهتة بقت أزرق غامق #051a49، ومفيش كارت كبير حوالين الصفوف. */
-html.dark #tech-order-detail-body ul.step-list.step-list-boxed > li {
+html.dark #tech-order-detail-body ul.step-list.step-list-boxed > li,
+html.dark #admin-detail-body ul.step-list.step-list-boxed > li {
   background-color: #051a49 !important;
   background-image: none !important;
   border: 1px solid rgba(255, 255, 255, .12) !important;
   border-radius: 14px !important;
   box-shadow: none !important;
 }
-html.dark #tech-order-detail-body .tech-detail-card {
+html.dark #tech-order-detail-body .tech-detail-card,
+html.dark #admin-detail-body .step-list.step-list-boxed {
   background: none !important;
   background-image: none !important;
   border: 0 !important;
