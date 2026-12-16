@@ -653,6 +653,33 @@ function isMissingNoteColumn(error) {
   return error.code === '42703' || (msg.includes('note') && msg.toLowerCase().includes('column'));
 }
 
+// v378 — التقييم بيتكتب ويتقرأ من دوال في قاعدة البيانات (security definer)،
+// والتحقق كله جوه القاعدة: الطلب «تم الإصلاح»، الكاتب طرف فيه، والتاني هو الطرف التاني.
+function isMissingRatingRpc(error) {
+  if (!error) return false;
+  const msg = String(error.message || '');
+  return error.code === '42883' || error.code === 'PGRST202'
+    || /Could not find the function|function .* does not exist/i.test(msg);
+}
+
+function mapRatingError(error) {
+  const msg = String(error.message || '');
+  if (msg.includes('already_rated')) return 'انت قيّمت الطلب ده قبل كده.';
+  if (msg.includes('not_done')) return 'التقييم بيتفتح بعد ما الإصلاح يتم.';
+  if (msg.includes('not_your_order')) return 'الطلب ده مش بتاعك.';
+  if (msg.includes('bad_stars')) return 'اختار من نجمة لخمس نجوم.';
+  if (msg.includes('order_not_found')) return 'الطلب مش موجود.';
+  return mapError(error);
+}
+
+// مجاميع النجوم بس (عدد لكل نجمة) — جاية من الدالة، من غير أي ملاحظات.
+function countsFromStats(rows, techId) {
+  const mine = (rows || []).filter((r) => !techId || r.technician_id === techId);
+  return RATING_LEVELS.map((level) => mine
+    .filter((r) => Number(r.stars) === level)
+    .reduce((sum, r) => sum + Number(r.cnt || 0), 0));
+}
+
 async function loadMyRatings(orders) {
   const ids = orders.filter((o) => o.status === 'done').map((o) => o.id);
   if (!ids.length) return;
@@ -681,14 +708,18 @@ async function rateOrder(orderId, stars, note, button) {
     technician_id: order.technician_id,
     stars,
   };
-  let { error } = await supabase.from('order_ratings').insert({ ...payload, note: text || null });
+  let { error } = await supabase.rpc('rate_technician', { p_order_id: orderId, p_stars: stars, p_note: text || null });
   let noteDropped = false;
-  if (error && isMissingNoteColumn(error)) {
-    noteDropped = true;
-    ({ error } = await supabase.from('order_ratings').insert(payload));
+  if (error && isMissingRatingRpc(error)) {
+    // الدالة لسه مش متشغّلة: بنكتب في الجدول زي الأول
+    ({ error } = await supabase.from('order_ratings').insert({ ...payload, note: text || null }));
+    if (error && isMissingNoteColumn(error)) {
+      noteDropped = true;
+      ({ error } = await supabase.from('order_ratings').insert(payload));
+    }
   }
   if (error) {
-    toast(mapError(error), 'error');
+    toast(mapRatingError(error), 'error');
     button.disabled = false;
     return;
   }
@@ -729,6 +760,7 @@ async function loadTechRatedOrders(ids) {
   const { data, error } = await supabase
     .from('order_customer_ratings')
     .select('order_id')
+    .eq('technician_id', profile.id)
     .in('order_id', ids);
   if (error) return; // الجدول لسه مش متشغّل — بنعتمد على علامة الجهاز
   (data || []).forEach((row) => techRatedOrders.add(row.order_id));
@@ -784,28 +816,37 @@ function closeRatingSheet() {
 }
 
 async function saveCustomerRating(order, stars, note) {
+  const text = note || null;
   const payload = {
     order_id: order.id,
     customer_id: profile.id,
     technician_id: order.technician_id,
     stars,
   };
-  let { error } = await supabase.from('order_ratings').insert({ ...payload, note: note || null });
-  if (error && isMissingNoteColumn(error)) {
-    ({ error } = await supabase.from('order_ratings').insert(payload));
+  let { error } = await supabase.rpc('rate_technician', { p_order_id: order.id, p_stars: stars, p_note: text });
+  if (error && isMissingRatingRpc(error)) {
+    ({ error } = await supabase.from('order_ratings').insert({ ...payload, note: text }));
+    if (error && isMissingNoteColumn(error)) {
+      ({ error } = await supabase.from('order_ratings').insert(payload));
+    }
   }
   if (error) {
-    if (error.code === '42501' || /row-level security|permission denied/i.test(String(error.message || ''))) {
-      // صلاحية الكتابة في order_ratings مش مظبوطة: منقفلش الشيت الإجباري في وش العميل.
+    const msg = String(error.message || '');
+    if (msg.includes('already_rated')) {
+      myRatings[order.id] = { order_id: order.id, stars, note: text };
+      return true;
+    }
+    if (error.code === '42501' || /row-level security|permission denied/i.test(msg)) {
+      // صلاحية الكتابة مش مظبوطة: منقفلش الشيت الإجباري في وش العميل.
       markCustomerLocalRated(order.id);
       ratingSheetNoticeShown = true;
       toast('التقييم مش متخزن: صلاحية الإدخال في جدول order_ratings — كلّم الإدارة.');
       return true;
     }
-    toast(mapError(error), 'error');
+    toast(mapRatingError(error), 'error');
     return false;
   }
-  myRatings[order.id] = { order_id: order.id, stars, note: note || null };
+  myRatings[order.id] = { order_id: order.id, stars, note: text };
   return true;
 }
 
@@ -816,12 +857,19 @@ async function saveTechRating(order, stars, note) {
     customer_id: order.customer_id || null,
     stars,
   };
-  let { error } = await supabase.from('order_customer_ratings').insert({ ...payload, note: note || null });
-  if (error && isMissingNoteColumn(error)) {
-    ({ error } = await supabase.from('order_customer_ratings').insert(payload));
+  let { error } = await supabase.rpc('rate_customer', { p_order_id: order.id, p_stars: stars, p_note: note || null });
+  if (error && isMissingRatingRpc(error)) {
+    ({ error } = await supabase.from('order_customer_ratings').insert({ ...payload, note: note || null }));
+    if (error && isMissingNoteColumn(error)) {
+      ({ error } = await supabase.from('order_customer_ratings').insert(payload));
+    }
   }
   if (error) {
     const msg = String(error.message || '');
+    if (msg.includes('already_rated')) {
+      markTechRated(order.id);
+      return true;
+    }
     if (error.code === '42P01' || /relation .* does not exist/i.test(msg)) {
       // الجدول لسه مش متشغّل: منقفلش الشيت في وش الفني للأبد.
       markTechRated(order.id);
@@ -836,7 +884,7 @@ async function saveTechRating(order, stars, note) {
       toast('تقييم العميل محتاج إذن في قاعدة البيانات — كلّم الإدارة.');
       return true;
     }
-    toast(mapError(error), 'error');
+    toast(mapRatingError(error), 'error');
     return false;
   }
   markTechRated(order.id);
@@ -963,13 +1011,17 @@ function stepRowsHtml(rows, extraClass) {
 const RATING_LEVELS = [1, 2, 3, 4, 5];
 
 async function loadTechRatingBreakdown(techId) {
-  // Exact counts per level, including when row limits would truncate a list.
+  // مجاميع من الدالة: عدد لكل نجمة، من غير أي ملاحظات ولا صفوف.
+  const { data, error } = await supabase.rpc('tech_rating_stats', { p_tech_ids: [techId] });
+  if (!error && data) return countsFromStats(data, techId);
+  if (!isMissingRatingRpc(error)) return null;
+  // الدالة لسه مش متشغّلة: العد المباشر زي الأول
   const counts = await Promise.all(RATING_LEVELS.map(async (stars) => {
-    const { count, error } = await supabase.from('order_ratings')
+    const { count, error: countError } = await supabase.from('order_ratings')
       .select('*', { count: 'exact', head: true })
       .eq('technician_id', techId)
       .eq('stars', stars);
-    return error || !Number.isInteger(count) ? null : count;
+    return countError || !Number.isInteger(count) ? null : count;
   })).catch(() => null);
   return counts && counts.every((count) => count !== null) ? counts : null;
 }
@@ -978,11 +1030,17 @@ async function loadTechRatingBreakdown(techId) {
 async function loadTechRatingBreakdowns(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length) return {};
-  const { data, error } = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
-  if (error || !data) return {};
   const out = {};
+  const { data, error } = await supabase.rpc('tech_rating_stats', { p_tech_ids: unique });
+  if (!error && data) {
+    unique.forEach((id) => { out[id] = countsFromStats(data, id); });
+    return out;
+  }
+  if (!isMissingRatingRpc(error)) return {};
+  const legacy = await supabase.from('order_ratings').select('technician_id,stars').in('technician_id', unique);
+  if (legacy.error || !legacy.data) return {};
   unique.forEach((id) => {
-    const mine = data.filter((r) => r.technician_id === id);
+    const mine = legacy.data.filter((r) => r.technician_id === id);
     out[id] = RATING_LEVELS.map((level) => mine.filter((r) => Number(r.stars) === level).length);
   });
   return out;
@@ -6274,10 +6332,16 @@ async function loadAdminTechnicians() {
   if (profilesRes.error && /avatar_path/.test(String(profilesRes.error.message || ''))) {
     profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500);
   }
-  const [ordersRes, ratingsRes] = await Promise.all([
+  const [ordersRes, statsRes] = await Promise.all([
     supabase.from('orders').select('technician_id,status').limit(2000),
-    supabase.from('order_ratings').select('technician_id,stars').limit(5000),
+    supabase.rpc('tech_rating_stats', { p_tech_ids: null }),
   ]);
+  // مجاميع النجوم لكل الفنيين من الدالة (بدون ملاحظات ولا صفوف).
+  let statsRows = (!statsRes.error && statsRes.data) ? statsRes.data : null;
+  if (!statsRows && isMissingRatingRpc(statsRes.error)) {
+    const legacy = await supabase.from('order_ratings').select('technician_id,stars').limit(5000);
+    statsRows = legacy.error ? [] : (legacy.data || []).map((r) => ({ technician_id: r.technician_id, stars: r.stars, cnt: 1 }));
+  }
 
   if (profilesRes.error) {
     list.innerHTML = `<p class="error">${esc(mapError(profilesRes.error))}</p>`;
@@ -6294,9 +6358,10 @@ async function loadAdminTechnicians() {
 
   const rateSum = {};
   const rateCount = {};
-  (ratingsRes.error ? [] : (ratingsRes.data || [])).forEach((r) => {
-    rateSum[r.technician_id] = (rateSum[r.technician_id] || 0) + r.stars;
-    rateCount[r.technician_id] = (rateCount[r.technician_id] || 0) + 1;
+  (statsRows || []).forEach((r) => {
+    const cnt = Number(r.cnt || 1);
+    rateSum[r.technician_id] = (rateSum[r.technician_id] || 0) + (Number(r.stars) * cnt);
+    rateCount[r.technician_id] = (rateCount[r.technician_id] || 0) + cnt;
   });
 
   adminTechRows = (profilesRes.data || []).map((t) => ({
