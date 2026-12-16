@@ -5429,3 +5429,83 @@ html.dark .detail-block-head {
 /* ===== v426 — عرض الفني بعد رفض العميل: تنبيه واضح في كارت العرض ===== */
 .offer-mine.is-rejected .offer-state { color: #dc2626; }
 html.dark .offer-mine.is-rejected .offer-state { color: #f87171; }
+
+/* ===== v434 — شاشة قص صورة الفني مربع ===== */
+.crop-sheet { position: fixed; inset: 0; z-index: 520; display: grid; place-items: center; padding: 18px; }
+.crop-backdrop { position: absolute; inset: 0; background: rgba(2, 8, 20, .78); }
+.crop-card {
+  position: relative;
+  width: min(92vw, 340px);
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #051a49;
+  color: #ffffff;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, .85);
+  display: grid;
+  gap: 10px;
+}
+.crop-title { margin: 0; font-size: 1rem; font-weight: 800; text-align: right; }
+.crop-hint { margin: 0; font-size: .74rem; font-weight: 600; color: #a9bcd8; text-align: right; }
+.crop-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: #051026;
+  touch-action: none;
+  cursor: grab;
+}
+.crop-img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; -webkit-user-drag: none; }
+.crop-zoom { width: 100%; accent-color: #1a6fe8; }
+.crop-actions { display: flex; gap: .5rem; }
+.crop-actions .btn { flex: 1 1 0; }
+html:not(.dark) .crop-backdrop { background: rgba(4, 24, 64, .5); }
+html:not(.dark) .crop-card {
+  border-color: rgba(4, 24, 64, .12);
+  background: #ffffff;
+  color: #0d1b33;
+  box-shadow: 0 24px 48px -24px rgba(4, 24, 64, .55);
+}
+html:not(.dark) .crop-hint { color: #5b6072; }
+html:not(.dark) .crop-box { background: #eef4ff; border-color: rgba(4, 24, 64, .16); }
+
+/* ===== v435 — «تفاصيل الطلب» عند الفني: العنوان في نص الشاشة، وكل خانات البيانات جوه مربع واحد كبير ===== */
+#tech-order-detail-view .flow-head { justify-content: center; text-align: center; }
+
+.tech-detail-rows {
+  padding: .34rem .4rem;
+  border-radius: 16px;
+  border: 1px solid rgba(4, 24, 64, .16);
+  background: linear-gradient(170deg, #ffffff 0%, #eff5fe 58%, #e4ecf9 100%);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px rgba(9, 30, 66, .09), 0 4px 9px rgba(9, 30, 66, .09);
+}
+html.dark .tech-detail-rows {
+  background: #051a49;
+  background-image: none;
+  border: 1px solid #234684;
+  box-shadow: 0 0 0 .5px #234684, inset 0 1px 0 rgba(255, 255, 255, .07), 0 6px 12px -8px rgba(0, 0, 0, .55);
+}
+/* الصفوف جوه المربع: من غير صندوق لكل خانة، وخط فاصل رفيع بينها */
+#tech-order-detail-body .tech-detail-rows .step-list.step-list-boxed { gap: 0; }
+#tech-order-detail-body .tech-detail-rows .step-list.step-list-boxed > li {
+  background: none !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(4, 24, 64, .10) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html.dark #tech-order-detail-body .tech-detail-rows ul.step-list.step-list-boxed > li {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, .10) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#tech-order-detail-body .tech-detail-rows .step-list.step-list-boxed > li:last-child {
+  border-bottom: 0 !important;
+}

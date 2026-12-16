@@ -1086,6 +1086,7 @@ async function submitRatingSheet() {
   if (!ratingSheetNoticeShown) toast('شكرًا على التقييم.');
   refreshRatingDots();
   if (role === 'customer') renderOrderDetail();
+  else renderTechOrderDetail();
 }
 
 // v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
@@ -2103,6 +2104,8 @@ function onOfferClick(event) {
   // «تفاصيل» بتفتح بيانات الطلب وتقفلها
   const toggleBtn = event.target.closest('[data-open-toggle]');
   if (toggleBtn) { openTechOrderDetail(toggleBtn.dataset.openToggle); return; }
+  const jobBtn = event.target.closest('[data-tech-job-open]');
+  if (jobBtn) { openTechOrderDetail(jobBtn.dataset.techJobOpen); return; }
   const techBtn = event.target.closest('[data-tech-open]');
   if (techBtn) { openTechProfile(techBtn.dataset.techOpen); return; }
   const callBtn = event.target.closest('[data-offer-call]');
@@ -2841,6 +2844,101 @@ async function checkAvatarFile(file) {
     return { ok: false, message: `الصورة صغيرة (${dims.w}×${dims.h}). اختار صورة أوضح وأكبر من ${AVATAR_MIN_PX}×${AVATAR_MIN_PX}.` };
   }
   return { ok: true };
+}
+
+
+// v434 — قص صورة الفني مربع قبل الحفظ: تحريك بالإصبع + تكبير/تصغير + تأكيد.
+// الناتج صورة مربعة 512×512 فوش الفني يبان في الكارت والتفاصيل وأي مكان تاني.
+function openAvatarCropper(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const probe = new Image();
+    const wrap = document.createElement('div');
+    wrap.className = 'crop-sheet';
+    wrap.id = 'avatar-cropper';
+    wrap.innerHTML = `
+      <div class="crop-backdrop"></div>
+      <div class="crop-card" role="dialog" aria-modal="true" aria-label="ظبط الصورة">
+        <p class="crop-title">ظبط صورتك</p>
+        <p class="crop-hint">حرّك الصورة وكبّرها عشان وشك يبان في نص المربع.</p>
+        <div class="crop-box" data-crop-box><img class="crop-img" data-crop-img alt=""></div>
+        <input class="crop-zoom" data-crop-zoom type="range" min="1" max="3" step="0.01" value="1" aria-label="تكبير الصورة">
+        <div class="crop-actions">
+          <button class="btn btn-quiet btn-sm" data-crop-cancel type="button">إلغاء</button>
+          <button class="btn btn-primary btn-sm" data-crop-save type="button">حفظ الصورة</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const box = wrap.querySelector('[data-crop-box]');
+    const imgEl = wrap.querySelector('[data-crop-img]');
+    const zoomEl = wrap.querySelector('[data-crop-zoom]');
+    let vw = 0, vh = 0, baseW = 0, baseH = 0, zoom = 1, left = 0, top = 0;
+    const finish = (result) => { URL.revokeObjectURL(url); wrap.remove(); resolve(result); };
+    const clamp = () => {
+      const w = baseW * zoom;
+      const h = baseH * zoom;
+      left = Math.min(0, Math.max(vw - w, left));
+      top = Math.min(0, Math.max(vh - h, top));
+      imgEl.style.width = `${w}px`;
+      imgEl.style.height = `${h}px`;
+      imgEl.style.left = `${left}px`;
+      imgEl.style.top = `${top}px`;
+    };
+    probe.onload = () => {
+      vw = box.clientWidth || 260;
+      vh = box.clientHeight || 260;
+      const scale = Math.max(vw / (probe.naturalWidth || 1), vh / (probe.naturalHeight || 1));
+      baseW = (probe.naturalWidth || 1) * scale;
+      baseH = (probe.naturalHeight || 1) * scale;
+      left = (vw - baseW) / 2;
+      top = (vh - baseH) / 2;
+      imgEl.src = url;
+      clamp();
+    };
+    probe.onerror = () => finish(null);
+    probe.src = url;
+    let drag = null;
+    box.addEventListener('pointerdown', (e) => {
+      drag = { x: e.clientX, y: e.clientY, left, top };
+      try { box.setPointerCapture(e.pointerId); } catch (err) { /* مش مشكلة */ }
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      left = drag.left + (e.clientX - drag.x);
+      top = drag.top + (e.clientY - drag.y);
+      clamp();
+    });
+    const stopDrag = () => { drag = null; };
+    box.addEventListener('pointerup', stopDrag);
+    box.addEventListener('pointercancel', stopDrag);
+    zoomEl.addEventListener('input', () => {
+      const next = Number(zoomEl.value) || 1;
+      const cx = vw / 2;
+      const cy = vh / 2;
+      const px = (cx - left) / zoom;
+      const py = (cy - top) / zoom;
+      zoom = next;
+      left = cx - px * zoom;
+      top = cy - py * zoom;
+      clamp();
+    });
+    wrap.querySelector('[data-crop-cancel]').addEventListener('click', () => finish(null));
+    wrap.querySelector('[data-crop-save]').addEventListener('click', () => {
+      const OUT = 512;
+      const k = OUT / vw;
+      const canvas = document.createElement('canvas');
+      canvas.width = OUT;
+      canvas.height = OUT;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, OUT, OUT);
+      ctx.drawImage(probe, left * k, top * k, baseW * zoom * k, baseH * zoom * k);
+      canvas.toBlob((blob) => {
+        if (!blob) { finish(null); return; }
+        finish(new File([blob], 'avatar.jpg', { type: 'image/jpeg' }));
+      }, 'image/jpeg', 0.9);
+    });
+  });
 }
 
 // صورة اختيارية في فورم تسجيل الفني: بتفضل في الذاكرة لحد ما الحساب يتعمل.
@@ -4461,8 +4559,9 @@ function techOrderDetailHtml(order) {
   // طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
   // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
   // v422 — عنوان الصفحة «تفاصيل الطلب» بس، فشلت عنوان «بيانات الطلب» من الكارت
+  // v435 — كل خانات البيانات جوه مربع واحد كبير بدل صندوق لكل خانة
   return `<article class="card tech-detail-card">
-  ${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
+  <div class="tech-detail-rows">${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}</div>
   ${photosHtml(order)}
   <div class="tech-detail-offer">
     ${offerMineHtml(order, mine)}
@@ -4490,11 +4589,25 @@ function hideTechOrderDetail() {
 }
 
 // «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
+// v433 — الطلب ممكن يكون في «بانتظار التنفيذ» أو «قيد التنفيذ» أو «تم التنفيذ»
+function techOrderById(id) {
+  return (techOpenOrdersCache || []).find((o) => o.id === id)
+    || (techActiveOrdersCache || []).find((o) => o.id === id)
+    || (techDoneOrdersCache || []).find((o) => o.id === id)
+    || null;
+}
+
+function techOrderNoFor(id) {
+  const list = (techOpenOrdersCache || []).some((o) => o.id === id) ? techOpenOrdersCache
+    : ((techActiveOrdersCache || []).some((o) => o.id === id) ? techActiveOrdersCache : techDoneOrdersCache);
+  return openOrderNumbers(list || []).get(id) || '';
+}
+
 function openTechOrderDetail(id) {
-  const order = (techOpenOrdersCache || []).find((o) => o.id === id);
+  const order = techOrderById(id);
   if (!order) return;
   techDetailOrderId = id;
-  techDetailOrderNo = openOrderNumbers(techOpenOrdersCache).get(id) || '';
+  techDetailOrderNo = techOrderNoFor(id);
   const card = techOrdersCardEl();
   if (card) card.classList.add('hidden');
   const view = document.getElementById('tech-order-detail-view');
@@ -4518,9 +4631,15 @@ function openTechOrderDetail(id) {
 
 function renderTechOrderDetail() {
   const box = document.getElementById('tech-order-detail-body');
-  const order = (techOpenOrdersCache || []).find((o) => o.id === techDetailOrderId);
+  const order = techOrderById(techDetailOrderId);
   if (!box) return;
-  box.innerHTML = order ? techOrderDetailHtml(order) : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
+  // v433 — الطلب المفتوح: تفاصيله بالعروض. الطلب اللي اتقبل/خلص: تفاصيله بالزرار بتاعه.
+  const html = order
+    ? (String(order.status) === 'open'
+      ? techOrderDetailHtml(order)
+      : techJobDetailHtml(order, techCustomerNames[order.customer_id]))
+    : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
+  box.innerHTML = html;
 }
 
 // رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
@@ -4529,7 +4648,30 @@ function openOrderNumbers(list) {
   return new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
 }
 
-function jobCard(order, customer) {
+// v433 — كارت الطلب عند الفني في التلات تابات بقى كارت صغير مقفول زي «بانتظار التنفيذ»،
+// والضغط عليه بيفتح صفحة التفاصيل.
+function jobCard(order, customer, orderNo) {
+  const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
+  const title = orderTitle(order);
+  const address = addressCardText(order.address);
+  const name = (customer && customer.full_name) || order.customer_name || 'عميل';
+  return `
+  <article class="card tech-open-card" data-tech-job-open="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
+    <div class="tech-open-grid">
+      <div class="tech-open-col">
+        <strong class="tech-open-name">${esc(name)}</strong>
+        ${address ? `<span class="tech-open-sub">${esc(address)}</span>` : ''}
+      </div>
+      <div class="tech-open-col tech-open-col-end">
+        <span class="tech-open-no">${noLabel}</span>
+        ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
+      </div>
+    </div>
+  </article>`;
+}
+
+// تفاصيل الطلب في التابات التانية: نفس الكارت الكبير اللي كان في القايمة قبل v433
+function techJobDetailHtml(order, customer) {
   const buttons = [];
   // الفني يقيّم العميل من كارت الطلب المنتهي (بس لو لسه ما قيّمش).
   if (order.status === 'done' && !techRatedOrders.has(order.id)) {
@@ -4565,12 +4707,12 @@ function jobCard(order, customer) {
     rows.push(['العميل', `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`]);
   }
   return `
-  <article class="card" data-tech-job="${esc(order.id)}">
+  <article class="card">
     <div class="card-head">
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
-    ${stepRowsHtml(rows, 'step-list-boxed')}
+    <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
     ${photosHtml(order)}
     ${timelineHtml(order)}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
@@ -4810,11 +4952,13 @@ function paintMyJobs(activeRows, doneRows) {
   if (!activeBox || !doneBox) return;
   setCount('#count-active', activeRows.length);
   setCount('#count-done', doneRows.length);
+  const activeNos = openOrderNumbers(activeRows);
+  const doneNos = openOrderNumbers(doneRows);
   activeBox.innerHTML = activeRows.length
-    ? activeRows.map((o) => jobCard(o, techCustomerNames[o.customer_id])).join('')
+    ? activeRows.map((o) => jobCard(o, techCustomerNames[o.customer_id], activeNos.get(o.id))).join('')
     : '<div class="empty">مفيش شغل ماسكه دلوقتي.</div>';
   doneBox.innerHTML = doneRows.length
-    ? doneRows.map((o) => jobCard(o, techCustomerNames[o.customer_id])).join('')
+    ? doneRows.map((o) => jobCard(o, techCustomerNames[o.customer_id], doneNos.get(o.id))).join('')
     : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
 }
 
@@ -4857,6 +5001,8 @@ async function loadMyJobs() {
   techActiveOrdersCache = activeRows;
   techDoneOrdersCache = doneRows;
   paintMyJobs(activeRows, doneRows);
+  // v433 — لو صفحة تفاصيل طلب مفتوحة، بتتحدث بعد أي إجراء (بدأت/خلصت/تقييم)
+  if (techDetailOrderId) renderTechOrderDetail();
   // مفيش فتح تلقائي لشيت التقييم، والنقط بتحسب من البيانات بعد التحميل.
   refreshRatingDots();
 }
@@ -6337,10 +6483,16 @@ function wireEvents() {
     if (input) input.click();
   });
   const accPhotoFile = $('#account-photo-file');
-  if (accPhotoFile) accPhotoFile.addEventListener('change', () => {
+  if (accPhotoFile) accPhotoFile.addEventListener('change', async () => {
     const file = accPhotoFile.files && accPhotoFile.files[0];
     accPhotoFile.value = '';
-    handleAvatarFile(file);
+    if (!file) return;
+    const check = await checkAvatarFile(file);
+    if (!check.ok) { toast(check.message, 'error'); return; }
+    // v434 — الصورة بتتقص مربع قبل الرفع
+    const cropped = await openAvatarCropper(file);
+    if (!cropped) return;
+    handleAvatarFile(cropped);
   });
   // صورة اختيارية في فورم تسجيل الفني
   const profPhotoPick = $('#profile-photo-pick');
@@ -6362,7 +6514,10 @@ function wireEvents() {
       setErr('#profile-photo-error', check.message);
       return;
     }
-    pendingAvatarFile = file;
+    // v434 — الصورة بتتقص مربع قبل ما تتحفظ
+    const cropped = await openAvatarCropper(file);
+    if (!cropped) { pendingAvatarFile = null; profPhotoFile.value = ''; renderProfilePhotoPick(); return; }
+    pendingAvatarFile = cropped;
     renderProfilePhotoPick();
   });
   const profPhotoClear = $('#profile-photo-clear');
@@ -6611,10 +6766,10 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   // كارت الطلب عند الفني بقى زرار كامل زي «طلباتي».
-  const techCard = event.target.closest('[data-open-toggle][role="button"]');
+  const techCard = event.target.closest('[data-open-toggle][role="button"], [data-tech-job-open][role="button"]');
   if (techCard) {
     event.preventDefault();
-    openTechOrderDetail(techCard.dataset.openToggle);
+    openTechOrderDetail(techCard.dataset.openToggle || techCard.dataset.techJobOpen);
   }
 });
   document.addEventListener('click', onOfferClick);
