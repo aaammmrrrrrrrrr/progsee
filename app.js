@@ -226,7 +226,7 @@ function mapError(error) {
   return raw || 'حصل خطأ غير متوقع.';
 }
 
-// «رجوع» ملهوش لازمة في الصفحة الرئيسية للعميل أو للفني
+// «رجوع» ملهوش لازمة في الصفحة الرئيسية للعميل أو للفني — بيفضل مكانه ومقفول
 function isBackDead() {
   const cv = document.getElementById('customer-view');
   const dv = document.getElementById('dash-view');
@@ -234,19 +234,20 @@ function isBackDead() {
   const tv = document.getElementById('technician-view');
   const techMenu = document.getElementById('tech-orders-menu');
   if (tv && !tv.classList.contains('hidden') && techMenu && !techMenu.classList.contains('hidden')) return true;
+  // آخر خطوة في وضع العميل: مفيش شاشة ورا (الفل لو مفتوح ليه رجوع لوحده)
+  const flowEl = document.getElementById('order-flow');
+  const flowOpen = !!(flowEl && !flowEl.classList.contains('hidden'));
+  if (cv && !cv.classList.contains('hidden') && !flowOpen && navHistory.length <= 1) return true;
   return false;
 }
 
 function syncBackBtn() {
   const back = document.querySelector('#bottom-nav [data-nav="back"]');
   if (!back) return;
-  if (adminActive) {
-    back.classList.toggle('hidden', adminStack.length <= 1);
-    back.classList.remove('is-off');
-    return;
-  }
+  // نفس سلوك الفني والعميل: جوه لوحة الإدارة «رجوع» بيرجع شاشة ورا شاشة،
+  // وعلى شاشة اللوحة الرئيسية بيبقى مقفول — مش بيخرج من اللوحة للرئيسية
   back.classList.remove('hidden');
-  back.classList.toggle('is-off', isBackDead());
+  back.classList.toggle('is-off', adminActive ? adminStack.length <= 1 : isBackDead());
 }
 
 function showView(name) {
@@ -263,6 +264,7 @@ function showView(name) {
   if (name === 'auth-view' || name === 'admin-auth-view' || name === 'technician-view' || name === 'admin-view') {
     $('#bottom-nav').classList.remove('hidden');
     document.body.classList.add('has-nav');
+    padForNav();
   }
   syncBackBtn();
 }
@@ -279,7 +281,7 @@ let navHistory = ['home'];
 let suppressNavPush = false;
 
 // سجل شاشات الإدارة: «رجوع» اللي تحت بيرجع شاشة ورا شاشة، ولما نوصل لأول شاشة
-// جوه اللوحة (لوحة الإدارة نفسها) الزرار بيختفي، عشان مفيش خطوة ورا كده غير الخروج.
+// جوه اللوحة (لوحة الإدارة نفسها) الزرار بيفضل مكانه بس مقفول ومش بيتضغط.
 let adminActive = false;
 let adminStack = [{ screen: 'admin-home' }];
 let adminSilentNav = false;
@@ -460,6 +462,7 @@ async function openAdminEntry() {
 function enterAdminPanel(row) {
   if (!adminActive) adminPrev = { mode: sessionMode, profile };
   adminActive = true;
+  document.body.classList.add('in-admin');
   adminStack = [{ screen: 'admin-home' }];
   supabase = clientAdmin;
   profile = row;
@@ -471,6 +474,7 @@ function enterAdminPanel(row) {
 // الخروج بيرجّع جلسة العميل/الفني زي ما كانت بالظبط.
 async function exitAdminPanel() {
   adminActive = false;
+  document.body.classList.remove('in-admin');
   adminStack = [{ screen: 'admin-home' }];
   const mode = adminPrev && adminPrev.mode === 'technician' ? 'technician' : 'customer';
   adminPrev = null;
@@ -483,6 +487,13 @@ async function exitAdminPanel() {
   } catch (error) {
     /* لو الجلسة القديمة اتلغت، الرئيسية زي ما هي */
   }
+}
+
+// «الرئيسية» من جوه لوحة الإدارة: بيخرج من اللوحة وبينزل على الرئيسية
+async function exitAdminToHome() {
+  await exitAdminPanel();
+  goHome();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 async function submitAdminLogin(event) {
@@ -2508,8 +2519,12 @@ function padForNav() {
   const nav = $('#bottom-nav');
   const wrap = document.querySelector('.wrap');
   if (!nav || !wrap) return;
-  const h = nav.classList.contains('hidden') ? 0 : Math.ceil(nav.getBoundingClientRect().height);
-  wrap.style.paddingBottom = h ? `${h + 24}px` : '';
+  const hidden = nav.classList.contains('hidden');
+  const measured = hidden ? 0 : Math.ceil(nav.getBoundingClientRect().height);
+  // لو الشريط لسه مش متقاس (شاشة بتفتح) بنرجع لارتفاعه الثابت 140
+  const h = hidden ? 0 : (measured || 140);
+  document.documentElement.style.setProperty('--nav-h', (measured || 140) + 'px');
+  wrap.style.paddingBottom = h ? `${h + 22}px` : '';
 }
 
 window.addEventListener('resize', padForNav);
@@ -6059,7 +6074,6 @@ function wireEvents() {
       loadAdminDashboard();
     });
   }
-  $('#btn-admin-exit').addEventListener('click', () => { exitAdminPanel(); });
   $('#btn-banned-add').addEventListener('click', adminBanNumber);
   $('#admin-cust-search').addEventListener('input', (e) => {
     adminCustSearch = e.target.value;
@@ -6220,14 +6234,15 @@ function wireEvents() {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
       if (target === 'back') {
-        if (adminActive) { adminGoBack(); return; }
+        if (adminActive) { if (adminStack.length > 1) adminGoBack(); return; }
         if (isBackDead()) return;
         navBack();
         return;
       }
       document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
-      // الرئيسية تخرجك بره خالص لأول شاشة
+      // الرئيسية تخرجك بره خالص لأول شاشة — ومن جوه لوحة الإدارة بتخرجك من اللوحة
       if (target === 'home') {
+        if (adminActive) { exitAdminToHome(); return; }
         goHome();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -6527,9 +6542,19 @@ async function loadAdminDashboard() {
 }
 
 function adminCount(key) {
+  // حساب الأدمن نفسه مش بيتحسب في عدّاد العملاء ولا الفنيين (الصفوف نفسها زي ما هي).
+  const selfId = adminSelfId();
+  const selfRole = (adminProfiles.find((p) => String(p.id) === selfId) || {}).role;
+  const notSelf = (list) => Math.max(0, list.length - (selfId ? 1 : 0));
   if (key === 'orders') return adminOrders.length;
-  if (key === 'customers') return adminProfiles.filter((p) => p.role !== 'technician').length;
-  if (key === 'technicians') return adminProfiles.filter((p) => p.role === 'technician').length;
+  if (key === 'customers') {
+    const rows = adminProfiles.filter((p) => p.role !== 'technician');
+    return selfRole && selfRole !== 'technician' ? notSelf(rows) : rows.length;
+  }
+  if (key === 'technicians') {
+    const rows = adminProfiles.filter((p) => p.role === 'technician');
+    return selfRole === 'technician' ? notSelf(rows) : rows.length;
+  }
   if (key === 'areas') return catalog.areas.length;
   if (key === 'messages') return adminSupport.length || null;
   if (key === 'banned') return bannedRows.length;
@@ -6694,7 +6719,7 @@ function adminItems(section) {
     return adminCustRows
       .filter((c) => (!q ? true : [c.full_name, c.phone].filter(Boolean).join(' ').toLowerCase().includes(q)))
       .sort((a, b) => b.total - a.total)
-      .map((c) => ({ id: c.id, title: c.full_name || 'بدون اسم', sub: `${c.total} طلب · ${c.done} خلص` }));
+      .map((c) => ({ id: c.id, title: c.full_name || 'بدون اسم', sub: `${c.total} طلب · ${c.done} خلص`, locked: String(c.id) === adminSelfId() }));
   }
   if (section === 'technicians') {
     const q = adminTechSearch.trim().toLowerCase();
@@ -6709,6 +6734,7 @@ function adminItems(section) {
       id: t.id,
       title: t.full_name || 'بدون اسم',
       sub: [`${t.done} خلصها`, t.rating !== null ? `★ ${t.rating.toFixed(1)} (${t.ratingCount})` : 'مفيش تقييم'].join(' · '),
+      locked: String(t.id) === adminSelfId(),
     }));
   }
   if (section === 'areas') {
@@ -6731,6 +6757,15 @@ function adminItems(section) {
 }
 
 function adminRowHtml(section, item) {
+  if (item.locked) {
+    return `<button class="admin-item is-locked" type="button" disabled aria-disabled="true">
+      <span class="admin-item-main">
+        <strong>${esc(item.title)}</strong>
+        ${item.sub ? `<small>${esc(item.sub)}</small>` : ''}
+        <small class="admin-lock-note">حسابك — مش بيتحذف</small>
+      </span>
+    </button>`;
+  }
   const on = adminSel.mode && adminSel.section === section && adminSel.ids.has(String(item.id));
   return `<button class="admin-item${on ? ' is-picked' : ''}" data-admin-item="${esc(section)}|${esc(item.id)}" type="button">
     ${adminSel.mode ? '<span class="admin-check" aria-hidden="true"></span>' : ''}
@@ -6893,6 +6928,7 @@ async function adminDeleteOrdersDeep(ids) {
 
 // عميل أو فني: دالة واحدة بتمسح طلباته وعروضه وتقييماته وبروفايله وحساب الدخول
 async function adminDeletePersonDeep(personId) {
+  if (String(personId) === adminSelfId()) return 'مش ممكن تمسح حسابك انت.';
   const [asCust, asTech] = await Promise.all([
     supabase.from('orders').select('id').eq('customer_id', personId),
     supabase.from('orders').select('id').eq('technician_id', personId),
@@ -6970,7 +7006,7 @@ function onAdminListClick(event) {
       adminSel.mode = !adminSel.mode;
       adminSel.ids = new Set();
     } else if (action === 'all') {
-      const ids = adminItems(section).map((i) => String(i.id));
+      const ids = adminItems(section).filter((i) => !i.locked).map((i) => String(i.id));
       const allPicked = ids.length && ids.every((id) => adminSel.ids.has(id));
       adminSel.ids = new Set(allPicked ? [] : ids);
     } else if (action === 'delete') {
@@ -7022,6 +7058,12 @@ function adminStackTop() {
   return adminStack[adminStack.length - 1] || { screen: 'admin-home' };
 }
 
+// حساب الأدمن نفسه بيفضل موجود في البيانات وبيظهر في القايمة زي ما هو،
+// بس الصف بتاعه مقفول: مش بيتفتح ومش بيتحدد ومش بيتمسح. العدّادات مش بتتغير.
+function adminSelfId() {
+  return adminActive && profile && profile.id ? String(profile.id) : '';
+}
+
 function adminRestoreScreen(screen) {
   const openers = {
     'admin-settings': openAdminSettings,
@@ -7035,9 +7077,14 @@ function adminRestoreScreen(screen) {
   if (openers[screen]) openers[screen]();
 }
 
-// خطوة واحدة لورا جوه لوحة الإدارة. بترجّع false لو مفيش خطوة (الزرار مخفي).
+// خطوة واحدة لورا جوه لوحة الإدارة — زي الفني والعميل بالظبط.
+// على شاشة اللوحة الرئيسية «رجوع» بيبقى مقفول ومش بيخرج من اللوحة.
 function adminGoBack() {
-  if (!adminActive || adminStack.length <= 1) return false;
+  if (!adminActive) return false;
+  if (adminStack.length <= 1) {
+    syncBackBtn();
+    return true;
+  }
   adminStack.pop();
   const target = adminStackTop();
   adminSilentNav = true;

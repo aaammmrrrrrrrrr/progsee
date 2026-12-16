@@ -617,7 +617,6 @@ code {
   font-weight: 700;
   font-size: .85rem;
 }
-.admin-foot { margin: 1rem 0 2rem; justify-content: center; }
 
 /* ================= النسخ الاحتياطي ================= */
 .backup-times {
@@ -873,18 +872,18 @@ body.on-home #topbar .bell-count { background: var(--hot); color: #fff; }
   align-items: flex-end;
   justify-content: space-between;
   gap: .3rem;
-  padding: 0 .9rem calc(.55rem + env(safe-area-inset-bottom));
-  background: none;
+  padding: 0 .9rem calc(.6rem + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #051026 0%, #00143d 52%, #001030 100%);
   border: 0;
   box-shadow: none;
 }
+
+/* v404 — المويجة اتصلحت: القناع كان ناقص في النص فالكارت كان بيبان من تحت الشريط */
 .bottom-nav::after,
 .bottom-nav::before {
   content: "";
   position: absolute;
   inset: 0;
-  -webkit-mask-image: url("data:image/svg+xml;utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'm0%2023%20c%2070%201%20140%2037%20210%2021%20c%20285%205%20355%2037%20430%2011%20l430%2078%20l0%2078%20z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
-  mask-image: url("data:image/svg+xml;utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'm0%2023%20c%2070%201%20140%2037%20210%2021%20c%20285%205%20355%2037%20430%2011%20l430%2078%20l0%2078%20z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
@@ -892,14 +891,15 @@ body.on-home #topbar .bell-count { background: var(--hot); color: #fff; }
   pointer-events: none;
 }
 .bottom-nav::after {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'M0%2034%20C%2045%2034%2062%2015%20112%2015%20C%20158%2015%20178%2039%20222%2039%20C%20266%2039%20286%2016%20330%2016%20C%20372%2016%20396%2030%20430%2030%20L430%2078%20L0%2078%20Z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
+  mask-image: url("data:image/svg+xml;utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'M0%2034%20C%2045%2034%2062%2015%20112%2015%20C%20158%2015%20178%2039%20222%2039%20C%20266%2039%20286%2016%20330%2016%20C%20372%2016%20396%2030%20430%2030%20L430%2078%20L0%2078%20Z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
   background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 50%, var(--brand) 100%);
-  
+  z-index: 0;
 }
 .bottom-nav::before {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'M0%2042%20C%2045%2042%2062%2023%20112%2023%20C%20158%2023%20178%2047%20222%2047%20C%20266%2047%20286%2024%20330%2024%20C%20372%2024%20396%2038%20430%2038%20L430%2078%20L0%2078%20Z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
+  mask-image: url("data:image/svg+xml;utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'M0%2042%20C%2045%2042%2062%2023%20112%2023%20C%20158%2023%20178%2047%20222%2047%20C%20266%2047%20286%2024%20330%2024%20C%20372%2024%20396%2038%20430%2038%20L430%2078%20L0%2078%20Z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
   background: linear-gradient(180deg, #00205f 0%, #00143d 70%, #001030 100%);
-  utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'm0%2026%20c%2070%204%20140%2040%20210%2024%20c%20285%208%20355%2040%20430%2014%20l430%2078%20l0%2078%20z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
-  utf8,%3csvg%20xmlns%3d'http%3a%2f%2fwww.w3.org%2f2000%2fsvg'%20viewbox%3d'0%200%20430%2078'%20preserveaspectratio%3d'none'%3e%3cpath%20d%3d'm0%2026%20c%2070%204%20140%2040%20210%2024%20c%20285%208%20355%2040%20430%2014%20l430%2078%20l0%2078%20z'%20fill%3d'black'%2f%3e%3c%2fsvg%3e");
-  box-shadow: none;
   z-index: 1;
 }
 .nav-btn {
@@ -1460,36 +1460,12 @@ html:not(.dark) body.on-home #topbar.scrolled {
 body.has-nav .wrap { padding-bottom: 6.6rem; }
 
 /* ===== المويجة نزلت لتحت وبتطلع بتمويجة عند كل زر ===== */
-.bottom-nav::after {
-  -webkit-mask-image: url("data:image/svg+xml;charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2048%20c%2015%2048%2030%2012%2071.7%2012%20c%20113%2012%20128%2048%20143%2048%20c%20158%2048%20173%2012%20215%2012%20c%20257%2012%20272%2048%20287%2048%20c%20302%2048%20317%2012%20358.3%2012%20c%20400%2012%20415%2048%20430%2048%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-  mask-image: url("data:image/svg+xml;charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2048%20c%2015%2048%2030%2012%2071.7%2012%20c%20113%2012%20128%2048%20143%2048%20c%20158%2048%20173%2012%20215%2012%20c%20257%2012%20272%2048%20287%2048%20c%20302%2048%20317%2012%20358.3%2012%20c%20400%2012%20415%2048%20430%2048%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-}
-.bottom-nav::before {
-  charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2051%20c%2015%2051%2030%2015%2071.7%2015%20c%20113%2015%20128%2051%20143%2051%20c%20158%2051%20173%2015%20215%2015%20c%20257%2015%20272%2051%20287%2051%20c%20302%2051%20317%2015%20358.3%2015%20c%20400%2015%20415%2051%20430%2051%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-  charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2051%20c%2015%2051%2030%2015%2071.7%2015%20c%20113%2015%20128%2051%20143%2051%20c%20158%2051%20173%2015%20215%2015%20c%20257%2015%20272%2051%20287%2051%20c%20302%2051%20317%2015%20358.3%2015%20c%20400%2015%20415%2051%20430%2051%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-}
 body.has-nav .wrap {  }
 
 /* ===== المويجة هادية زي البحر: خط واطي وتمويجة خفيفة عند كل زر ===== */
-.bottom-nav::after {
-  -webkit-mask-image: url("data:image/svg+xml;charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2052%20c%2028%2052%2044%2040%2071.7%2040%20c%2099%2040%20115%2052%20143%2052%20c%20170%2052%20186%2040%20215%2040%20c%20244%2040%20260%2052%20287%2052%20c%20314%2052%20330%2040%20358.3%2040%20c%20386%2040%20402%2052%20430%2052%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-  mask-image: url("data:image/svg+xml;charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2052%20c%2028%2052%2044%2040%2071.7%2040%20c%2099%2040%20115%2052%20143%2052%20c%20170%2052%20186%2040%20215%2040%20c%20244%2040%20260%2052%20287%2052%20c%20314%2052%20330%2040%20358.3%2040%20c%20386%2040%20402%2052%20430%2052%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-}
-.bottom-nav::before {
-  charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2055%20c%2028%2055%2044%2043%2071.7%2043%20c%2099%2043%20115%2055%20143%2055%20c%20170%2055%20186%2043%20215%2043%20c%20244%2043%20260%2055%20287%2055%20c%20314%2055%20330%2043%20358.3%2043%20c%20386%2043%20402%2055%20430%2055%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-  charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2055%20c%2028%2055%2044%2043%2071.7%2043%20c%2099%2043%20115%2055%20143%2055%20c%20170%2055%20186%2043%20215%2043%20c%20244%2043%20260%2055%20287%2055%20c%20314%2055%20330%2043%20358.3%2043%20c%20386%2043%20402%2055%20430%2055%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-}
 body.has-nav .wrap {  }
 
 /* ===== نفس المويجة، مرفوعة شوية لفوق عشان تعدي الأزرار ===== */
-.bottom-nav::after {
-  -webkit-mask-image: url("data:image/svg+xml;charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2040%20c%2028%2040%2044%2028%2071.7%2028%20c%2099%2028%20115%2040%20143%2040%20c%20170%2040%20186%2028%20215%2028%20c%20244%2028%20260%2040%20287%2040%20c%20314%2040%20330%2028%20358.3%2028%20c%20386%2028%20402%2040%20430%2040%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-  mask-image: url("data:image/svg+xml;charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2040%20c%2028%2040%2044%2028%2071.7%2028%20c%2099%2028%20115%2040%20143%2040%20c%20170%2040%20186%2028%20215%2028%20c%20244%2028%20260%2040%20287%2040%20c%20314%2040%20330%2028%20358.3%2028%20c%20386%2028%20402%2040%20430%2040%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-}
-.bottom-nav::before {
-  charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2043%20c%2028%2043%2044%2031%2071.7%2031%20c%2099%2031%20115%2043%20143%2043%20c%20170%2043%20186%2031%20215%2031%20c%20244%2031%20260%2043%20287%2043%20c%20314%2043%20330%2031%20358.3%2031%20c%20386%2031%20402%2043%20430%2043%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-  charset=utf-8,%3csvg%20xmlns%3d%27http%3a%2f%2fwww.w3.org%2f2000%2fsvg%27%20viewbox%3d%270%200%20430%2078%27%20preserveaspectratio%3d%27none%27%3e%3cpath%20d%3d%27m0%2043%20c%2028%2043%2044%2031%2071.7%2031%20c%2099%2031%20115%2043%20143%2043%20c%20170%2043%20186%2031%20215%2031%20c%20244%2031%20260%2043%20287%2043%20c%20314%2043%20330%2031%20358.3%2031%20c%20386%2031%20402%2043%20430%2043%20l430%2078%20l0%2078%20z%27%20fill%3d%27black%27%2f%3e%3c%2fsvg%3e");
-}
 body.has-nav .wrap {  }
 
 /* ===== الرئيسية: الشريط العلوي من غير خلفية خالص ===== */
@@ -2791,23 +2767,6 @@ html.dark .ok-row .mini-x:active {
 }
 
 /* =====================  v223 — الخط المموج تحت اتظبط  ===================== */
-.bottom-nav::after {
-  background: linear-gradient(90deg, #0a4fd0 0%, #7ab6ff 50%, #0a4fd0 100%);
-  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C30%20C72%2C6%20143%2C54%20215%2C30%20C287%2C6%20358%2C54%20430%2C30%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C30%20C72%2C6%20143%2C54%20215%2C30%20C287%2C6%20358%2C54%20430%2C30%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-}
-.bottom-nav::before {
-  utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C35%20C72%2C11%20143%2C59%20215%2C35%20C287%2C11%20358%2C59%20430%2C35%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C35%20C72%2C11%20143%2C59%20215%2C35%20C287%2C11%20358%2C59%20430%2C35%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  
-  
-  
-  
-}
 
 /* صورة المشكلة: مسافة مضمونة قبل التفاصيل */
 .photo-block { margin: 0 0 .55rem; }
@@ -2816,55 +2775,12 @@ html.dark .ok-row .mini-x:active {
 .photo-block + .field { margin-top: .55rem; }
 
 /* =====================  v225 — الموجة فوق الزراير مش عليها  ===================== */
-.bottom-nav::after {
-  background: linear-gradient(90deg, #0a4fd0 0%, #7ab6ff 50%, #0a4fd0 100%);
-  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C10%20C72%2C1%20143%2C19%20215%2C10%20C287%2C1%20358%2C19%20430%2C10%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C10%20C72%2C1%20143%2C19%20215%2C10%20C287%2C1%20358%2C19%20430%2C10%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-}
-.bottom-nav::before {
-  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C19%20C72%2C10%20143%2C28%20215%2C19%20C287%2C10%20358%2C28%20430%2C19%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C19%20C72%2C10%20143%2C28%20215%2C19%20C287%2C10%20358%2C28%20430%2C19%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-}
 
 /* =====================  v226 — خط مموج سميك زي المرجع فوق الزراير  ===================== */
-.bottom-nav::before {
-  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-}
-.bottom-nav::after {
-  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%231a63e0%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%239cc9ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%231a63e0%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%277%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
-  background-size: 100% 100%;
-   
-}
 
 /* خط أعرض + لمعة خفيفة */
-.bottom-nav::after {
-  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%236fb2ff%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%23cfe6ff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%236fb2ff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%2C26%20C36%2C6%2072%2C6%20108%2C26%20C144%2C46%20180%2C46%20216%2C26%20C252%2C6%20288%2C6%20324%2C26%20C360%2C46%20396%2C46%20430%2C26%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%2711%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
-  background-size: 100% 100%;
-  filter: drop-shadow(0 0 6px rgba(122, 182, 255, .45));
-}
 
 /* =====================  v227 — الموجة بتمشي مع الزراير زي المرجع  ===================== */
-.bottom-nav::before {
-  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  mask-image: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%20L430%2C78%20L0%2C78%20Z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E");
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-  z-index: 1;
-}
-.bottom-nav::after {
-  background: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20430%2078%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%231a63e0%27%2F%3E%3Cstop%20offset%3D%270.5%27%20stop-color%3D%27%23d6ecff%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%231a63e0%27%2F%3E%3C%2FlinearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M0%2C43%20C26%2C43%2045.5%2C29%2071.5%2C29%20C97.5%2C29%20117%2C43%20143%2C43%20C169%2C43%20188.5%2C29%20214.5%2C29%20C240.5%2C29%20260%2C43%20286%2C43%20C312%2C43%20331.5%2C29%20357.5%2C29%20C383.5%2C29%20403%2C43%20429%2C43%27%20fill%3D%27none%27%20stroke%3D%27url%28%23g%29%27%20stroke-width%3D%2716%27%20stroke-linecap%3D%27round%27%20vector-effect%3D%27non-scaling-stroke%27%2F%3E%3C%2Fsvg%3E") no-repeat 0 0;
-  background-size: 100% 100%;
-  -webkit-mask-image: none; mask-image: none;
-  filter: drop-shadow(0 0 5px rgba(150, 200, 255, .5));
-  z-index: 0;
-}
 
 /* =====================  v230 — الشريط العلوي والسفلي أزرق أفتح شوية من الصفحة  ===================== */
 html.dark .topbar,
@@ -5361,6 +5277,10 @@ html.dark .admin-item {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 6px 12px -8px rgba(0, 0, 0, .55);
 }
 .admin-item:active { transform: translatey(1px); }
+/* صف حساب الأدمن نفسه: موجود في القايمة بس مقفول ومش بيتضغط */
+.admin-item.is-locked { opacity: .55; cursor: default; box-shadow: none; }
+.admin-item.is-locked:active { transform: none; }
+.admin-lock-note { color: var(--muted) !important; font-weight: 700 !important; }
 .admin-item.is-picked { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
 .admin-item-main { display: grid; gap: .1rem; min-width: 0; flex: 1 1 auto; }
 .admin-item-main strong { font-size: .92rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5376,3 +5296,12 @@ html.dark .admin-item-main small { color: #a9bcd8; }
 }
 html.dark .admin-check { border-color: #4a6a9c; background: #0a2148; }
 .admin-item.is-picked .admin-check { border-color: var(--brand); background: var(--brand); box-shadow: inset 0 0 0 2px #fff; }
+
+/* ===== v404 — الشريط السفلي ملزوق في آخر الشاشة، والصفحة مسابة مساحة تحته ===== */
+body.has-nav .wrap { padding-bottom: calc(var(--nav-h, 140px) + env(safe-area-inset-bottom, 0px) + 22px); }
+html:not(.dark) .bottom-nav {
+  background: linear-gradient(180deg, #dbe5f4 0%, #f4f8ff 55%, #eaf2ff 100%);
+}
+
+/* ===== v405 — لوحة الإدارة من غير أي زرار خروج ===== */
+body.in-admin #btn-signout { display: none !important; }
