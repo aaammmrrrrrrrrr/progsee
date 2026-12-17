@@ -3043,11 +3043,12 @@ function showHomePart(part) {
     document.querySelectorAll('[data-cust-tab]').forEach((row) => {
       row.classList.toggle('is-on', row.dataset.custTab === ordersFilter);
     });
-    // القايمة (التلات خانات) بتظهر لوحدها، والطلبات بتظهر جواها لما تدوس على حالة
+    // v490 — «طلباتي» بتفتح القايمة على طول: مفيش شاشة عدادات في النص،
+    // وكل طلبات العميل بكل الحالات في صفحة واحدة ورا بعضها
     const menuCard = document.querySelector('.cust-orders-card');
-    if (menuCard) menuCard.classList.toggle('hidden', !!ordersFilter);
+    if (menuCard) menuCard.classList.add('hidden');
     const listBox = $('#customer-orders');
-    if (listBox) listBox.classList.toggle('hidden', !ordersFilter);
+    if (listBox) listBox.classList.remove('hidden');
     const allBtn = $('#orders-all');
     if (allBtn) allBtn.classList.add('hidden');
     loadCustomerOrders();
