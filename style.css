@@ -4845,7 +4845,6 @@ html.dark .account-row,
 html.dark .account-card,
 html.dark .tech-order-row,
 html.dark .order-row,
-html.dark .step-list.step-list-boxed li,
 html.dark .empty,
 html.dark [class*="sheet-card"],
 html.dark [class*="sheet-bar"],
@@ -4890,26 +4889,9 @@ html.dark #cust-orders-menu .tech-order-row {
     0 6px 12px -8px rgba(0, 0, 0, .55) !important;
 }
 
-/* «تفاصيل الطلب» رجعت لشكلها الأصلي زي صورة عمرو بالحرف:
-   الصفوف مستطيل بحواف 14px وحد رفيع شفاف rgba(255,255,255,.12)، من غير تدرّج ولا ظل ولا كبسولة،
-   والأرضية الباهتة بقت أزرق غامق #051a49، ومفيش كارت كبير حوالين الصفوف. */
-html.dark #tech-order-detail-body ul.step-list.step-list-boxed > li,
-html.dark #admin-detail-body ul.step-list.step-list-boxed > li,
-html.dark #order-details-box ul.step-list.step-list-boxed > li {
-  background-color: #051a49 !important;
-  background-image: none !important;
-  border: 1px solid rgba(255, 255, 255, .12) !important;
-  border-radius: 14px !important;
-  box-shadow: none !important;
-}
-html.dark #tech-order-detail-body .tech-detail-card,
-html.dark #admin-detail-body .step-list.step-list-boxed {
-  background: none !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-}
+/* v509 — شكل موحّد لخانات بيانات الطلب في كل الشاشات (عميل/فني/أدمن):
+   نفس كلاس .step-list.step-list-boxed ونفس الحد والظل والحواف في اللايت والدارك،
+   فاتشالت الاستثناءات اللي كانت بتفرده على شاشة أو تانية. */
 /* شارة الحالة «بانتظار التنفيذ»: أزرق غامق بحد #3f7ad0 وكتابة بيضا (حلقة 1px عشان المقاس ما يتغيّرش) */
 html.dark #tech-order-detail-body .badge-open {
   background: #051a49 !important;
@@ -5500,43 +5482,9 @@ html:not(.dark) .crop-card {
 html:not(.dark) .crop-hint { color: #5b6072; }
 html:not(.dark) .crop-box { background: #eef4ff; border-color: rgba(4, 24, 64, .16); }
 
-/* ===== v435 — «تفاصيل الطلب» عند الفني: العنوان في نص الشاشة، وكل خانات البيانات جوه مربع واحد كبير ===== */
+/* ===== v435 — «تفاصيل الطلب» عند الفني: العنوان في نص الشاشة ===== */
 #tech-order-detail-view .flow-head { justify-content: center; text-align: center; }
-
-.tech-detail-rows {
-  padding: .34rem .4rem;
-  border-radius: 16px;
-  border: 1px solid rgba(4, 24, 64, .16);
-  background: linear-gradient(170deg, #ffffff 0%, #eff5fe 58%, #e4ecf9 100%);
-  box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px rgba(9, 30, 66, .09), 0 4px 9px rgba(9, 30, 66, .09);
-}
-html.dark .tech-detail-rows {
-  background: #051a49;
-  background-image: none;
-  border: 1px solid #234684;
-  box-shadow: 0 0 0 .5px #234684, inset 0 1px 0 rgba(255, 255, 255, .07), 0 6px 12px -8px rgba(0, 0, 0, .55);
-}
-/* الصفوف جوه المربع: من غير صندوق لكل خانة، وخط فاصل رفيع بينها */
-#tech-order-detail-body .tech-detail-rows .step-list.step-list-boxed { gap: 0; }
-#tech-order-detail-body .tech-detail-rows .step-list.step-list-boxed > li {
-  background: none !important;
-  background-image: none !important;
-  border: 0 !important;
-  border-bottom: 1px solid rgba(4, 24, 64, .10) !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-html.dark #tech-order-detail-body .tech-detail-rows ul.step-list.step-list-boxed > li {
-  background-color: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  border-bottom: 1px solid rgba(255, 255, 255, .10) !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-#tech-order-detail-body .tech-detail-rows .step-list.step-list-boxed > li:last-child {
-  border-bottom: 0 !important;
-}
+/* v509 — اتشال غلاف .tech-detail-rows اللي كان بيلغي صندوق كل خانة، والصفوف بقت بنفس كلاس العميل */
 
 /* ===== v438 — أرقام الصفحات تحت قايمة «المناطق» ===== */
 .admin-pager {

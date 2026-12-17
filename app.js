@@ -3738,10 +3738,9 @@ function dishFormHtml(satMode, installMode) {
     <label class="field"><span class="field-label">ترددك كام</span>
       <input type="text" inputmode="numeric" data-field="frequency" placeholder="مثال: 12700">
     </label>`;
-  const detailsLabel = installMode ? 'اكتب أي تفاصيل تفيد الفني قبل ما يجي للتركيب' : 'اكتب أي تفاصيل تفيد الفني';
-  const detailsPh = installMode
-    ? 'مثال: البيت كام دور والتركيب في البلكونه ولا على السطح'
-    : 'مثال: البيت كام دور، والطبق راكب في البلكونة ولا على السطح';
+  // v508 — اللابل «تفاصيل اضافية»، والهينت جوه الحقل «اكتب أي تفاصيل تفيد الفني»
+  const detailsLabel = 'تفاصيل اضافية';
+  const detailsPh = 'اكتب أي تفاصيل تفيد الفني';
   const suppliesBlock = installMode ? `
     <label class="field"><span class="field-label">محتاج بضاعة</span>
       <input type="text" data-field="materials" placeholder="مثال: ريسيفر طبق 70 سلك 50 عدسة">
@@ -3777,6 +3776,8 @@ ${suppliesBlock}
 
 // أسماء أوضح لبعض الخانات — زي الأبلكيشن القديم
 const FIELD_LABEL_OVERRIDE = {
+  // v508 — خانة «تفاصيل» بقت «تفاصيل اضافية» في كل الأقسام
+  details: 'تفاصيل اضافية',
   size: 'حجم الشاشة (بوصة)',
   brand: 'ماركة الشاشة',
   mount: 'الشاشة هتتركب على؟',
@@ -3836,7 +3837,9 @@ function chipFieldHtml(field, two) {
 function plainFieldHtml(field) {
   const key = field.field_key;
   const req = field.is_required ? ' required' : '';
-  const ph = field.placeholder ? ` placeholder="${esc(field.placeholder)}"` : '';
+  // v508 — هينت خانة «تفاصيل اضافية» عند العميل
+  const phText = key === 'details' ? 'اكتب أي تفاصيل تفيد الفني' : field.placeholder;
+  const ph = phText ? ` placeholder="${esc(phText)}"` : '';
   const label = `<p class="block-title">${esc(fieldTitle(field))}${field.is_required ? ' *' : ''}</p>`;
 
   if (field.field_type === 'textarea') {
@@ -4704,7 +4707,7 @@ const FIELD_LABELS = {
   network_name: 'اسم الشبكة',
   problem: 'المشكلة',
   frequency: 'التردد',
-  details: 'تفاصيل',
+  details: 'تفاصيل اضافية',
   materials: 'محتاج بضاعة',
   size: 'الحجم',
   brand: 'الماركة',
@@ -4991,8 +4994,10 @@ function techOrderDetailHtml(order) {
   // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
   // v422 — عنوان الصفحة «تفاصيل الطلب» بس، فشلت عنوان «بيانات الطلب» من الكارت
   // v435 — كل خانات البيانات جوه مربع واحد كبير بدل صندوق لكل خانة
-  return `<article class="card tech-detail-card">
-  <div class="tech-detail-rows">${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}</div>
+  // v509 — نفس شكل شاشة العميل بالحرف: كارت كبير بعنوان «تفاصيل الطلب»، وجواه كل خانة في مربع 3D لوحدها
+  return `<article class="card">
+  <p class="detail-block-head">تفاصيل الطلب</p>
+  ${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
   ${detailPhotosHtml(order)}
   <div class="tech-detail-offer">
     ${offerMineHtml(order, mine)}
@@ -5278,7 +5283,7 @@ function techJobDetailHtml(order, customer) {
       ${statusBadge(order.status)}
     </div>
     ${rateBox}
-    <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
+    ${stepRowsHtml(rows, 'step-list-boxed')}
     ${detailPhotosHtml(order)}
     ${String(order.status) === 'done' ? timelineHtml(order) : ''}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
