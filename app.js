@@ -6783,6 +6783,28 @@ function wireEvents() {
   document.querySelectorAll('[data-home-back]').forEach((btn) => {
     btn.addEventListener('click', () => showHomePart('home'));
   });
+
+  // v441 — صوت ضغطة خفيف على كروت الصفحة الرئيسية بس.
+  // عنصر Audio واحد بيتعاد استخدامه، وأي رفض من المتصفح بيتجاهل بهدوء من غير ما يعطّل الضغطة.
+  let clickSound = null;
+  function playClickSound() {
+    try {
+      if (!clickSound) {
+        clickSound = new Audio('click.mp3?v=442');
+        clickSound.preload = 'auto';
+        clickSound.volume = 0.6;
+      }
+      clickSound.currentTime = 0;
+      const playing = clickSound.play();
+      if (playing && typeof playing.catch === 'function') playing.catch(() => {});
+    } catch (e) { /* الصوت مش أساسي — أي خطأ يتجاهل */ }
+  }
+  document.addEventListener('click', (event) => {
+    const homeView = document.getElementById('home-view');
+    if (!homeView || homeView.classList.contains('hidden')) return;
+    if (!event.target.closest || !event.target.closest('#home-view .home-card')) return;
+    playClickSound();
+  }, true);
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.nav;
