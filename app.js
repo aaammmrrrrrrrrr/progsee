@@ -6647,7 +6647,7 @@ function wireEvents() {
   $('#btn-admin-area-add').addEventListener('click', adminAddArea);
   $('#admin-area-gov').addEventListener('change', (e) => {
     adminAreaGov = e.target.value;
-    adminAreaPage = 1;
+    adminPages.areas = 1;
     renderAdminAreas();
   });
   $('#admin-orders-search').addEventListener('input', (e) => {
@@ -6783,114 +6783,6 @@ function wireEvents() {
   document.querySelectorAll('[data-home-back]').forEach((btn) => {
     btn.addEventListener('click', () => showHomePart('home'));
   });
-
-  // v450 — صوت ضغطة واحد على أي عنصر تفاعلي في التطبيق.
-  // الملف بيتحمّل ويتفك من أول ما التطبيق يفتح، فالصوت بيبدأ مع أول ضغطة نفسها من غير تأخير.
-  const CLICK_SRC = 'click.mp3?v=450';
-  let clickBuffer = null;
-  let clickAudio = null;
-  let clickCtx = null;
-  function clickContext() {
-    if (clickCtx) return clickCtx;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    try { clickCtx = new AC(); } catch (e) { clickCtx = null; }
-    return clickCtx;
-  }
-  function primeClickSound() {
-    try {
-      clickAudio = new Audio(CLICK_SRC);
-      clickAudio.preload = 'auto';
-      clickAudio.volume = 0.5;
-      clickAudio.load();
-    } catch (e) { clickAudio = null; }
-    const ctx = clickContext();
-    if (!ctx) return;
-    fetch(CLICK_SRC)
-      .then((res) => res.arrayBuffer())
-      .then((data) => new Promise((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
-      .then((decoded) => {
-        clickBuffer = decoded;
-        // v451 — جهّز الـgain والـsource من دلوقتي، فالضغطة بتعمل start() على نود جاهز بس
-        clickGain = ctx.createGain();
-        clickGain.gain.value = 0.5;
-        clickGain.connect(ctx.destination);
-        armClickSource();
-      })
-      .catch(() => {});
-  }
-  let clickGain = null;
-  let clickArmed = null;
-  function armClickSource() {
-    const ctx = clickCtx;
-    if (!ctx || !clickBuffer || !clickGain) return;
-    try {
-      const src = ctx.createBufferSource();
-      src.buffer = clickBuffer;
-      src.connect(clickGain);
-      clickArmed = src;
-    } catch (e) { clickArmed = null; }
-  }
-  function playClickSound() {
-    const ctx = clickCtx;
-    if (ctx && clickBuffer && clickArmed) {
-      try {
-        // أسرع مسار: النود جاهزة ومتوصّلة، بنعمل start() فورًا وبعدها بنصحّي الـcontext
-        const src = clickArmed;
-        clickArmed = null;
-        src.start(0);
-        if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
-        setTimeout(armClickSource, 0);
-        return;
-      } catch (e) { clickArmed = null; }
-    }
-    if (ctx && clickBuffer) {
-      try {
-        if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
-        const src = ctx.createBufferSource();
-        const gain = ctx.createGain();
-        gain.gain.value = 0.5;
-        src.buffer = clickBuffer;
-        src.connect(gain);
-        gain.connect(ctx.destination);
-        src.start(0);
-        return;
-      } catch (e) { /* ينزل على الـfallback */ }
-    }
-    try {
-      if (!clickAudio) {
-        clickAudio = new Audio(CLICK_SRC);
-        clickAudio.preload = 'auto';
-        clickAudio.volume = 0.5;
-      }
-      clickAudio.currentTime = 0;
-      const playing = clickAudio.play();
-      if (playing && typeof playing.catch === 'function') playing.catch(() => {});
-    } catch (e) { /* الصوت مش أساسي — أي خطأ يتجاهل */ }
-  }
-  primeClickSound();
-  const CLICK_TARGETS = 'button, a, [role="button"], .card, .chip, #bottom-nav [data-nav]';
-  function pressTarget(event) {
-    const target = event.target;
-    if (!target || !target.closest) return null;
-    // مش بنشغّل صوت وانت بتكتب جوه خانة نص
-    if (target.closest('input, textarea, [contenteditable="true"]')) return null;
-    return target.closest(CLICK_TARGETS);
-  }
-  // v451 — الصوت بيطلع على أول لحظة لمس (pointerdown/touchstart) مش على click،
-  // عشان الموبايل بيأخّر click لحد ما الإصبع يقوم وبعد أي شغل في الواجهة.
-  function onPressStart(event) {
-    const ctx = clickCtx;
-    if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
-    if (!pressTarget(event)) return;
-    playClickSound();
-  }
-  if (window.PointerEvent) {
-    document.addEventListener('pointerdown', onPressStart, true);
-  } else {
-    document.addEventListener('touchstart', onPressStart, { capture: true, passive: true });
-    document.addEventListener('mousedown', onPressStart, true);
-  }
 
 
   document.querySelectorAll('[data-nav]').forEach((btn) => {
@@ -7109,10 +7001,20 @@ document.addEventListener('keydown', (event) => {
       return;
     }
 
-    const areaPageBtn = event.target.closest('[data-admin-area-page]');
-    if (areaPageBtn) {
-      adminAreaPage = Number(areaPageBtn.dataset.adminAreaPage) || 1;
-      renderAdminAreas();
+    const pageBtn = event.target.closest('[data-admin-page]');
+    if (pageBtn) {
+      const wrap = pageBtn.closest('[data-admin-page-section]');
+      const section = wrap ? wrap.dataset.adminPageSection : 'areas';
+      const pages = Math.max(1, Math.ceil(adminItems(section).length / ADMIN_PAGE_SIZE));
+      const cur = adminPages[section] || 1;
+      const value = pageBtn.dataset.adminPage;
+      let next = cur;
+      if (value === 'prev') next = cur - 1;
+      else if (value === 'next') next = cur + 1;
+      else if (value === 'last') next = pages;
+      else next = Number(value) || 1;
+      adminPages[section] = Math.min(Math.max(1, next), pages);
+      adminRenderList(section);
       return;
     }
 
@@ -7453,7 +7355,7 @@ function adminRenderList(section) {
   const conf = ADMIN_LISTS[section];
   const box = $(conf.el);
   if (!box || !conf) return;
-  if (adminSel.section !== section) adminResetSel(section);
+  if (adminSel.section !== section) { adminPages[section] = 1; adminResetSel(section); }
   const items = adminItems(section);
   const picked = adminSel.ids.size;
   const toolbar = `<div class="admin-toolbar">
@@ -7462,14 +7364,14 @@ function adminRenderList(section) {
       <span class="admin-sel-count">محدد: ${picked}</span>
       <button class="btn btn-ghost btn-sm" data-admin-sel="delete" type="button"${picked ? '' : ' disabled'}>حذف</button>` : ''}
   </div>`;
-  // v438 — صفحة المناطق بتتقسم 100 في الصفحة، والباقي صفحات تحت القايمة
-  if (section === 'areas') {
-    const pages = Math.max(1, Math.ceil(items.length / ADMIN_AREAS_PER_PAGE));
-    const page = Math.min(Math.max(1, adminAreaPage), pages);
-    adminAreaPage = page;
-    const slice = items.slice((page - 1) * ADMIN_AREAS_PER_PAGE, page * ADMIN_AREAS_PER_PAGE);
+  // v453 — أي قايمة في القايمة المقسّمة بتتعرض 100 في الصفحة، وشريط الصفحات تحت
+  if (ADMIN_PAGED.indexOf(section) !== -1) {
+    const pages = Math.max(1, Math.ceil(items.length / ADMIN_PAGE_SIZE));
+    const page = Math.min(Math.max(1, adminPages[section] || 1), pages);
+    adminPages[section] = page;
+    const slice = items.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE);
     box.innerHTML = toolbar + (items.length
-      ? `<div class="admin-list">${slice.map((item) => adminRowHtml(section, item)).join('')}</div>${adminAreaPagerHtml(page, pages, items.length)}`
+      ? `<div class="admin-list">${slice.map((item) => adminRowHtml(section, item)).join('')}</div>${adminPagerHtml(section, page, pages, items.length, conf.one)}`
       : '<div class="empty">مفيش حاجة هنا.</div>');
     return;
   }
@@ -7478,14 +7380,27 @@ function adminRenderList(section) {
     : '<div class="empty">مفيش حاجة هنا.</div>');
 }
 
-// v438 — أرقام الصفحات تحت قايمة المناطق
-function adminAreaPagerHtml(page, pages, total) {
+// v453 — شريط صفحات موحّد: السابق (يمين) ← الأرقام ← التالي ← النهاية
+function adminPagerHtml(section, page, pages, total, one) {
   if (pages <= 1) return '';
+  // v454 — أرقام الصفحات في نافذة من 5 أرقام بتتحرك مع الصفحة الحالية
   const nums = [];
-  for (let i = 1; i <= pages; i += 1) nums.push(i);
-  return `<div class="admin-pager">
-    <span class="admin-pager-info">${total} منطقة · صفحة ${page} من ${pages}</span>
-    <div class="admin-pager-btns">${nums.map((n) => `<button class="btn btn-sm ${n === page ? 'btn-primary' : 'btn-quiet'}" data-admin-area-page="${n}" type="button">${n}</button>`).join('')}</div>
+  const win = 5;
+  let from = pages <= win ? 1 : Math.min(Math.max(1, page - Math.floor(win / 2)), pages - win + 1);
+  const to = Math.min(pages, from + win - 1);
+  for (let i = from; i <= to; i += 1) {
+    nums.push(`<button class="btn btn-sm ${i === page ? 'btn-primary' : 'btn-quiet'}" data-admin-page="${i}" type="button">${i}</button>`);
+  }
+  const atFirst = page <= 1;
+  const atLast = page >= pages;
+  return `<div class="admin-pager" data-admin-page-section="${esc(section)}">
+    <span class="admin-pager-info">${total} ${esc(one)} · صفحة ${page} من ${pages}</span>
+    <div class="admin-pager-btns">
+      <button class="btn btn-sm btn-quiet admin-pg-arrow" data-admin-page="prev" type="button" aria-label="السابق" title="السابق"${atFirst ? ' disabled aria-disabled="true"' : ''}>›</button>
+      ${nums.join('')}
+      <button class="btn btn-sm btn-quiet admin-pg-arrow" data-admin-page="next" type="button" aria-label="التالي" title="التالي"${atLast ? ' disabled aria-disabled="true"' : ''}>‹</button>
+      <button class="btn btn-sm btn-quiet admin-pg-arrow admin-pg-double" data-admin-page="last" type="button" aria-label="النهاية" title="النهاية"${atLast ? ' disabled aria-disabled="true"' : ''}>‹‹</button>
+    </div>
   </div>`;
 }
 
@@ -8029,12 +7944,13 @@ async function adminSendReply(id, button) {
 
 let adminAreas = [];
 let adminAreaGov = '';
-// v438 — المناطق بتتعرض كلها في صفحة واحدة مقسّمة: 100 منطقة في الصفحة
-let adminAreaPage = 1;
-const ADMIN_AREAS_PER_PAGE = 100;
+// v453 — صفحات لكل قايمة في الأدمن: 100 صف في الصفحة
+const ADMIN_PAGE_SIZE = 100;
+const ADMIN_PAGED = ['orders', 'customers', 'technicians', 'areas'];
+const adminPages = { orders: 1, customers: 1, technicians: 1, areas: 1 };
 
 async function openAdminAreas() {
-  adminAreaPage = 1;
+  adminPages.areas = 1;
   adminShow('admin-areas');
   await loadAdminAreas();
 }
