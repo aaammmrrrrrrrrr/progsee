@@ -250,11 +250,7 @@ function isBackDead() {
   const cv = document.getElementById('customer-view');
   const dv = document.getElementById('dash-view');
   if (cv && !cv.classList.contains('hidden') && dv && !dv.classList.contains('hidden')) return true;
-  // v467 — الشريط ظاهر دايمًا، فالجذر بقى أول خطوة في السجل مش ظهور الشريط
-  const tv = document.getElementById('technician-view');
-  const techDetail = document.getElementById('tech-order-detail-view');
-  const techDetailOpen = !!(techDetail && !techDetail.classList.contains('hidden'));
-  if (tv && !tv.classList.contains('hidden') && !techDetailOpen && navHistory.length <= 1) return true;
+  // v470 — «رجوع» مبقاش بيقفل في شاشة الفني: لو مفيش خطوة قبلها بيرجع للرئيسية (navBack)
   // آخر خطوة في وضع العميل: مفيش شاشة ورا (الفل لو مفتوح ليه رجوع لوحده)
   const flowEl = document.getElementById('order-flow');
   const flowOpen = !!(flowEl && !flowEl.classList.contains('hidden'));
@@ -4831,7 +4827,6 @@ function openOrderCard(order, orderNo) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
-    ${custRateChipHtml(order.customer_id)}
   </article>`;
 }
 
@@ -4967,6 +4962,10 @@ function renderTechOrderDetail() {
     : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
   box.innerHTML = html;
   wireTechRateBox();
+  // v472 — تقييم العميل بيتحمّل في صفحة التفاصيل بس (مفيش استعلام في القوايم)
+  if (box.querySelector('[data-cust-rate]') && order && order.customer_id) {
+    loadCustomerRatings([order.customer_id]).catch(() => {});
+  }
 }
 
 // رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
@@ -4994,7 +4993,6 @@ function jobCard(order, customer, orderNo) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
-    ${custRateChipHtml(order.customer_id)}
   </article>`;
 }
 
@@ -5105,6 +5103,7 @@ function techJobDetailHtml(order, customer) {
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
+    ${custRateChipHtml(order.customer_id)}
     ${rateBox}
     <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
     ${detailPhotosHtml(order)}
@@ -5157,7 +5156,6 @@ async function loadOpenOrders() {
   const fresh = (data || []).filter((order) => !techOffers[order.id]);
   techOpenOrdersCache = fresh;
   paintOpenOrders(fresh);
-  loadCustomerRatings(fresh.map((o) => o.customer_id)).catch(() => {});
 }
 
 function paintOpenOrders(data) {
@@ -5225,7 +5223,6 @@ function myOfferCard(order, state) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
-    ${custRateChipHtml(order.customer_id)}
     <div class="my-offer-state is-${esc(state.key)}">${esc(state.label)}</div>
   </article>`;
 }
@@ -5271,7 +5268,6 @@ async function loadMyOffers() {
     return { offer, order, state: offerStateFor(offer, order) };
   });
   paintMyOffers(myOffersCache);
-  loadCustomerRatings(myOffersCache.map((x) => x.order && x.order.customer_id)).catch(() => {});
 }
 
 function paintMyOffers(rows) {
@@ -5556,8 +5552,6 @@ function paintMyJobs(activeRows, doneRows) {
     : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
   // v437 — نقطة القبول/الرفض على كروت «قيد التنفيذ»
   paintTechSignalDots();
-  // v469 — تقييم العميل على كروت «قيد التنفيذ» و«تم التنفيذ»
-  loadCustomerRatings([...activeRows, ...doneRows].map((o) => o.customer_id)).catch(() => {});
 }
 
 async function loadMyJobs() {

@@ -3330,7 +3330,6 @@ html:not(.dark) .nav-btn .nav-ico svg {
 
 /* =====================  v270 — «رجوع» مطفي بس في الرئيسية للعميل والرئيسية للفني (كل قاعدة مربوطة بالـview بتاعها)  ===================== */
 body:has(#customer-view:not(.hidden)):has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
-body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
 #bottom-nav .nav-btn[data-nav="back"].is-off {
   opacity: .35 !important;
   filter: grayscale(1) !important;
@@ -3338,7 +3337,6 @@ body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bot
   cursor: default !important;
 }
 body:has(#customer-view:not(.hidden)):has(#dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
-body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
 #bottom-nav .nav-btn[data-nav="back"].is-off .nav-ico {
   box-shadow: none !important;
 }
@@ -3381,15 +3379,14 @@ body:has(#technician-view:not(.hidden)):has(#tech-orders-menu:not(.hidden)) #bot
   line-height: 1;
   color: #0a4fd0 !important;
 }
-body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"],
-body:has(#technician-view:not(.hidden) #tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] {
+/* v470 — قاعدة الفني اتشالت: شريط الطلبات بقى ظاهر دايمًا فكانت بتطفي «رجوع» في كل القوايم */
+body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] {
   opacity: .35 !important;
   filter: grayscale(1) !important;
   pointer-events: none !important;
   cursor: default !important;
 }
-body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico,
-body:has(#technician-view:not(.hidden) #tech-orders-menu:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
+body:has(#customer-view:not(.hidden) #dash-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"] .nav-ico {
   box-shadow: none !important;
 }
 
@@ -5688,3 +5685,12 @@ html.dark .cust-rate-count { color: #9fb0c9; }
 .cust-rate-new { color: #8a90a3; font-weight: 600; }
 html.dark .cust-rate-new { color: #8fa2bd; }
 .cust-rate-chip.hidden { display: none; }
+
+/* =====================  v470 — «رجوع» شغال وواضح في كل شاشات الفني  ===================== */
+/* v270 كان بيطفي «رجوع» لما شريط الطلبات ظاهر؛ من v467 الشريط بقى ظاهر دايمًا فالقاعدة دي بقت تطفيه في كل القوايم. اتشالت. */
+body:has(#technician-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"]:not(.is-off) {
+  opacity: 1 !important;
+  filter: none !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+}
