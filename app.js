@@ -416,9 +416,10 @@ function navBack() {
   if (isTechScreen()) {
     const menu = document.getElementById('tech-orders-menu');
     if (menu && menu.classList.contains('hidden')) { showTechMenu(); return; }
+    // v485 — كان بيفتح داشبورد العميل («طلب جديد / طلباتي») وهو في وضع الفني
     showView('customer-view');
-    showHomePart('dash');
-    resetNav('dash');
+    showHomePart('home');
+    resetNav('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
@@ -2463,9 +2464,10 @@ function onOrderOpen(event) {
 let customerOrdersPage = 1;
 
 function paintCustomerOrders(data) {
+  // v484 — العدادات بتتحدث قبل أي رسم، حتى لو صندوق القايمة مش موجود في الشاشة
+  updateDashCounts(data);
   const box = $('#customer-orders');
   if (!box) return;
-  updateDashCounts(data);
   const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
   // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
   const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
@@ -2518,10 +2520,13 @@ async function loadCustomerOrders() {
 
   if (error) {
     box.innerHTML = '';
+    // v484 — فشل التحميل ميصفرّش العدادات: بنعدّ من آخر قايمة معروفة
+    updateDashCounts(customerOrders || []);
     toast(mapError(error), 'error');
     return;
   }
   customerOrders = data;
+  updateDashCounts(customerOrders);
   // الأربع طلبات اللي كانوا ورا بعض بقوا متوازيين (طلب واحد زمن بدل أربعة).
   const ids = data.map((o) => o.id);
   await Promise.all([
@@ -2561,15 +2566,26 @@ async function loadTechRatingsToCustomer(orders) {
 let customerOrderNames = {};
 let ordersFilter = '';
 
+// v484 — حالة الطلب بتتنضّف قبل المقارنة (مسافات/حروف كبيرة) عشان أي قيمة غريبة
+// متخليش العدادات تطلع صفر والطلب ظاهر في القايمة.
+function orderStatusKey(order) {
+  return String((order && order.status) || '').trim().toLowerCase();
+}
+
+// v484 — الطلب اللي اتقبل عرضه بقى «قيد التنفيذ» (زي شريط الخطوات)، مش «بانتظار التنفيذ».
+// العدادات والقايمة بيقروا من نفس الدالة دي، فمستحيل يختلفوا.
 function matchesOrdersFilter(order, filter) {
-  if (filter === 'open') return order.status === 'open' || order.status === 'accepted';
-  if (filter === 'active') return order.status === 'in_progress';
-  if (filter === 'done') return order.status === 'done';
+  const s = orderStatusKey(order);
+  if (filter === 'open') return s === 'open';
+  if (filter === 'active') return s === 'accepted' || s === 'in_progress';
+  if (filter === 'done') return s === 'done';
   return true;
 }
 
 function updateDashCounts(list) {
-  const count = (fn) => list.filter(fn).length;
+  // v484 — لو مفيش قايمة متبعتة، بنعدّ من نفس اللي القايمة بتعرضه (customerOrders)
+  const source = Array.isArray(list) ? list : (customerOrders || []);
+  const count = (fn) => source.filter(fn).length;
   const set = (id, value) => {
     const el = document.getElementById(id);
     if (el) el.textContent = String(value);
@@ -2963,7 +2979,23 @@ function padForNav() {
 window.addEventListener('resize', padForNav);
 window.addEventListener('orientationchange', padForNav);
 
+// v485 — وضع الفني مالوش شاشات عميل: لا «طلب جديد» ولا «طلباتي» ولا قايمة الطلبات
+function isTechMode() {
+  return currentMode() === 'technician';
+}
+
+function hideCustomerOrderScreens() {
+  if (!isTechMode()) return;
+  ['dash-view', 'orders-view'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+}
+
 function showHomePart(part) {
+  // v485 — وضع الفني: أي محاولة لفتح «طلب جديد/طلباتي» بترجع للرئيسية
+  if (isTechMode() && (part === 'dash' || part === 'orders')) part = 'home';
+  hideCustomerOrderScreens();
   // أي صفحة من الرئيسية بتقفل فلو الطلب لو كان مفتوح
   const flowEl = $('#order-flow');
   if (flowEl) flowEl.classList.add('hidden');
@@ -7078,11 +7110,17 @@ async function boot() {
   // التطبيق بيفتح دايماً على الرئيسية — شاشة الفني بتيجي بالدوس على كارت الفني
   // لو الدخول أصله على شاشة الفني، منرسمش رئيسية العميل في النص (كان بيحصل رفة).
   if (!enteringTech) {
-    showView('customer-view');
-    showHomePart('home');
-    refreshHomeCards();
+    // v485 — حساب فني بيفتح على شاشات الفني، مش على شاشة العميل
+    if (currentMode() === 'technician') {
+      openTechScreen();
+    } else {
+      showView('customer-view');
+      showHomePart('home');
+      refreshHomeCards();
+    }
   }
   loadCatalog().catch(() => {});
+  // v485 — في وضع الفني مفيش طلبات عميل خالص (رجوع عن v484)
   if (currentMode() !== 'technician') loadCustomerOrders().catch(() => {});
   askPushOnce().catch(() => {});
 
