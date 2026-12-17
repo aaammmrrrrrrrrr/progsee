@@ -5073,6 +5073,28 @@ function techMustRateOrderId() {
 }
 
 // تفاصيل الطلب في التابات التانية: نفس الكارت الكبير اللي كان في القايمة قبل v433
+// v480 — خانات الخدمة اللي اسمها اسم عميل أو موبايل/هاتف: مش بتتعرض في تفاصيل الطلب
+// (القيمة بتفضل متخزنة في الداتابيز زي ما هي، بنخبي العرض بس)
+const CONTACT_FIELD_KEYS = ['customer_name', 'name', 'customer_phone', 'phone', 'mobile', 'telephone', 'tel', 'whatsapp', 'whats', 'contact'];
+const CONTACT_FIELD_LABELS = ['اسم العميل', 'الاسم', 'اسم المستلم', 'رقم الموبايل', 'الموبايل', 'موبايل', 'رقم الهاتف', 'الهاتف', 'هاتف', 'رقم التليفون', 'التليفون', 'تليفون', 'رقم الواتس', 'واتساب'];
+
+function normFieldText(text) {
+  return String(text || '')
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function isContactAnswer(key) {
+  const rawKey = String(key || '').toLowerCase();
+  if (CONTACT_FIELD_KEYS.includes(rawKey)) return true;
+  const label = normFieldText(FIELD_LABELS[key] || key);
+  return CONTACT_FIELD_LABELS.some((name) => normFieldText(name) === label);
+}
+
 function techJobDetailHtml(order, customer) {
   const buttons = [];
   if (order.status === 'accepted') {
@@ -5096,7 +5118,9 @@ function techJobDetailHtml(order, customer) {
   rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
   const answers = order.answers || {};
   Object.entries(answers).forEach(([key, value]) => {
-    if (!value || key === 'photo') return;
+    // v479 — «صورة» مش خانة نصية
+    // v480 — خانات الاسم والموبايل بتاعة الخدمة مش بتتعرض (الاسم والرقم بقوا سطرين ثابتين فوق)
+    if (!value || key === 'photo' || isContactAnswer(key)) return;
     rows.push([FIELD_LABELS[key] || key, esc(String(value))]);
   });
   if (order.lat && order.lng) {
