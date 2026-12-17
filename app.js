@@ -2986,7 +2986,7 @@ function isTechMode() {
 
 function hideCustomerOrderScreens() {
   if (!isTechMode()) return;
-  ['dash-view', 'orders-view'].forEach((id) => {
+  ['dash-view', 'orders-view', 'spec-view', 'order-detail-view'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
   });
@@ -7471,6 +7471,12 @@ function wireEvents() {
       // الرئيسية تخرجك بره خالص لأول شاشة — ومن جوه لوحة الإدارة بتخرجك من اللوحة
       if (target === 'home') {
         if (adminActive) { exitAdminToHome(); return; }
+        // v486 — وضع الفني: «الرئيسية» بترجّعه لشاشات الفني، مش لشاشة العميل
+        if (isTechMode()) {
+          openTechScreen();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
         goHome();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
