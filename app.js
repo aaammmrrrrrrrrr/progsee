@@ -1944,11 +1944,21 @@ let offerLatestCache = {};
 
 async function loadOfferCounts(orderIds) {
   if (!orderIds || !orderIds.length) return {};
+  // v465 — بنقرا updated_at كمان: الفني لما يعدّل العرض ويعيد إرساله بيتغير updated_at
+  // بس، وcreated_at بيفضل زي ما هو، فالنقطة الحمرا مكانت بترجع تظهر تاني.
   let { data, error } = await supabase
     .from('order_offers')
-    .select('order_id, created_at')
+    .select('order_id, created_at, updated_at')
     .in('order_id', orderIds)
     .eq('status', 'pending');
+  if (error) {
+    // عمود updated_at لسه مش موجود؟ بنكمل بcreated_at زي الأول.
+    ({ data, error } = await supabase
+      .from('order_offers')
+      .select('order_id, created_at')
+      .in('order_id', orderIds)
+      .eq('status', 'pending'));
+  }
   if (error) {
     ({ data, error } = await supabase
       .from('order_offers')
@@ -1961,9 +1971,11 @@ async function loadOfferCounts(orderIds) {
   const latest = {};
   (data || []).forEach((row) => {
     out[row.order_id] = (out[row.order_id] || 0) + 1;
-    if (row.created_at) {
+    // آخر تعديل على العرض (أو وقت إنشائه لو updated_at مش موجود)
+    const at = row.updated_at || row.created_at;
+    if (at) {
       const cur = latest[row.order_id];
-      if (!cur || new Date(row.created_at) > new Date(cur)) latest[row.order_id] = row.created_at;
+      if (!cur || new Date(at) > new Date(cur)) latest[row.order_id] = at;
     }
   });
   offerCountsCache = out;
