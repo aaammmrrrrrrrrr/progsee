@@ -4868,7 +4868,9 @@ function techOrderDetailRows(order) {
 
 // محتوى صفحة «تفاصيل الطلب»: صف 3D لكل تفصيلة + عرض الفني وأزراره
 function techOrderDetailHtml(order) {
-  const mine = techOffers[order.id];
+  // v477 — عرض الفني ممكن يكون في كاش «عروضي» بس (الطلب خرج من «طلبات»)، فبنقراه من الاتنين
+  const fromOffers = (myOffersCache || []).find((row) => row.offer && row.offer.order_id === order.id);
+  const mine = (fromOffers ? fromOffers.offer : null) || techOffers[order.id];
   // طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
   // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
   // v422 — عنوان الصفحة «تفاصيل الطلب» بس، فشلت عنوان «بيانات الطلب» من الكارت
@@ -4903,17 +4905,24 @@ function hideTechOrderDetail() {
 
 // «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
 // v433 — الطلب ممكن يكون في «بانتظار التنفيذ» أو «قيد التنفيذ» أو «تم التنفيذ»
+// v477 — كل طلب شافه الفني (حتى اللي خرج من «طلبات» لأنه بعت عليه عرض) عشان تفاصيله تفتح من «عروضي»
+let techOrdersByIdCache = {};
+
 function techOrderById(id) {
   return (techOpenOrdersCache || []).find((o) => o.id === id)
     || (techActiveOrdersCache || []).find((o) => o.id === id)
     || (techDoneOrdersCache || []).find((o) => o.id === id)
+    || techOrdersByIdCache[id]
     || null;
 }
 
 function techOrderNoFor(id) {
   const list = (techOpenOrdersCache || []).some((o) => o.id === id) ? techOpenOrdersCache
     : ((techActiveOrdersCache || []).some((o) => o.id === id) ? techActiveOrdersCache : techDoneOrdersCache);
-  return openOrderNumbers(list || []).get(id) || '';
+  const fromList = openOrderNumbers(list || []).get(id);
+  if (fromList) return fromList;
+  const cached = techOrdersByIdCache[id];
+  return (cached && cached.order_no) ? cached.order_no : '';
 }
 
 function openTechOrderDetail(id) {
@@ -5151,6 +5160,7 @@ async function loadOpenOrders() {
     toast(mapError(error), 'error');
     return;
   }
+  (data || []).forEach((o) => { techOrdersByIdCache[o.id] = o; });
   await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id))]);
   // اللي بعتّ عليه عرض مش بيفضل في «طلبات جديدة»، مكانه «عروضي».
   const fresh = (data || []).filter((order) => !techOffers[order.id]);
@@ -5263,6 +5273,7 @@ async function loadMyOffers() {
     ordersRes = await supabase.from('orders').select(orderCols.replace('order_no, ', '')).in('id', orderIds);
   }
   const ordersById = new Map(((ordersRes.data) || []).map((o) => [o.id, o]));
+  ordersById.forEach((o, oid) => { techOrdersByIdCache[oid] = o; });
   myOffersCache = offers.map((offer) => {
     const order = ordersById.get(offer.order_id) || null;
     return { offer, order, state: offerStateFor(offer, order) };
@@ -5498,6 +5509,13 @@ async function saveOffer(orderId, button) {
     };
     const wasRejected = prevStatus === 'rejected';
     techOffers[orderId] = optimistic;
+    // v477 — كاش «عروضي» بيتحدّث فورًا كمان، عشان التفاصيل والقايمة يعرضوا نفس الحالة الجديدة
+    const offerRow = (myOffersCache || []).find((row) => row.offer && row.offer.order_id === orderId);
+    if (offerRow) {
+      offerRow.offer = { ...offerRow.offer, ...optimistic, pendingSync: false, status: 'pending', price, note: note || null, visit_date: sentVisit };
+      offerRow.state = offerStateFor(offerRow.offer, offerRow.order);
+      if (!document.getElementById('tech-my-offers').classList.contains('hidden')) paintMyOffers(myOffersCache);
+    }
     if (techDetailOrderId === orderId) renderTechOrderDetail();
     toast(wasRejected ? 'العرض الجديد اتبعت للعميل.' : (wasPending ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.'));
     // القايمة بتتحدث في الخلفية، مش في وش المستخدم.
