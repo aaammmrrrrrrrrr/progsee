@@ -5084,25 +5084,29 @@ function techJobDetailHtml(order, customer) {
   if (order.status === 'accepted') {
     buttons.push(`<button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
   }
-  // v421 — كل سطر في صفه، بنفس خانات «بيانات الطلب» اللي في صفحة التفاصيل
+  // v478 — الترتيب: رقم الطلب ← اسم العميل ← رقم الموبايل ← خانات الطلب ← اللوكيشن ←
+  // المحافظة والمدينة ← العنوان بالتفاصيل ← الوقت. (سطر «العميل» القديم اتشال)
   const addr = addressParts(order.address);
   const rows = [];
+  const custName = (customer && customer.full_name) || order.customer_name || 'عميل';
+  const custPhone = (customer && customer.phone) || '';
+  const orderNo = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
+  rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
+  rows.push(['اسم العميل', esc(custName)]);
+  rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
   const answers = order.answers || {};
   Object.entries(answers).forEach(([key, value]) => {
     if (!value || key === 'photo') return;
     rows.push([FIELD_LABELS[key] || key, esc(String(value))]);
   });
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
+  }
   if (addr.head) rows.push(['العنوان', esc(addr.head)]);
   if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
   if (order.time_from || order.time_to) {
     const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
-  }
-  if (order.lat && order.lng) {
-    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
-  }
-  if (customer) {
-    rows.push(['العميل', `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`]);
   }
   // v468 — تقييم العميل بقى أول حاجة في الكارت، وقيم العميل بعده
   const rateBox = String(order.status) === 'done' ? techRateBoxHtml(order) : '';
@@ -5112,11 +5116,10 @@ function techJobDetailHtml(order, customer) {
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
-    ${custRateChipHtml(order.customer_id)}
     ${rateBox}
     <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
     ${detailPhotosHtml(order)}
-    ${timelineHtml(order)}
+    ${String(order.status) === 'done' ? timelineHtml(order) : ''}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
   </article>`;
 }
