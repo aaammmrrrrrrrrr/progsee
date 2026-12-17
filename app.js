@@ -750,6 +750,159 @@ function photosHtml(order) {
   )).join('')}</div>`;
 }
 
+// v456 — صور الطلب في صفحة التفاصيل: كارت كبير + صف مصغّرات + عارض ملء الشاشة (بدون أي مكتبة)
+const orderPhotoSets = new Map();
+
+function detailPhotosHtml(order) {
+  const urls = (order.order_photos || []).map((p) => photoUrls.get(p.path)).filter(Boolean);
+  if (!urls.length) return '';
+  orderPhotoSets.set(String(order.id), urls);
+  const thumbs = urls.length > 1
+    ? `<div class="order-photo-thumbs">${urls.map((u, i) => `
+        <button class="order-photo-thumb${i === 0 ? ' is-on' : ''}" type="button" data-photo-order="${esc(order.id)}" data-photo-index="${i}" aria-label="صورة ${i + 1}">
+          <img src="${esc(u)}" alt="" loading="lazy">
+        </button>`).join('')}</div>`
+    : '';
+  return `<div class="order-photo-card">
+    <button class="order-photo-main" type="button" data-photo-order="${esc(order.id)}" data-photo-index="0" aria-label="افتح صورة الطلب">
+      <img src="${esc(urls[0])}" alt="صورة الطلب" loading="lazy">
+    </button>
+    ${thumbs}
+  </div>`;
+}
+
+const photoViewer = { el: null, img: null, count: null, stage: null, urls: [], index: 0,
+  scale: 1, tx: 0, ty: 0, tx0: 0, ty0: 0, pointers: new Map(), startX: 0, startY: 0,
+  startDist: 0, startScale: 1, lastTap: 0 };
+
+function applyPhotoTransform() {
+  const v = photoViewer;
+  if (v.img) v.img.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.scale})`;
+}
+
+function setPhotoZoom(next) {
+  const v = photoViewer;
+  v.scale = Math.min(4, Math.max(1, next));
+  if (v.scale === 1) { v.tx = 0; v.ty = 0; }
+  applyPhotoTransform();
+}
+
+function photoPinchDistance() {
+  const pts = [...photoViewer.pointers.values()];
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
+
+function photoViewerShow(index) {
+  const v = photoViewer;
+  if (!v.el || !v.urls.length) return;
+  v.index = (index + v.urls.length) % v.urls.length;
+  v.scale = 1; v.tx = 0; v.ty = 0;
+  v.img.src = v.urls[v.index];
+  applyPhotoTransform();
+  v.count.textContent = v.urls.length > 1 ? `${v.index + 1} / ${v.urls.length}` : '';
+}
+
+function photoViewerStageHandlers() {
+  const v = photoViewer;
+  v.stage.addEventListener('pointerdown', (e) => {
+    v.stage.setPointerCapture(e.pointerId);
+    v.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (v.pointers.size === 1) {
+      v.startX = e.clientX; v.startY = e.clientY; v.tx0 = v.tx; v.ty0 = v.ty;
+    } else if (v.pointers.size === 2) {
+      v.startDist = photoPinchDistance();
+      v.startScale = v.scale;
+    }
+  });
+  v.stage.addEventListener('pointermove', (e) => {
+    if (!v.pointers.has(e.pointerId)) return;
+    v.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (v.pointers.size === 2) {
+      const d = photoPinchDistance();
+      if (v.startDist > 0) setPhotoZoom(v.startScale * (d / v.startDist));
+      return;
+    }
+    if (v.scale > 1) {
+      v.tx = v.tx0 + (e.clientX - v.startX);
+      v.ty = v.ty0 + (e.clientY - v.startY);
+      applyPhotoTransform();
+    }
+  });
+  const end = (e) => {
+    const wasOne = v.pointers.size === 1;
+    v.pointers.delete(e.pointerId);
+    if (!v.pointers.size) v.startDist = 0;
+    if (!wasOne) return;
+    const dx = e.clientX - v.startX;
+    const dy = e.clientY - v.startY;
+    if (v.scale === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
+      photoViewerShow(v.index + (dx < 0 ? 1 : -1));
+      return;
+    }
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      const now = Date.now();
+      if (now - v.lastTap < 320) { setPhotoZoom(v.scale > 1 ? 1 : 2.5); v.lastTap = 0; }
+      else v.lastTap = now;
+    }
+  };
+  v.stage.addEventListener('pointerup', end);
+  v.stage.addEventListener('pointercancel', end);
+}
+
+function photoViewerBuild() {
+  const v = photoViewer;
+  if (v.el) return v.el;
+  const wrap = document.createElement('div');
+  wrap.id = 'photo-viewer';
+  wrap.className = 'photo-viewer hidden';
+  wrap.innerHTML = `<button class="photo-viewer-close" type="button" aria-label="قفل">✕</button>
+    <div class="photo-viewer-stage"><img class="photo-viewer-img" alt="صورة الطلب"></div>
+    <p class="photo-viewer-count"></p>`;
+  document.body.appendChild(wrap);
+  v.el = wrap;
+  v.img = wrap.querySelector('.photo-viewer-img');
+  v.count = wrap.querySelector('.photo-viewer-count');
+  v.stage = wrap.querySelector('.photo-viewer-stage');
+  wrap.querySelector('.photo-viewer-close').addEventListener('click', closePhotoViewer);
+  v.stage.addEventListener('click', (e) => { if (e.target === v.stage) closePhotoViewer(); });
+  photoViewerStageHandlers();
+  return wrap;
+}
+
+function openPhotoViewer(orderId, index) {
+  const urls = orderPhotoSets.get(String(orderId)) || [];
+  if (!urls.length) return;
+  photoViewerBuild();
+  photoViewer.urls = urls;
+  photoViewer.el.classList.remove('hidden');
+  document.body.classList.add('photo-open');
+  photoViewerShow(Number(index) || 0);
+}
+
+function closePhotoViewer() {
+  const v = photoViewer;
+  if (!v.el) return;
+  v.el.classList.add('hidden');
+  v.urls = [];
+  v.pointers.clear();
+  v.scale = 1; v.tx = 0; v.ty = 0;
+  document.body.classList.remove('photo-open');
+}
+
+document.addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-photo-order]');
+  if (!btn) return;
+  event.preventDefault();
+  openPhotoViewer(btn.dataset.photoOrder, btn.dataset.photoIndex);
+});
+document.addEventListener('keydown', (event) => {
+  if (!photoViewer.el || photoViewer.el.classList.contains('hidden')) return;
+  if (event.key === 'Escape') closePhotoViewer();
+  else if (event.key === 'ArrowLeft') photoViewerShow(photoViewer.index + 1);
+  else if (event.key === 'ArrowRight') photoViewerShow(photoViewer.index - 1);
+});
+
 async function loadProfileNames(ids) {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return {};
@@ -1731,7 +1884,7 @@ function orderFieldsCardHtml(order) {
       ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
       <p class="detail-block-head">تفاصيل الطلب</p>
       ${stepRowsHtml(customerOrderDetailRows(order), 'step-list-boxed')}
-      ${photosHtml(order)}
+      ${detailPhotosHtml(order)}
       ${canCancel ? `<div class="card-actions"><button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">إلغاء الطلب</button></div>` : ''}
     </article>
   </div>`;
@@ -2195,6 +2348,8 @@ function onOrderOpen(event) {
   openOrderDetail(btn.dataset.orderOpen);
 }
 
+let customerOrdersPage = 1;
+
 function paintCustomerOrders(data) {
   const box = $('#customer-orders');
   if (!box) return;
@@ -2203,8 +2358,13 @@ function paintCustomerOrders(data) {
   // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
   const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const numbers = new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
+  // v455 — نفس شريط الصفحات بتاع الأدمن: 100 طلب في الصفحة
+  const pages = Math.max(1, Math.ceil(shown.length / ADMIN_PAGE_SIZE));
+  const page = Math.min(Math.max(1, customerOrdersPage), pages);
+  customerOrdersPage = page;
+  const pageRows = shown.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE);
   box.innerHTML = shown.length
-    ? shown.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('')
+    ? pageRows.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('') + pagerHtml('cust-orders', page, pages, shown.length, 'طلب')
     : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
   // نقط العروض الجديدة على الكروت والخانات
   newOfferOrderIds = computeNewOffers(offerLatestCache);
@@ -4579,7 +4739,7 @@ function techOrderDetailHtml(order) {
   // v435 — كل خانات البيانات جوه مربع واحد كبير بدل صندوق لكل خانة
   return `<article class="card tech-detail-card">
   <div class="tech-detail-rows">${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}</div>
-  ${photosHtml(order)}
+  ${detailPhotosHtml(order)}
   <div class="tech-detail-offer">
     ${offerMineHtml(order, mine)}
     ${mine && mine.status !== 'withdrawn'
@@ -4742,7 +4902,7 @@ function techJobDetailHtml(order, customer) {
       ${statusBadge(order.status)}
     </div>
     <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
-    ${photosHtml(order)}
+    ${detailPhotosHtml(order)}
     ${timelineHtml(order)}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
   </article>`;
@@ -6731,6 +6891,7 @@ function wireEvents() {
   document.querySelectorAll('[data-dash-orders]').forEach((row) => {
     row.addEventListener('click', () => {
       ordersFilter = row.dataset.dashOrders || '';
+      customerOrdersPage = 1;
       showHomePart('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -6739,6 +6900,7 @@ function wireEvents() {
   document.querySelectorAll('[data-cust-tab]').forEach((row) => {
     row.addEventListener('click', () => {
       ordersFilter = row.dataset.custTab || '';
+      customerOrdersPage = 1;
       showHomePart('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -6747,6 +6909,7 @@ function wireEvents() {
   const ordersAll = $('#orders-all');
   if (ordersAll) ordersAll.addEventListener('click', () => {
     ordersFilter = '';
+    customerOrdersPage = 1;
     showHomePart('orders');
   });
 
@@ -7001,19 +7164,29 @@ document.addEventListener('keydown', (event) => {
       return;
     }
 
-    const pageBtn = event.target.closest('[data-admin-page]');
+    const pageBtn = event.target.closest('[data-page]');
     if (pageBtn) {
-      const wrap = pageBtn.closest('[data-admin-page-section]');
-      const section = wrap ? wrap.dataset.adminPageSection : 'areas';
+      const wrap = pageBtn.closest('[data-page-key]');
+      const key = wrap ? wrap.dataset.pageKey : 'admin:areas';
+      const value = pageBtn.dataset.page;
+      const step = (cur, pages) => {
+        let next = cur;
+        if (value === 'prev') next = cur - 1;
+        else if (value === 'next') next = cur + 1;
+        else if (value === 'last') next = pages;
+        else next = Number(value) || 1;
+        return Math.min(Math.max(1, next), pages);
+      };
+      if (key === 'cust-orders') {
+        const shown = ordersFilter ? (customerOrders || []).filter((o) => matchesOrdersFilter(o, ordersFilter)) : (customerOrders || []);
+        const pages = Math.max(1, Math.ceil(shown.length / ADMIN_PAGE_SIZE));
+        customerOrdersPage = step(customerOrdersPage, pages);
+        paintCustomerOrders(customerOrders);
+        return;
+      }
+      const section = key.indexOf('admin:') === 0 ? key.slice(6) : 'areas';
       const pages = Math.max(1, Math.ceil(adminItems(section).length / ADMIN_PAGE_SIZE));
-      const cur = adminPages[section] || 1;
-      const value = pageBtn.dataset.adminPage;
-      let next = cur;
-      if (value === 'prev') next = cur - 1;
-      else if (value === 'next') next = cur + 1;
-      else if (value === 'last') next = pages;
-      else next = Number(value) || 1;
-      adminPages[section] = Math.min(Math.max(1, next), pages);
+      adminPages[section] = step(adminPages[section] || 1, pages);
       adminRenderList(section);
       return;
     }
@@ -7371,7 +7544,7 @@ function adminRenderList(section) {
     adminPages[section] = page;
     const slice = items.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE);
     box.innerHTML = toolbar + (items.length
-      ? `<div class="admin-list">${slice.map((item) => adminRowHtml(section, item)).join('')}</div>${adminPagerHtml(section, page, pages, items.length, conf.one)}`
+      ? `<div class="admin-list">${slice.map((item) => adminRowHtml(section, item)).join('')}</div>${pagerHtml('admin:' + section, page, pages, items.length, conf.one)}`
       : '<div class="empty">مفيش حاجة هنا.</div>');
     return;
   }
@@ -7381,7 +7554,8 @@ function adminRenderList(section) {
 }
 
 // v453 — شريط صفحات موحّد: السابق (يمين) ← الأرقام ← التالي ← النهاية
-function adminPagerHtml(section, page, pages, total, one) {
+// v455 — نفس الشريط بقى بيتستخدم في قوايم العميل كمان (key = 'cust-orders')
+function pagerHtml(key, page, pages, total, one) {
   if (pages <= 1) return '';
   // v454 — أرقام الصفحات في نافذة من 5 أرقام بتتحرك مع الصفحة الحالية
   const nums = [];
@@ -7389,17 +7563,17 @@ function adminPagerHtml(section, page, pages, total, one) {
   let from = pages <= win ? 1 : Math.min(Math.max(1, page - Math.floor(win / 2)), pages - win + 1);
   const to = Math.min(pages, from + win - 1);
   for (let i = from; i <= to; i += 1) {
-    nums.push(`<button class="btn btn-sm ${i === page ? 'btn-primary' : 'btn-quiet'}" data-admin-page="${i}" type="button">${i}</button>`);
+    nums.push(`<button class="btn btn-sm ${i === page ? 'btn-primary' : 'btn-quiet'}" data-page="${i}" type="button">${i}</button>`);
   }
   const atFirst = page <= 1;
   const atLast = page >= pages;
-  return `<div class="admin-pager" data-admin-page-section="${esc(section)}">
+  return `<div class="admin-pager" data-page-key="${esc(key)}">
     <span class="admin-pager-info">${total} ${esc(one)} · صفحة ${page} من ${pages}</span>
     <div class="admin-pager-btns">
-      <button class="btn btn-sm btn-quiet admin-pg-arrow" data-admin-page="prev" type="button" aria-label="السابق" title="السابق"${atFirst ? ' disabled aria-disabled="true"' : ''}>›</button>
+      <button class="btn btn-sm btn-quiet admin-pg-arrow" data-page="prev" type="button" aria-label="السابق" title="السابق"${atFirst ? ' disabled aria-disabled="true"' : ''}>›</button>
       ${nums.join('')}
-      <button class="btn btn-sm btn-quiet admin-pg-arrow" data-admin-page="next" type="button" aria-label="التالي" title="التالي"${atLast ? ' disabled aria-disabled="true"' : ''}>‹</button>
-      <button class="btn btn-sm btn-quiet admin-pg-arrow admin-pg-double" data-admin-page="last" type="button" aria-label="النهاية" title="النهاية"${atLast ? ' disabled aria-disabled="true"' : ''}>‹‹</button>
+      <button class="btn btn-sm btn-quiet admin-pg-arrow" data-page="next" type="button" aria-label="التالي" title="التالي"${atLast ? ' disabled aria-disabled="true"' : ''}>‹</button>
+      <button class="btn btn-sm btn-quiet admin-pg-arrow admin-pg-double" data-page="last" type="button" aria-label="النهاية" title="النهاية"${atLast ? ' disabled aria-disabled="true"' : ''}>‹‹</button>
     </div>
   </div>`;
 }

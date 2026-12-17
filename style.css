@@ -5526,3 +5526,43 @@ html.dark .admin-pager-info { color: #9fb0c9; }
 /* v453 — أزرار التنقل بين الصفحات (السابق/التالي/النهاية) */
 .admin-pg-arrow { white-space: nowrap; direction: ltr; }
 .admin-pg-double { letter-spacing: .5px; }
+
+/* v456 — صورة الطلب في صفحة التفاصيل (كارت كامل العرض) + عارض ملء الشاشة */
+.order-photo-card { margin: .75rem 0 .25rem; }
+.order-photo-main {
+  display: block; width: 100%; padding: 0; border: 0; background: transparent;
+  cursor: zoom-in; border-radius: 14px; overflow: hidden;
+}
+.order-photo-main img {
+  display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+  border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,.04);
+}
+html.dark .order-photo-main img { border-color: rgba(255,255,255,.14); background: rgba(255,255,255,.05); }
+.order-photo-thumbs { display: flex; gap: .45rem; margin-top: .5rem; overflow-x: auto; padding-bottom: .15rem; }
+.order-photo-thumb {
+  flex: 0 0 auto; padding: 0; background: transparent; cursor: pointer;
+  border: 2px solid transparent; border-radius: 10px; line-height: 0;
+}
+.order-photo-thumb img { width: 62px; height: 62px; object-fit: cover; border-radius: 8px; display: block; }
+.order-photo-thumb.is-on { border-color: var(--accent); }
+.photo-viewer { position: fixed; inset: 0; z-index: 9999; background: #000; }
+.photo-viewer.hidden { display: none; }
+.photo-viewer-stage {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  touch-action: none; overflow: hidden;
+}
+.photo-viewer-img {
+  max-width: 100%; max-height: 100%; object-fit: contain;
+  transform-origin: center center; user-select: none; -webkit-user-drag: none;
+}
+.photo-viewer-close {
+  position: absolute; top: 14px; left: 14px; z-index: 2; width: 42px; height: 42px;
+  border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: #fff;
+  font-size: 18px; line-height: 1; cursor: pointer;
+}
+.photo-viewer-count {
+  position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); right: 0; left: 0; margin: 0;
+  text-align: center; color: #fff; font-size: .85rem; opacity: .9;
+  direction: ltr; /* «1 / 3» تفضل بنفس الترتيب */
+}
+body.photo-open { overflow: hidden; }
