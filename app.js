@@ -70,6 +70,8 @@ let supabase = null;
 let profile = null;
 let swRegistration = null;
 const photoUrls = new Map();   // path -> signed url
+// v461 — كاش لبيانات الفنيين: نفس الفني بيتقرا مرة واحدة في الجلسة بدل كل مرة يتفتح فيها طلب.
+const techProfileCache = new Map();
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -915,6 +917,7 @@ async function loadProfileNames(ids) {
   }
   if (error) return {};
   await collectAvatarUrls(data || []);
+  (data || []).forEach((row) => { if (row && row.id) techProfileCache.set(String(row.id), row); });
   return Object.fromEntries((data || []).map((row) => [row.id, row]));
 }
 
@@ -1919,8 +1922,10 @@ function renderOrderDetail() {
     btn.addEventListener('click', () => toggleStepPanel(Number(btn.dataset.step)));
   });
   if (detailOpenStep >= 0) { const keep = detailOpenStep; detailOpenStep = -1; toggleStepPanel(keep); }
+  // v461 — مفيش إعادة رسم كاملة للصفحة بعد ما أوقات العروض توصل: بنحدّث خانة
+  // «تم الإصلاح» بس لو هي المفتوحة (هي الوحيدة اللي بتعرض السجل)، فالصفحة متترسمش مرتين.
   loadOfferTimes(order.id).then((got) => {
-    if (got && detailOrderId === order.id) renderOrderDetail();
+    if (got && detailOrderId === order.id && detailOpenStep === 3) toggleStepPanel(3);
   }).catch(() => {});
 }
 
@@ -2124,35 +2129,56 @@ function startNewOfferWatch() {
 async function loadOfferTechs(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length) return {};
+  // v461 — اللي معروف من كاش الجلسة مبيتطلبش تاني (نفس الفني بيتكرر في كل طلب).
+  const out = {};
+  const missing = [];
+  unique.forEach((id) => {
+    const hit = techProfileCache.get(String(id));
+    if (hit) out[id] = hit;
+    else missing.push(id);
+  });
+  if (!missing.length) return out;
   const attempt = async (cols) => {
-    const { data, error } = await supabase.from('profiles').select(cols).in('id', unique);
+    const { data, error } = await supabase.from('profiles').select(cols).in('id', missing);
     return error ? null : (data || []);
   };
   // الأعمدة الجديدة لسه مش متضافة: بننزل درجة درجة بدل ما الصفحة تقف
   let rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path');
+  let columnError = !rows;
   if (!rows) rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id');
   if (!rows) rows = await attempt('id, full_name, phone, specialties');
   if (!rows) rows = await attempt('id, full_name, phone');
-  let out = Object.fromEntries((rows || []).map((row) => [row.id, row]));
+  (rows || []).forEach((row) => {
+    if (!row || !row.id) return;
+    out[row.id] = row;
+    techProfileCache.set(String(row.id), row);
+  });
   // لو الجلسة لسه مش جاهزة أول ما الصفحة تترسم، profiles بترجع فاضية والاسم يبقى «فني».
-  // محاولة تانية بعد لحظة قبل ما نستسلم.
-  if (Object.keys(out).length < unique.length) {
+  // محاولة تانية بعد لحظة — بس لما الاستعلام نفسه ما رجعش حاجة، مش لما صف واحد ناقص.
+  if (!(rows || []).length) {
     await new Promise((resolve) => setTimeout(resolve, 900));
     const again = (await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path'))
       || (await attempt('id, full_name, phone, avatar_path'))
       || (await attempt('id, full_name, phone'));
-    (again || []).forEach((row) => { if (row && row.id && !out[row.id]) out[row.id] = row; });
+    (again || []).forEach((row) => {
+      if (!row || !row.id) return;
+      if (!out[row.id]) out[row.id] = row;
+      techProfileCache.set(String(row.id), row);
+    });
   }
-  // أي فني لسه مش راجع (RLS أو صف ناقص): محاولة تانية لوحده بأقل الأعمدة
-  const missing = unique.filter((id) => !out[id]);
-  if (missing.length) {
-    for (const id of missing) {
-      let single = null;
-      for (const cols of ['id, full_name, phone, avatar_path', 'id, full_name, phone', 'id, full_name']) {
-        const { data, error } = await supabase.from('profiles').select(cols).eq('id', id);
-        if (!error && data && data.length) { single = data[0]; break; }
-      }
-      if (single) out[id] = single;
+  // أي فني لسه مش راجع (RLS أو صف ناقص): استعلام واحد بالحد الأدنى لكل الناقصين،
+  // بدل 3 استعلامات متتالية لكل فني على حدة.
+  // استعلام تاني للناقصين بس لو كان فيه خطأ أعمدة (يعني ممكن يكونوا اتلغوا مع الاستعلام)،
+  // مش لما الاستعلام نجح ورجع كل الموجود فعلاً.
+  const stillMissing = columnError ? missing.filter((id) => !out[id]) : [];
+  if (stillMissing.length) {
+    const { data, error } = await supabase.from('profiles').select('id, full_name, phone').in('id', stillMissing);
+    if (!error) {
+      (data || []).forEach((row) => {
+        if (!row || !row.id) return;
+        out[row.id] = row;
+        techProfileCache.set(String(row.id), row);
+      });
     }
   }
   await collectAvatarUrls(Object.values(out)).catch(() => {});
@@ -4610,7 +4636,7 @@ function offerFormHtml(order, mine) {
       </label>
       </div>
       <label class="field"><span class="field-label">السعر شامل</span>
-        <textarea rows="2" data-offer-note maxlength="200" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" placeholder="السعر شامل المصنعيه فقط">${mine && mine.note ? esc(mine.note) : ''}</textarea>
+        <textarea rows="2" data-offer-note maxlength="200" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${mine && mine.note ? esc(mine.note) : 'السعر شامل المصنعيه فقط'}</textarea>
       </label>
       <p class="error" data-offer-error></p>
       <div class="card-actions">
