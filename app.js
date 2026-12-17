@@ -1884,17 +1884,37 @@ async function toggleStepPanel(i) {
 }
 
 // v424 — كارت بيانات الطلب عند العميل: كل خانة في صف لوحدها بسطر واحد، بنفس شكل تفاصيل الفني
+// v482 — نفس ترتيب شاشة الفني: رقم الطلب ← اسم العميل ← رقم الموبايل ← خانات الطلب ←
+// اللوكيشن ← العنوان ← تفاصيل العنوان ← الوقت ← اتعمل ← الفني
 function customerOrderDetailRows(order) {
   const rows = [];
   const addr = addressParts(order.address);
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
+  // رقم الطلب: نفس الرقم اللي في الكارت فوق
+  const byAge = (customerOrders || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+  const idx = byAge.findIndex((o) => o.id === order.id);
+  const no = idx >= 0 ? orderNumberValue(order, idx + 1) : (order.order_no || '');
+  rows.push(['رقم الطلب', no === '' || no === null || no === undefined ? '—' : `(${esc(no)})`]);
+  // v482 — الاسم والرقم من بيانات الطلب/الحساب مرة واحدة بس، وخانات الخدمة اللي اسمها
+  // «اسم العميل» أو «رقم الموبايل/الهاتف» مش بتتعرض في الجدول (زي شاشة الفني)
+  const custName = order.customer_name || (profile && profile.full_name) || 'عميل';
+  const custPhone = (profile && profile.phone) || '';
+  rows.push(['اسم العميل', esc(custName)]);
+  rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
   Object.entries(order.answers || {})
-    .filter(([k, v]) => v && k !== 'photo')
+    .filter(([k, v]) => v && k !== 'photo' && !isContactAnswer(k))
     .forEach(([k, v]) => rows.push([FIELD_LABELS[k] || k, esc(String(v))]));
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
+  }
   rows.push(['العنوان', esc(addr.head)]);
   if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
-  if (order.preferred_at) rows.push(['الوقت المطلوب', esc(fmtDate(order.preferred_at))]);
+  if (order.time_from || order.time_to) {
+    rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}`]);
+  } else if (order.preferred_at) {
+    rows.push(['الوقت المطلوب', esc(fmtDate(order.preferred_at))]);
+  }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
   if (technician) {
     rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}`]);
@@ -2470,12 +2490,22 @@ async function loadCustomerOrders() {
   // القايمة المحفوظة بتترسم فورًا، والتحديث بيحصل بعدها من غير ما الشاشة تستنى.
   if (customerOrders.length) paintCustomerOrders(customerOrders);
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  const cols = 'id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_no, order_photos(path), order_events(from_status, to_status, created_at)';
+  // v482 — محتاجين customer_name و lat/lng و time_from/time_to كمان عشان سطور
+  // «اسم العميل» و«اللوكيشن» و«الوقت» في تفاصيل الطلب
+  const cols = 'id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_no, customer_name, lat, lng, time_from, time_to, order_photos(path), order_events(from_status, to_status, created_at)';
   let { data, error } = await supabase
     .from('orders')
     .select(cols)
     .eq('customer_id', profile.id)
     .order('created_at', { ascending: false });
+  // عمود من الأعمدة الزيادة لسه مش متضاف؟ بنكمّل من غيرهم.
+  if (error && /customer_name|lat|lng|time_from|time_to/.test(String(error.message || ''))) {
+    ({ data, error } = await supabase
+      .from('orders')
+      .select(cols.replace('customer_name, ', '').replace('lat, lng, ', '').replace('time_from, time_to, ', ''))
+      .eq('customer_id', profile.id)
+      .order('created_at', { ascending: false }));
+  }
   // عمود order_no لسه مش متضاف؟ بنكمّل من غيره
   if (error && /order_no/.test(String(error.message || ''))) {
     ({ data, error } = await supabase
@@ -5095,6 +5125,30 @@ function isContactAnswer(key) {
   return CONTACT_FIELD_LABELS.some((name) => normFieldText(name) === label);
 }
 
+// v481 — «اتعمل»: الوقت اللي فات من إنشاء الطلب بصيغة عربية بسيطة
+function sinceArabicText(iso) {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const now = Date.now();
+  const mins = Math.floor((now - t) / 60000);
+  const hours = Math.floor(mins / 60);
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dayDiff = Math.round((startOfDay(new Date(now)) - startOfDay(new Date(t))) / 86400000);
+  const plural = (n, one, two, few, many) => {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    if (n >= 3 && n <= 10) return `${n} ${few}`;
+    return `${n} ${many}`;
+  };
+  if (dayDiff <= 0) {
+    if (mins < 1) return 'من دقيقة';
+    if (mins < 60) return `من ${plural(mins, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة')}`;
+    return `من ${plural(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
+  }
+  if (dayDiff === 1) return 'امبارح';
+  return `من ${plural(dayDiff, 'يوم', 'يومين', 'أيام', 'يوم')}`;
+}
+
 function techJobDetailHtml(order, customer) {
   const buttons = [];
   if (order.status === 'accepted') {
@@ -5132,6 +5186,9 @@ function techJobDetailHtml(order, customer) {
     const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
     rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
   }
+  // v481 — آخر سطر في الجدول: الوقت اللي فات من إنشاء الطلب
+  const since = sinceArabicText(order.created_at);
+  if (since) rows.push(['اتعمل', esc(since)]);
   // v468 — تقييم العميل بقى أول حاجة في الكارت، وقيم العميل بعده
   const rateBox = String(order.status) === 'done' ? techRateBoxHtml(order) : '';
   return `

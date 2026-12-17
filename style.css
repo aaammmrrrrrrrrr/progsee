@@ -4683,6 +4683,16 @@ html.dark .new-dot {
   text-underline-offset: 3px;
 }
 #tech-order-detail-body .tech-map-link:active { opacity: .7; }
+/* v482 — نفس شكل لينك الخريطة في تفاصيل الطلب عند العميل */
+#order-details-box .tech-map-link,
+#order-detail-body .tech-map-link {
+  color: var(--brand);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#order-details-box .tech-map-link:active,
+#order-detail-body .tech-map-link:active { opacity: .7; }
 
 /* كارت الطلب في «الطلبات» عند الفني بقى أصغر شوية (نفس اللون والـ3D) */
 .tech-open-card {
