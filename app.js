@@ -2303,8 +2303,8 @@ function onOfferClick(event) {
       const day = String(visitBtn.dataset.visitDay || '');
       wrap.dataset.visitDay = ['0', '1', '2'].includes(day) ? day : '';
       wrap.querySelectorAll('[data-visit-day]').forEach((b) => b.classList.toggle('is-on', b === visitBtn));
-      const current = wrap.querySelector('[data-visit-current]');
-      if (current) current.textContent = visitChoiceLabel(day);
+      const current = wrap.querySelector('[data-visit-input]');
+      if (current) current.value = visitChoiceLabel(day);
       wrap.classList.remove('is-open');
       const trigger = wrap.querySelector('[data-visit-open]');
       if (trigger) trigger.setAttribute('aria-expanded', 'false');
@@ -4592,10 +4592,12 @@ function offerFormHtml(order, mine) {
       <div class="offer-row">
       <div class="field offer-field-visit"><span class="field-label">هجيلك</span>
         <div class="visit-select-wrap" data-visit-choice data-visit-day="${visitChoiceDefault(mine)}">
-          <button class="visit-select" type="button" data-visit-open aria-haspopup="listbox" aria-expanded="false">
-            <span data-visit-current>${esc(visitChoiceLabel(visitChoiceDefault(mine)))}</span>
-            <span class="visit-caret" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
-          </button>
+          <div class="visit-select">
+            <input class="visit-input" type="text" data-visit-input value="${esc(visitChoiceLabel(visitChoiceDefault(mine)))}" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" aria-label="هجيلك">
+            <button class="visit-arrow" type="button" data-visit-open aria-haspopup="listbox" aria-expanded="false" aria-label="اختار اليوم">
+              <span class="visit-caret" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+            </button>
+          </div>
           <div class="visit-menu" data-visit-menu role="listbox" aria-label="هجيلك">
             <button class="visit-opt${visitChoiceDefault(mine) === '0' ? ' is-on' : ''}" data-visit-day="0" type="button" role="option">${esc(visitChoiceLabel(0))}</button>
             <button class="visit-opt${visitChoiceDefault(mine) === '1' ? ' is-on' : ''}" data-visit-day="1" type="button" role="option">${esc(visitChoiceLabel(1))}</button>
@@ -7021,6 +7023,22 @@ document.addEventListener('keydown', (event) => {
   }
 });
   document.addEventListener('click', onOfferClick);
+  // v459 — خانة «هجيلك» بقت للكتابة: بنقرا اليوم من أول الكلام لو فيه انهارده/بكرة/بعده،
+  // ولو الكلام مالوش علاقة بنسيب آخر يوم متحدد عشان العرض يتبعت عادي.
+  document.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-visit-input]');
+    if (!input) return;
+    const wrap = input.closest('[data-visit-choice]');
+    if (!wrap) return;
+    const text = String(input.value || '').trim();
+    const days = [2, 1, 0]; // «بعد بكره» قبل «بكرة» عشان ميتلخبطوش
+    const hit = days.find((day) => text.startsWith(visitShortLabel(day)));
+    if (hit !== undefined) wrap.dataset.visitDay = String(hit);
+    wrap.querySelectorAll('button[data-visit-day]').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.visitDay === wrap.dataset.visitDay);
+    });
+  });
+
   // خانة «السعر شامل» بتطول لوحدها لو الكلام زاد.
   document.addEventListener('input', (event) => {
     const note = event.target.closest('[data-offer-note]');

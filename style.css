@@ -4990,6 +4990,20 @@ html.dark #tech-order-detail-body .offer-form {
   box-shadow: none;
 }
 #tech-order-detail-body .visit-select:focus-visible { outline: 2px solid #3f7ad0; outline-offset: 2px; }
+/* v459 — خانة «هجيلك» بقت للكتابة: الإنبت جوه نفس الصندوق، والسهم زرار لوحده بيفتح الاختيارات. */
+#tech-order-detail-body .visit-input {
+  flex: 1 1 auto; min-width: 0; width: 100%;
+  margin: 0; padding: 0; border: 0; background: transparent;
+  font: inherit; font-size: .95rem; font-weight: 700; color: inherit;
+  text-align: right; cursor: text; box-shadow: none; appearance: none;
+}
+#tech-order-detail-body .visit-input:focus { outline: none; }
+#tech-order-detail-body .visit-select:focus-within { outline: 2px solid #3f7ad0; outline-offset: 2px; }
+#tech-order-detail-body .visit-arrow {
+  flex: none; display: grid; place-items: center;
+  padding: 0; border: 0; background: none; cursor: pointer;
+}
+html.dark #tech-order-detail-body .visit-input { color: #ffffff; }
 #tech-order-detail-body .visit-caret {
   flex: none; width: 22px; height: 22px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
