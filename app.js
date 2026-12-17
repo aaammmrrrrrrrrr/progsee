@@ -6784,86 +6784,76 @@ function wireEvents() {
     btn.addEventListener('click', () => showHomePart('home'));
   });
 
-  // v447 — موسيقى البداية: بتشتغل مرة واحدة بس عند أول ضغطة على أي كارت/زرار في الصفحة الرئيسية.
-  // الملف بيتحمّل ويتفك من أول ما التطبيق يفتح، فالصوت بيبدأ مع الضغطة نفسها من غير تأخير.
-  const START_MUSIC_SRC = 'start-music.mp3?v=448';
-  const START_MUSIC_FLAG = 'fixit.startMusicPlayed';
-  let musicBuffer = null;
-  let musicAudio = null;
-  let musicCtx = null;
-  function startMusicContext() {
-    if (musicCtx) return musicCtx;
+  // v450 — صوت ضغطة واحد على أي عنصر تفاعلي في التطبيق.
+  // الملف بيتحمّل ويتفك من أول ما التطبيق يفتح، فالصوت بيبدأ مع أول ضغطة نفسها من غير تأخير.
+  const CLICK_SRC = 'click.mp3?v=450';
+  let clickBuffer = null;
+  let clickAudio = null;
+  let clickCtx = null;
+  function clickContext() {
+    if (clickCtx) return clickCtx;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    try { musicCtx = new AC(); } catch (e) { musicCtx = null; }
-    return musicCtx;
+    try { clickCtx = new AC(); } catch (e) { clickCtx = null; }
+    return clickCtx;
   }
-  function primeStartMusic() {
+  function primeClickSound() {
     try {
-      musicAudio = new Audio(START_MUSIC_SRC);
-      musicAudio.preload = 'auto';
-      musicAudio.volume = 0.5;
-      musicAudio.load();
-    } catch (e) { musicAudio = null; }
-    const ctx = startMusicContext();
+      clickAudio = new Audio(CLICK_SRC);
+      clickAudio.preload = 'auto';
+      clickAudio.volume = 0.5;
+      clickAudio.load();
+    } catch (e) { clickAudio = null; }
+    const ctx = clickContext();
     if (!ctx) return;
-    fetch(START_MUSIC_SRC)
+    fetch(CLICK_SRC)
       .then((res) => res.arrayBuffer())
       .then((data) => new Promise((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
-      .then((decoded) => { musicBuffer = decoded; })
+      .then((decoded) => { clickBuffer = decoded; })
       .catch(() => {});
   }
-  function startMusicPlayed() {
-    try { return sessionStorage.getItem(START_MUSIC_FLAG) === '1'; } catch (e) { return false; }
-  }
-  function markStartMusicPlayed() {
-    try { sessionStorage.setItem(START_MUSIC_FLAG, '1'); } catch (e) { /* مش مهم */ }
-  }
-  function playStartMusic() {
-    if (startMusicPlayed()) return;
-    const ctx = musicCtx;
-    if (ctx && musicBuffer) {
+  function playClickSound() {
+    const ctx = clickCtx;
+    if (ctx && clickBuffer) {
       try {
         if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
         const src = ctx.createBufferSource();
         const gain = ctx.createGain();
         gain.gain.value = 0.5;
-        src.buffer = musicBuffer;
+        src.buffer = clickBuffer;
         src.connect(gain);
         gain.connect(ctx.destination);
         src.start(0);
-        markStartMusicPlayed();
         return;
       } catch (e) { /* ينزل على الـfallback */ }
     }
     try {
-      if (!musicAudio) {
-        musicAudio = new Audio(START_MUSIC_SRC);
-        musicAudio.preload = 'auto';
-        musicAudio.volume = 0.5;
+      if (!clickAudio) {
+        clickAudio = new Audio(CLICK_SRC);
+        clickAudio.preload = 'auto';
+        clickAudio.volume = 0.5;
       }
-      musicAudio.currentTime = 0;
-      const playing = musicAudio.play();
-      if (playing && typeof playing.then === 'function') {
-        playing.then(() => markStartMusicPlayed()).catch(() => {});
-      } else {
-        markStartMusicPlayed();
-      }
+      clickAudio.currentTime = 0;
+      const playing = clickAudio.play();
+      if (playing && typeof playing.catch === 'function') playing.catch(() => {});
     } catch (e) { /* الصوت مش أساسي — أي خطأ يتجاهل */ }
   }
-  primeStartMusic();
+  primeClickSound();
+  // أول لمسة بتحل الـAudioContext المعلّق (سياسة المتصفح) قبل ما الضغطة توصل
   document.addEventListener('pointerdown', () => {
-    const ctx = musicCtx;
+    const ctx = clickCtx;
     if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
   }, true);
   document.addEventListener('click', (event) => {
     const target = event.target;
     if (!target || !target.closest) return;
-    const homeView = document.getElementById('home-view');
-    if (!homeView || homeView.classList.contains('hidden')) return;
-    if (!target.closest('#home-view .home-card, #home-view button')) return;
-    playStartMusic();
+    // مش بنشغّل صوت وانت بتكتب جوه خانة نص
+    if (target.closest('input, textarea, [contenteditable="true"]')) return;
+    if (target.closest('button, a, [role="button"], .card, .chip, #bottom-nav [data-nav]')) {
+      playClickSound();
+    }
   }, true);
+
 
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
