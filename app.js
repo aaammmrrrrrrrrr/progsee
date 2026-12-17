@@ -1902,7 +1902,8 @@ function customerOrderDetailRows(order) {
   const custPhone = (profile && profile.phone) || '';
   rows.push(['اسم العميل', esc(custName)]);
   rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
-  Object.entries(order.answers || {})
+  // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
+  orderedAnswerEntries(order.answers)
     .filter(([k, v]) => v && k !== 'photo' && !isContactAnswer(k))
     .forEach(([k, v]) => rows.push([FIELD_LABELS[k] || k, esc(String(v))]));
   if (order.lat && order.lng) {
@@ -5149,6 +5150,14 @@ function sinceArabicText(iso) {
   return `من ${plural(dayDiff, 'يوم', 'يومين', 'أيام', 'يوم')}`;
 }
 
+// v483 — خانة «تفاصيل» (ملاحظات العميل) بتبقى آخر خانة في مجموعة خانات الطلب،
+// ملزوقة فوق سطر «اللوكيشن» على طول (شاشة العميل وشاشة الفني بنفس الترتيب)
+function orderedAnswerEntries(answers) {
+  const entries = Object.entries(answers || {});
+  const isDetails = ([key]) => key === 'details' || normFieldText(FIELD_LABELS[key] || key) === normFieldText('تفاصيل');
+  return entries.filter((entry) => !isDetails(entry)).concat(entries.filter(isDetails));
+}
+
 function techJobDetailHtml(order, customer) {
   const buttons = [];
   if (order.status === 'accepted') {
@@ -5171,7 +5180,8 @@ function techJobDetailHtml(order, customer) {
   rows.push(['اسم العميل', esc(custName)]);
   rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
   const answers = order.answers || {};
-  Object.entries(answers).forEach(([key, value]) => {
+  // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
+  orderedAnswerEntries(answers).forEach(([key, value]) => {
     // v479 — «صورة» مش خانة نصية
     // v480 — خانات الاسم والموبايل بتاعة الخدمة مش بتتعرض (الاسم والرقم بقوا سطرين ثابتين فوق)
     if (!value || key === 'photo' || isContactAnswer(key)) return;
