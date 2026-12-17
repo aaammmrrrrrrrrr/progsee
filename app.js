@@ -7478,12 +7478,8 @@ function wireEvents() {
       // الرئيسية تخرجك بره خالص لأول شاشة — ومن جوه لوحة الإدارة بتخرجك من اللوحة
       if (target === 'home') {
         if (adminActive) { exitAdminToHome(); return; }
-        // v486 — وضع الفني: «الرئيسية» بترجّعه لشاشات الفني، مش لشاشة العميل
-        if (isTechMode()) {
-          openTechScreen();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          return;
-        }
+        // v488 — «الرئيسية» بترجّعه لصفحة البداية (البانر) زي v485، مش لشاشات الفني
+        // ومش لداشبورد العميل (دي لسه مقفولة في وضع الفني)
         goHome();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
