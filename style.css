@@ -4098,6 +4098,8 @@ html.dark .step-tech-count[data-status="done"] { color: #46cf88; }
   border: 0;
 }
 .step-offer-list { display: grid; gap: .7rem; }
+/* v495 — العروض اللي العميل ما اختارهاش بتفضل في القايمة لكن مطموسة */
+.step-offer.is-faded { opacity: .4; }
 .step-offer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -5658,6 +5660,20 @@ html.dark #tech-orders-menu .step.is-open .step-label { color: #a3edbf; }
 #tech-orders-menu .step { padding: .3rem .15rem; }
 
 /* =====================  v468 — تقييم العميل جوه كارت الطلب  ===================== */
+/* ===== v496 — «سجل الطلب» في تفاصيل الطلب عند الفني: مربع زي مربع التفاصيل بس أصغر ===== */
+.tech-log-title {
+  margin: .85rem 0 .3rem;
+  font-size: .8rem;
+  font-weight: 800;
+  color: #5b6072;
+  text-align: start;
+}
+html.dark .tech-log-title { color: #a9bcd8; }
+.tech-log-box { padding: .22rem .3rem; }
+.tech-log-box .step-list.step-list-boxed > li { padding: .34rem .55rem; }
+.tech-log-box .step-list.step-list-boxed > li > b { font-size: .73rem; }
+.tech-log-box .step-list.step-list-boxed > li > span { font-size: .78rem; }
+
 .tech-rate-box {
   display: grid;
   gap: .55rem;

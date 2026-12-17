@@ -1608,19 +1608,38 @@ async function stepPanelRows(order, i) {
     const { data: chosen, error: chosenErr } = chosenRes;
     if (chosenErr || !chosen || !chosen.length) return [];
     const pick = chosen[0];
-    const picked = await loadOfferTechs([pick.technician_id]);
-    const pt = picked[pick.technician_id];
-    return [['', offerListHtml([{
-      id: pick.id,
-      techId: pick.technician_id,
-      avatarPath: pt ? pt.avatar_path : '',
-      name: techCardName(pt),
-      area: techAreaLabel(pt),
-      price: pick.price,
-      note: pick.note,
-      visit: visitLabel(pick.visit_date),
-      chosen: true,
-    }]), '', 'offers']];
+    // v495 — بنجيب كل عروض الطلب: المختار عادي والباقي مطموس، مش بيتشال من القايمة.
+    let allRes = await supabase
+      .from('order_offers')
+      .select('id,price,note,technician_id,visit_date,status')
+      .eq('order_id', order.id)
+      .order('created_at', { ascending: true });
+    if (allRes.error && isMissingVisitColumn(allRes.error)) {
+      allRes = await supabase
+        .from('order_offers')
+        .select('id,price,note,technician_id,status')
+        .eq('order_id', order.id)
+        .order('created_at', { ascending: true });
+    }
+    const allOffers = (allRes && !allRes.error && Array.isArray(allRes.data) && allRes.data.length)
+      ? allRes.data
+      : [pick];
+    const techIds = allOffers.map((o) => o.technician_id);
+    const techs = await loadOfferTechs(techIds);
+    return [['', offerListHtml(allOffers.map((o) => {
+      const t = techs[o.technician_id];
+      return {
+        id: o.id,
+        techId: o.technician_id,
+        avatarPath: t ? t.avatar_path : '',
+        name: techCardName(t),
+        area: techAreaLabel(t),
+        price: o.price,
+        note: o.note,
+        visit: visitLabel(o.visit_date),
+        chosen: String(o.id) === String(pick.id) || o.status === 'chosen',
+      };
+    })), '', 'offers']];
   }
   if (i === 2) {
     if (!order.technician_id) return [];
@@ -1773,18 +1792,18 @@ async function renderTechProfile() {
 }
 
 function offerListHtml(items) {
-  // بعد التأكيد مع فني: كارت الفني ده هو الوحيد اللي يفضل، ومفيش شريط «العرض المختار».
-  const picked = items.filter((o) => o.chosen);
-  const list = picked.length ? picked : items;
+  // v495 — بعد ما العميل يختار عرض، باقي العروض بتفضل في القايمة لكن مطموسة (مش واضحة)
+  // ومن غير أزرار قبول/رفض. قبل الاختيار الشكل زي ما هو بالظبط.
+  const hasChosen = items.some((o) => o.chosen);
   return `<div class="step-offer-list" role="list">
-    ${list.map((o) => `<div class="step-offer${o.chosen ? ' is-chosen' : ''}" role="listitem">
+    ${items.map((o) => `<div class="step-offer${o.chosen ? ' is-chosen' : (hasChosen ? ' is-faded' : '')}" role="listitem">
       <div class="oc-head">
         ${offerWhoHtml(o)}
         <span class="oc-price">${esc(fmtPrice(o.price))} ج.م</span>
       </div>
       ${o.note ? `<p class="oc-note">${esc(o.note)}</p>` : ''}
       ${o.visit ? `<div class="oc-visit">${OFFER_CALENDAR_ICON}<span>هجيك ${esc(o.visit)}</span></div>` : ''}
-      ${o.chosen
+      ${(o.chosen || hasChosen)
         ? ''
         : `<div class="oc-actions">
         <button class="btn btn-primary oc-accept" data-offer-choose="${esc(o.id)}" type="button"><span aria-hidden="true">✓</span> قبول العرض</button>
@@ -5051,6 +5070,21 @@ function renderTechOrderDetail() {
   if (box.querySelector('[data-cust-rate]') && order && order.customer_id) {
     loadCustomerRatings([order.customer_id]).catch(() => {});
   }
+  // v496 — طلب «تم التنفيذ»: المبلغ/الملحوظة من العرض المختار، وتقييم العميل للفني.
+  // بنجيبهم مرة واحدة وبعدها نعيد الرسم مرة واحدة بس.
+  if (order && String(order.status) === 'done') {
+    const jobs = [];
+    if (!chosenOfferLoaded.has(order.id)) {
+      chosenOfferLoaded.add(order.id);
+      jobs.push(loadChosenOffer(order.id));
+    }
+    if (!custRatingOfMeLoaded.has(order.id)) jobs.push(loadCustRatingOfMe(order.id));
+    if (jobs.length) {
+      Promise.all(jobs)
+        .then(() => { if (techDetailOrderId === order.id) renderTechOrderDetail(); })
+        .catch(() => {});
+    }
+  }
 }
 
 // رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
@@ -5086,6 +5120,30 @@ function jobCard(order, customer, orderNo) {
 //  وبعدهم قيم العميل. ومفيش خروج من الطلب قبل التقييم.
 // ---------------------------------------------------------------
 let techMyRatings = {};
+
+// v496 — تقييم العميل للفني (order_ratings) في صفحة تفاصيل الطلب عند الفني
+let custRatingOfMeCache = {};
+let custRatingOfMeLoaded = new Set();
+
+async function loadCustRatingOfMe(orderId) {
+  if (!orderId || custRatingOfMeLoaded.has(orderId)) return false;
+  custRatingOfMeLoaded.add(orderId);
+  let { data, error } = await supabase
+    .from('order_ratings')
+    .select('stars,note')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error && isMissingNoteColumn(error)) {
+    ({ data, error } = await supabase
+      .from('order_ratings')
+      .select('stars')
+      .eq('order_id', orderId)
+      .limit(1));
+  }
+  custRatingOfMeCache[orderId] = (!error && data && data[0]) ? data[0] : null;
+  return !error;
+}
 
 function techRateBoxHtml(order) {
   const id = esc(order.id);
@@ -5244,8 +5302,38 @@ function techJobDetailHtml(order, customer) {
   // v481 — آخر سطر في الجدول: الوقت اللي فات من إنشاء الطلب
   const since = sinceArabicText(order.created_at);
   if (since) rows.push(['اتعمل', esc(since)]);
+  // v496 — طلب «تم التنفيذ» بقى بترتيب تاني: المبلغ المتفق عليه ← ملحوظة عن المبلغ ←
+  // تفاصيل الطلب ← سجل الطلب (في مربع صغير) ← تقييمك للعميل ← تقييم العميل ليك.
+  if (String(order.status) === 'done') {
+    const deal = chosenOfferCache[order.id] || null;
+    const hasPrice = deal && deal.price !== null && deal.price !== undefined && deal.price !== '';
+    const dealNote = deal ? String(deal.note || '').trim() : '';
+    const dealRows = [];
+    if (hasPrice) dealRows.push(['المبلغ المتفق عليه', `${esc(fmtPrice(deal.price))} ج.م`]);
+    if (dealNote) dealRows.push(['ملحوظة عن المبلغ', esc(dealNote)]);
+    const theirRating = custRatingOfMeCache[order.id];
+    const logRows = orderLogRows(order).map((row) => [row.label, esc(fmtDate(row.when))]);
+    return `
+  <article class="card">
+    <div class="card-head">
+      <strong>${esc(orderTitle(order))}</strong>
+      ${statusBadge(order.status)}
+    </div>
+    ${dealRows.length ? `<div class="tech-detail-rows">${stepRowsHtml(dealRows, 'step-list-boxed')}</div>` : ''}
+    <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
+    ${detailPhotosHtml(order)}
+    <p class="tech-log-title">سجل الطلب</p>
+    <div class="tech-detail-rows tech-log-box">${logRows.length ? stepRowsHtml(logRows, 'step-list-boxed') : '<span class="step-rate-empty">مفيش سجل متاح.</span>'}</div>
+    ${techRateBoxHtml(order)}
+    <div class="tech-rate-box is-done" data-tech-cust-rating="${esc(order.id)}">
+      <p class="rate-sheet-title">تقييم العميل ليك</p>
+      ${theirRating ? ratingWithNoteHtml(theirRating) : '<span class="step-rate-empty">العميل لسه ما قيّمكش.</span>'}
+    </div>
+    ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
+  </article>`;
+  }
   // v468 — تقييم العميل بقى أول حاجة في الكارت، وقيم العميل بعده
-  const rateBox = String(order.status) === 'done' ? techRateBoxHtml(order) : '';
+  const rateBox = '';
   return `
   <article class="card">
     <div class="card-head">
@@ -5255,7 +5343,6 @@ function techJobDetailHtml(order, customer) {
     ${rateBox}
     <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
     ${detailPhotosHtml(order)}
-    ${String(order.status) === 'done' ? timelineHtml(order) : ''}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
   </article>`;
 }
@@ -5423,8 +5510,12 @@ async function loadMyOffers() {
 function paintMyOffers(rows) {
   const box = $('#tech-my-offers');
   if (!box) return;
-  setCount('#count-offers', rows.length);
-  const list = (rows || []).filter((row) => row.order);
+  // v495 — العرض اللي اتقبل بيفضل أخضر طول ما الطلب «قيد التنفيذ»، وأول ما الطلب يبقى
+  // «تم التنفيذ» بيختفي من «عروضي» خلاص.
+  const visible = (rows || []).filter((row) => !(row.state.key === 'chosen'
+    && String((row.order && row.order.status) || '') === 'done'));
+  setCount('#count-offers', visible.length);
+  const list = visible.filter((row) => row.order);
   if (!list.length) {
     box.innerHTML = '<div class="empty">لسه مابعتتش عروض. أي عرض هتبعته هيظهر هنا بحالته.</div>';
     paintTechOfferBanner();
