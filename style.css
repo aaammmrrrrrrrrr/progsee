@@ -5649,3 +5649,42 @@ html.dark #tech-orders-menu .step-label { color: #9fb0c9; }
 #tech-orders-menu .step.is-open .step-label { color: #11653e; }
 html.dark #tech-orders-menu .step.is-open .step-label { color: #a3edbf; }
 #tech-orders-menu .step { padding: .3rem .15rem; }
+
+/* =====================  v468 — تقييم العميل جوه كارت الطلب  ===================== */
+.tech-rate-box {
+  display: grid;
+  gap: .55rem;
+  margin: .1rem 0 .8rem;
+  padding: .75rem .8rem;
+  border-radius: 14px;
+  border: 1px dashed rgba(4, 24, 64, .18);
+  background: rgba(240, 245, 255, .75);
+}
+html.dark .tech-rate-box {
+  border-color: rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .04);
+}
+.tech-rate-box .rate-sheet-title { text-align: center; }
+.tech-rate-box .rate-sheet-stars { justify-content: center; }
+.tech-rate-box.is-done { gap: .3rem; }
+.tech-rate-box .step-rate-note { margin: .15rem 0 0; }
+
+/* =====================  v469 — تقييم العميل على كارت الطلب عند الفني  ===================== */
+.cust-rate-chip {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .45rem;
+  padding-top: .4rem;
+  border-top: 1px dashed rgba(4, 24, 64, .12);
+  font-size: .74rem;
+  font-weight: 700;
+  color: #5b6072;
+}
+html.dark .cust-rate-chip { border-color: rgba(255, 255, 255, .12); color: #9fb0c9; }
+.cust-rate-chip .step-mine-stars { font-size: .95rem; }
+.cust-rate-count { color: #5b6072; font-weight: 700; }
+html.dark .cust-rate-count { color: #9fb0c9; }
+.cust-rate-new { color: #8a90a3; font-weight: 600; }
+html.dark .cust-rate-new { color: #8fa2bd; }
+.cust-rate-chip.hidden { display: none; }

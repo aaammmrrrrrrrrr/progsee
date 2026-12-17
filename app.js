@@ -396,6 +396,8 @@ function restoreNav(state) {
 
 function navBack() {
   if (isBackDead()) return;
+  // v468 — مفيش رجوع من طلب «تم التنفيذ» قبل تقييم العميل
+  if (techMustRateOrderId()) { toast('لازم تقيّم العميل الأول.'); return; }
   // v413 — «رجوع» من صفحة «إنشاء حساب» بيرجع لكارت الدخول
   const authEl = document.getElementById('auth-view');
   if (authEl && !authEl.classList.contains('hidden')) {
@@ -1105,13 +1107,24 @@ function markTechRated(id) {
 async function loadTechRatedOrders(ids) {
   techRatedOrders = new Set((ids || []).filter(techRatedLocally));
   if (!ids || !ids.length) return;
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('order_customer_ratings')
-    .select('order_id')
+    .select('order_id, stars, note')
     .eq('technician_id', profile.id)
     .in('order_id', ids);
+  if (error) {
+    // عمود الملاحظة ممكن يكون لسه مش متشغّل
+    ({ data, error } = await supabase
+      .from('order_customer_ratings')
+      .select('order_id, stars')
+      .eq('technician_id', profile.id)
+      .in('order_id', ids));
+  }
   if (error) return; // الجدول لسه مش متشغّل — بنعتمد على علامة الجهاز
-  (data || []).forEach((row) => techRatedOrders.add(row.order_id));
+  (data || []).forEach((row) => {
+    techRatedOrders.add(row.order_id);
+    if (row.stars) techMyRatings[row.order_id] = { order_id: row.order_id, stars: row.stars, note: row.note || '' };
+  });
 }
 
 function ratingSheetOrderLabel(order) {
@@ -4757,6 +4770,51 @@ function addressRows(raw) {
 
 // كارت الطلب للفني: الاسم ورقم الطلب، وباقي البيانات و«ابعت عرض» جوه صفحة التفاصيل.
 // الكارت كله بيتضغط ومفيش زرار «تفاصيل»: الاسم والعنوان يمين، رقم الطلب والتخصص شمال.
+// ---------------------------------------------------------------
+//  v469 — تقييم العميل كعميل في كارت الطلب عند الفني:
+//  النجوم وعدد التقييمات من دالة get_customer_rating (متوسط وعدد بس، مفيش ملاحظات).
+// ---------------------------------------------------------------
+let customerRatingsCache = {};
+const customerRatingsAsked = new Set();
+
+function custRateChipHtml(customerId) {
+  if (!customerId) return '';
+  return `<div class="cust-rate-chip" data-cust-rate="${esc(String(customerId))}"></div>`;
+}
+
+async function loadCustomerRatings(ids) {
+  const todo = [...new Set((ids || []).filter(Boolean))].filter((id) => !customerRatingsAsked.has(id));
+  if (!todo.length) { paintCustomerRatings(); return; }
+  todo.forEach((id) => customerRatingsAsked.add(id));
+  await Promise.all(todo.map(async (id) => {
+    try {
+      const { data, error } = await supabase.rpc('get_customer_rating', { p_customer_id: id });
+      if (error) { customerRatingsCache[id] = { missing: true }; return; }
+      const row = Array.isArray(data) ? data[0] : data;
+      const count = Number(row && (row.ratings_count !== undefined ? row.ratings_count : row.count)) || 0;
+      const avg = Number(row && (row.avg_stars !== undefined ? row.avg_stars : row.avg)) || 0;
+      customerRatingsCache[id] = { avg, count };
+    } catch (e) {
+      customerRatingsCache[id] = { missing: true };
+    }
+  }));
+  paintCustomerRatings();
+}
+
+function paintCustomerRatings() {
+  document.querySelectorAll('[data-cust-rate]').forEach((el) => {
+    const info = customerRatingsCache[el.dataset.custRate];
+    if (!info) return;
+    if (info.missing) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    el.classList.remove('hidden');
+    if (!info.count) {
+      el.innerHTML = '<span class="cust-rate-new">عميل جديد، لسه متقيّمش</span>';
+      return;
+    }
+    el.innerHTML = `${mineStarsHtml(Math.round(info.avg))}<span class="cust-rate-count">(${esc(String(info.count))})</span>`;
+  });
+}
+
 function openOrderCard(order, orderNo) {
   const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
   const title = orderTitle(order);
@@ -4773,6 +4831,7 @@ function openOrderCard(order, orderNo) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
+    ${custRateChipHtml(order.customer_id)}
   </article>`;
 }
 
@@ -4891,10 +4950,6 @@ function openTechOrderDetail(id) {
     writeOrderSeen(seen);
     paintTechSignalDots();
   }
-  // v437 — طلب «تم التنفيذ» ولسه ما قيّمش: شاشة التقييم بتفتح لوحدها أول ما الصفحة تفتح
-  if (String(order.status) === 'done' && !techRatedOrders.has(order.id)) {
-    openRatingSheet('technician', order);
-  }
   pushNav(`techorder:${id}`);
   syncBackBtn();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4911,6 +4966,7 @@ function renderTechOrderDetail() {
       : techJobDetailHtml(order, techCustomerNames[order.customer_id]))
     : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
   box.innerHTML = html;
+  wireTechRateBox();
 }
 
 // رقم الطلب للفني: نفس قاعدة العميل، ترتيب من الأقدم للأحدث على الطلبات المعروضة
@@ -4938,16 +4994,80 @@ function jobCard(order, customer, orderNo) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
+    ${custRateChipHtml(order.customer_id)}
   </article>`;
+}
+
+// ---------------------------------------------------------------
+//  v468 — تقييم العميل جوه كارت الطلب: النجوم الأول (إجباري)، الملاحظة تحتها،
+//  وبعدهم قيم العميل. ومفيش خروج من الطلب قبل التقييم.
+// ---------------------------------------------------------------
+let techMyRatings = {};
+
+function techRateBoxHtml(order) {
+  const id = esc(order.id);
+  if (techRatedOrders.has(order.id)) {
+    const mine = techMyRatings[order.id];
+    return `<div class="tech-rate-box is-done" data-tech-rate-box="${id}">
+      <p class="rate-sheet-title">تقييمك للعميل</p>
+      ${mine ? ratingWithNoteHtml(mine) : '<span class="step-rate-empty">تم التقييم.</span>'}
+    </div>`;
+  }
+  return `<div class="tech-rate-box" data-tech-rate-box="${id}">
+    <p class="rate-sheet-title">قيّم العميل</p>
+    <div class="rate-sheet-stars" data-rate-stars>
+      ${[1, 2, 3, 4, 5].map((n) => `<button class="star-btn" data-sheet-rate="${n}" type="button" aria-label="${n} من 5">★</button>`).join('')}
+    </div>
+    <textarea class="rate-sheet-note" data-rate-note maxlength="200" rows="2" placeholder="ملاحظتك عن العميل"></textarea>
+    <button class="btn btn-primary btn-sm rate-sheet-send" data-rate-submit type="button" disabled>إرسال التقييم</button>
+  </div>`;
+}
+
+function wireTechRateBox() {
+  const box = document.querySelector('#tech-order-detail-body [data-tech-rate-box]');
+  if (!box || box.classList.contains('is-done')) return;
+  const order = techOrderById(techDetailOrderId);
+  if (!order) return;
+  let stars = 0;
+  box.querySelectorAll('[data-sheet-rate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stars = Number(btn.dataset.sheetRate) || 0;
+      box.querySelectorAll('[data-sheet-rate]').forEach((b) => {
+        b.classList.toggle('is-selected', Number(b.dataset.sheetRate) <= stars);
+      });
+      const send = box.querySelector('[data-rate-submit]');
+      if (send) send.disabled = false;
+    });
+  });
+  const send = box.querySelector('[data-rate-submit]');
+  if (!send) return;
+  send.addEventListener('click', async () => {
+    if (!stars) { toast('اختار النجوم الأول.', 'error'); return; }
+    const noteEl = box.querySelector('[data-rate-note]');
+    const note = noteEl ? noteEl.value.trim().slice(0, 200) : '';
+    send.disabled = true;
+    const ok = await saveTechRating(order, stars, note);
+    if (!ok) { send.disabled = false; return; }
+    techMyRatings[order.id] = { order_id: order.id, stars, note };
+    toast('شكرًا على التقييم.');
+    renderTechOrderDetail();
+    refreshRatingDots();
+  });
+}
+
+// مفيش خروج من طلب «تم التنفيذ» قبل تقييم العميل
+function techMustRateOrderId() {
+  if (!isTechScreen()) return '';
+  const view = document.getElementById('tech-order-detail-view');
+  if (!view || view.classList.contains('hidden')) return '';
+  const order = techOrderById(techDetailOrderId);
+  if (!order || String(order.status) !== 'done') return '';
+  return techRatedOrders.has(order.id) ? '' : order.id;
 }
 
 // تفاصيل الطلب في التابات التانية: نفس الكارت الكبير اللي كان في القايمة قبل v433
 function techJobDetailHtml(order, customer) {
   const buttons = [];
-  // الفني يقيّم العميل من كارت الطلب المنتهي (بس لو لسه ما قيّمش).
-  if (order.status === 'done' && !techRatedOrders.has(order.id)) {
-    buttons.push(`<button class="btn btn-quiet btn-sm" data-tech-rate="${esc(order.id)}" type="button">قيّم العميل</button>`);
-  }
   if (order.status === 'accepted') {
     buttons.push(`<button class="btn btn-primary btn-sm" data-action="start" data-id="${esc(order.id)}" type="button">بدأت الشغل</button>`);
   }
@@ -4977,12 +5097,15 @@ function techJobDetailHtml(order, customer) {
   if (customer) {
     rows.push(['العميل', `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`]);
   }
+  // v468 — تقييم العميل بقى أول حاجة في الكارت، وقيم العميل بعده
+  const rateBox = String(order.status) === 'done' ? techRateBoxHtml(order) : '';
   return `
   <article class="card">
     <div class="card-head">
       <strong>${esc(orderTitle(order))}</strong>
       ${statusBadge(order.status)}
     </div>
+    ${rateBox}
     <div class="tech-detail-rows">${stepRowsHtml(rows, 'step-list-boxed')}</div>
     ${detailPhotosHtml(order)}
     ${timelineHtml(order)}
@@ -5006,7 +5129,7 @@ async function loadOpenOrders() {
   // اعرض المحفوظ فورًا، والتحديث بعدها.
   if (techOpenOrdersCache.length) paintOpenOrders(techOpenOrdersCache);
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, created_at, status, order_no, order_photos(path)';
+  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no, order_photos(path)';
   const since = new Date(Date.now() - OPEN_ORDERS_WINDOW_MS).toISOString();
   const fetchOpen = (cols) => {
     let query = supabase
@@ -5034,6 +5157,7 @@ async function loadOpenOrders() {
   const fresh = (data || []).filter((order) => !techOffers[order.id]);
   techOpenOrdersCache = fresh;
   paintOpenOrders(fresh);
+  loadCustomerRatings(fresh.map((o) => o.customer_id)).catch(() => {});
 }
 
 function paintOpenOrders(data) {
@@ -5101,6 +5225,7 @@ function myOfferCard(order, state) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
+    ${custRateChipHtml(order.customer_id)}
     <div class="my-offer-state is-${esc(state.key)}">${esc(state.label)}</div>
   </article>`;
 }
@@ -5135,7 +5260,7 @@ async function loadMyOffers() {
     return;
   }
   const orderIds = [...new Set(offers.map((o) => o.order_id).filter(Boolean))];
-  const orderCols = 'id, category, service_root, service_name, answers, address, lat, lng, time_from, time_to, customer_name, created_at, status, order_no';
+  const orderCols = 'id, category, service_root, service_name, answers, address, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no';
   let ordersRes = await supabase.from('orders').select(orderCols).in('id', orderIds);
   if (ordersRes.error && /order_no/.test(String(ordersRes.error.message || ''))) {
     ordersRes = await supabase.from('orders').select(orderCols.replace('order_no, ', '')).in('id', orderIds);
@@ -5146,6 +5271,7 @@ async function loadMyOffers() {
     return { offer, order, state: offerStateFor(offer, order) };
   });
   paintMyOffers(myOffersCache);
+  loadCustomerRatings(myOffersCache.map((x) => x.order && x.order.customer_id)).catch(() => {});
 }
 
 function paintMyOffers(rows) {
@@ -5430,6 +5556,8 @@ function paintMyJobs(activeRows, doneRows) {
     : '<div class="empty">لسه مفيش طلبات تم تنفيذها.</div>';
   // v437 — نقطة القبول/الرفض على كروت «قيد التنفيذ»
   paintTechSignalDots();
+  // v469 — تقييم العميل على كروت «قيد التنفيذ» و«تم التنفيذ»
+  loadCustomerRatings([...activeRows, ...doneRows].map((o) => o.customer_id)).catch(() => {});
 }
 
 async function loadMyJobs() {
@@ -7079,6 +7207,15 @@ function wireEvents() {
       event.stopPropagation();
     });
   }
+
+  // v468 — مفيش منفذ للخروج من طلب «تم التنفيذ» قبل تقييم العميل
+  document.addEventListener('click', (event) => {
+    if (!techMustRateOrderId()) return;
+    if (!event.target.closest('#bottom-nav, #tech-orders-menu')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toast('لازم تقيّم العميل الأول.');
+  }, true);
 
   document.querySelectorAll('[data-tech-tab]').forEach((row) => {
     row.addEventListener('click', () => {
