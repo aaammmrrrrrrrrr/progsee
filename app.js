@@ -6809,11 +6809,41 @@ function wireEvents() {
     fetch(CLICK_SRC)
       .then((res) => res.arrayBuffer())
       .then((data) => new Promise((ok, bad) => ctx.decodeAudioData(data, ok, bad)))
-      .then((decoded) => { clickBuffer = decoded; })
+      .then((decoded) => {
+        clickBuffer = decoded;
+        // v451 — جهّز الـgain والـsource من دلوقتي، فالضغطة بتعمل start() على نود جاهز بس
+        clickGain = ctx.createGain();
+        clickGain.gain.value = 0.5;
+        clickGain.connect(ctx.destination);
+        armClickSource();
+      })
       .catch(() => {});
+  }
+  let clickGain = null;
+  let clickArmed = null;
+  function armClickSource() {
+    const ctx = clickCtx;
+    if (!ctx || !clickBuffer || !clickGain) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = clickBuffer;
+      src.connect(clickGain);
+      clickArmed = src;
+    } catch (e) { clickArmed = null; }
   }
   function playClickSound() {
     const ctx = clickCtx;
+    if (ctx && clickBuffer && clickArmed) {
+      try {
+        // أسرع مسار: النود جاهزة ومتوصّلة، بنعمل start() فورًا وبعدها بنصحّي الـcontext
+        const src = clickArmed;
+        clickArmed = null;
+        src.start(0);
+        if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+        setTimeout(armClickSource, 0);
+        return;
+      } catch (e) { clickArmed = null; }
+    }
     if (ctx && clickBuffer) {
       try {
         if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
@@ -6839,20 +6869,28 @@ function wireEvents() {
     } catch (e) { /* الصوت مش أساسي — أي خطأ يتجاهل */ }
   }
   primeClickSound();
-  // أول لمسة بتحل الـAudioContext المعلّق (سياسة المتصفح) قبل ما الضغطة توصل
-  document.addEventListener('pointerdown', () => {
+  const CLICK_TARGETS = 'button, a, [role="button"], .card, .chip, #bottom-nav [data-nav]';
+  function pressTarget(event) {
+    const target = event.target;
+    if (!target || !target.closest) return null;
+    // مش بنشغّل صوت وانت بتكتب جوه خانة نص
+    if (target.closest('input, textarea, [contenteditable="true"]')) return null;
+    return target.closest(CLICK_TARGETS);
+  }
+  // v451 — الصوت بيطلع على أول لحظة لمس (pointerdown/touchstart) مش على click،
+  // عشان الموبايل بيأخّر click لحد ما الإصبع يقوم وبعد أي شغل في الواجهة.
+  function onPressStart(event) {
     const ctx = clickCtx;
     if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
-  }, true);
-  document.addEventListener('click', (event) => {
-    const target = event.target;
-    if (!target || !target.closest) return;
-    // مش بنشغّل صوت وانت بتكتب جوه خانة نص
-    if (target.closest('input, textarea, [contenteditable="true"]')) return;
-    if (target.closest('button, a, [role="button"], .card, .chip, #bottom-nav [data-nav]')) {
-      playClickSound();
-    }
-  }, true);
+    if (!pressTarget(event)) return;
+    playClickSound();
+  }
+  if (window.PointerEvent) {
+    document.addEventListener('pointerdown', onPressStart, true);
+  } else {
+    document.addEventListener('touchstart', onPressStart, { capture: true, passive: true });
+    document.addEventListener('mousedown', onPressStart, true);
+  }
 
 
   document.querySelectorAll('[data-nav]').forEach((btn) => {

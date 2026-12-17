@@ -5522,3 +5522,6 @@ html.dark #tech-order-detail-body .tech-detail-rows ul.step-list.step-list-boxed
 html.dark .admin-pager-info { color: #9fb0c9; }
 .admin-pager-btns { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: center; }
 .admin-pager-btns .btn { min-width: 2.2rem; }
+
+/* v451 — إلغاء تأخير الضغط (tap delay) على العناصر القابلة للضغط في الموبايل */
+button, a, [role="button"], .card, .chip, #bottom-nav [data-nav] { touch-action: manipulation; }
