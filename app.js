@@ -7117,14 +7117,11 @@ async function boot() {
   // التطبيق بيفتح دايماً على الرئيسية — شاشة الفني بتيجي بالدوس على كارت الفني
   // لو الدخول أصله على شاشة الفني، منرسمش رئيسية العميل في النص (كان بيحصل رفة).
   if (!enteringTech) {
-    // v485 — حساب فني بيفتح على شاشات الفني، مش على شاشة العميل
-    if (currentMode() === 'technician') {
-      openTechScreen();
-    } else {
-      showView('customer-view');
-      showHomePart('home');
-      refreshHomeCards();
-    }
+    // v489 — التطبيق بيفتح على صفحة البداية (البانر) لكل الحسابات، حتى الفني.
+    // (رجوع عن v485 اللي كان بيفتح الفني على شاشاته على طول)
+    showView('customer-view');
+    showHomePart('home');
+    refreshHomeCards();
   }
   loadCatalog().catch(() => {});
   // v485 — في وضع الفني مفيش طلبات عميل خالص (رجوع عن v484)
