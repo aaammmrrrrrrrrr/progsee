@@ -6784,26 +6784,37 @@ function wireEvents() {
     btn.addEventListener('click', () => showHomePart('home'));
   });
 
-  // v441 — صوت ضغطة خفيف على كروت الصفحة الرئيسية بس.
-  // عنصر Audio واحد بيتعاد استخدامه، وأي رفض من المتصفح بيتجاهل بهدوء من غير ما يعطّل الضغطة.
-  let clickSound = null;
-  function playClickSound() {
+  // v445 — صوتين: صوت لكروت الصفحة الرئيسية، وصوت لأي ضغطة على عنصر تفاعلي جوه التطبيق.
+  // عنصر Audio واحد لكل ملف بيتعاد استخدامه، وأي رفض من المتصفح بيتجاهل بهدوء من غير ما يعطّل الضغطة.
+  const CLICK_SOUNDS = { home: 'home-click.mp3?v=445', app: 'app-click.mp3?v=445' };
+  const clickAudios = {};
+  function playClick(kind) {
     try {
-      if (!clickSound) {
-        clickSound = new Audio('click.mp3?v=442');
-        clickSound.preload = 'auto';
-        clickSound.volume = 0.6;
+      let el = clickAudios[kind];
+      if (!el) {
+        el = new Audio(CLICK_SOUNDS[kind]);
+        el.preload = 'auto';
+        el.volume = 0.6;
+        clickAudios[kind] = el;
       }
-      clickSound.currentTime = 0;
-      const playing = clickSound.play();
+      el.currentTime = 0;
+      const playing = el.play();
       if (playing && typeof playing.catch === 'function') playing.catch(() => {});
     } catch (e) { /* الصوت مش أساسي — أي خطأ يتجاهل */ }
   }
   document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!target || !target.closest) return;
+    // مش بنشغّل صوت وانت بتكتب جوه خانة نص
+    if (target.closest('input, textarea, [contenteditable="true"]')) return;
     const homeView = document.getElementById('home-view');
-    if (!homeView || homeView.classList.contains('hidden')) return;
-    if (!event.target.closest || !event.target.closest('#home-view .home-card')) return;
-    playClickSound();
+    if (homeView && !homeView.classList.contains('hidden') && target.closest('#home-view .home-card')) {
+      playClick('home');
+      return;
+    }
+    if (target.closest('button, a, [role="button"], .card, #bottom-nav [data-nav], .chip')) {
+      playClick('app');
+    }
   }, true);
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
