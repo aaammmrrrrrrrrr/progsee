@@ -5749,3 +5749,42 @@ html:not(.dark) .my-offer-card.is-chosen .tech-open-no { color: #0a4fd0; }
 html.dark .my-offer-card .tech-open-name { color: #ffffff; }
 html.dark .my-offer-card .tech-open-sub { color: #d8e6fb; }
 html.dark .my-offer-card .tech-open-no { color: #a9cdff; }
+
+/* =====================  v502 — تابات شاشة الفني نص عادي  ===================== */
+/* شيلنا شكل الستيبر (دواير + أرقام + خط واصل): التابات بقت 4 كلمات بنفس الترتيب،
+   والنشط بيتقرأ من لونه ووزن خطه بس. كارت الطلب تحت الشريط زي v501 بالظبط. */
+#tech-orders-menu.tech-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: .3rem;
+  margin: .55rem 0 .6rem;
+  padding: 0;
+}
+#tech-orders-menu .tech-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: .3rem .2rem;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #7a8098;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  transition: color .15s ease;
+}
+html.dark #tech-orders-menu .tech-tab { color: #8496b2; }
+#tech-orders-menu .tech-tab.is-open { color: #0a4fd0; font-weight: 800; }
+html.dark #tech-orders-menu .tech-tab.is-open { color: #7cc4ff; }
+#tech-orders-menu .tech-tab:active { transform: translateY(1px); }
+#tech-orders-menu .tech-tab.has-new .new-dot { top: .05rem; left: .25rem; }

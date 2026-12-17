@@ -7,16 +7,16 @@
   <title>فيكس إت — صيانة عندك</title>
 
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
-  <link rel="manifest" href="manifest.json?v=500">
-  <link rel="icon" href="app-icon-192.png?v=500" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="app-icon-180.png?v=500">
+  <link rel="manifest" href="manifest.json?v=507">
+  <link rel="icon" href="app-icon-192.png?v=507" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="app-icon-180.png?v=507">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="فيكس إت">
 
 
-  <link rel="stylesheet" href="style.css?v=500"><link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css?v=507"><link rel="stylesheet" href="fonts.css">
 <style>
   /* v278 — شاشة الافتتاح */
   #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img src="splash.jpg?v=500" alt="فيكس إت"></div>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=507" alt="فيكس إت"></div>
 <script>
   (function () {
     var done = false;
@@ -44,9 +44,9 @@
   })();
 </script>
 
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=500" alt=""></div>
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=507" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
-    <img class="onb-bg" src="onb-1.jpg?v=500" alt="">
+    <img class="onb-bg" src="onb-1.jpg?v=507" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
     <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
     <div class="onb-track" id="onb-track">
@@ -84,7 +84,7 @@
 <header id="topbar" class="topbar hidden">
   <div class="topbar-inner">
     <div class="topbar-user">
-      <img class="topbar-logo" src="app-icon-192.png?v=500" alt="فيكس إت" width="46" height="46">
+      <img class="topbar-logo" src="app-icon-192.png?v=507" alt="فيكس إت" width="46" height="46">
       <div id="user-name" class="topbar-name"></div>
       <div id="user-role" class="topbar-role"></div>
     </div>
@@ -490,25 +490,9 @@
         <button class="btn btn-quiet btn-sm" data-action="refresh" type="button">تحديث</button>
       </div>
 
-      <!-- v467 — شريط 4 دواير: كل دايرة بتفتح قايمتها تحت الشريط في نفس الشاشة -->
-      <div id="tech-orders-menu" class="steps is-tap tech-steps">
-        <button class="step" data-tech-tab="open" type="button" aria-label="طلبات">
-          <span id="count-open" class="step-dot">0</span>
-          <span class="step-label">طلبات</span>
-        </button>
-        <button class="step" data-tech-tab="offers" type="button" aria-label="عروضي">
-          <span id="count-offers" class="step-dot">0</span>
-          <span class="step-label">عروضي</span>
-        </button>
-        <button class="step" data-tech-tab="active" type="button" aria-label="قيد التنفيذ">
-          <span id="count-active" class="step-dot">0</span>
-          <span class="step-label">قيد التنفيذ</span>
-        </button>
-        <button class="step" data-tech-tab="done" type="button" aria-label="تم التنفيذ">
-          <span id="count-done" class="step-dot">0</span>
-          <span class="step-label">تم التنفيذ</span>
-        </button>
-      </div>
+      <!-- v503 — شريط التابات اتشال من الشاشة بالكامل (بطلب من عمرو)، والشاشة بتعرض قايمة «طلبات» بس.
+           كود التابات وقوايمها زي ما هو في app.js، فلو رجع تاني يكفي إن الديف ده يرجع مكانه:
+           <div id="tech-orders-menu" class="tech-tabs"> ... 4 أزرار data-tech-tab ... </div> -->
 
       <div id="tech-open-orders" class="hidden"></div>
       <div id="tech-my-offers" class="hidden"></div>
@@ -716,12 +700,12 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite">
-  <span class="toast-logo"><img src="app-icon-192.png?v=500" alt=""></span>
+  <span class="toast-logo"><img src="app-icon-192.png?v=507" alt=""></span>
   <span id="toast-msg" class="toast-msg"></span>
 </div>
 
-<script src="supabase.js?v=500"></script>
-  <script type="module" src="app.js?v=500"></script>
+<script src="supabase.js?v=507"></script>
+  <script type="module" src="app.js?v=507"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">

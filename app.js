@@ -4906,23 +4906,44 @@ function paintCustomerRatings() {
   });
 }
 
-function openOrderCard(order, orderNo) {
+// v501 — كارت الطلب عند الفني بقى بنفس شكل كارت «طلباتي» عند العميل بالظبط:
+// اسم الخدمة يمين، رقم الطلب على الشمال، وشريط الحالة 4 خطوات تحته، بس بمسميات الفني.
+const TECH_STEP_LABELS = ['طلب جديد', 'ابعت عرض', 'جاري التنفيذ', 'تم الإصلاح'];
+
+// نفس منطق العميل: تم الإصلاح ← 3، جاري التنفيذ ← 2، ابعت عرض ← 1، غير كده رقم الطلب ← 0
+function techOrderStep(order, hasMyOffer) {
+  const s = String((order && order.status) || '');
+  if (s === 'done') return 3;
+  if (s === 'accepted' || s === 'in_progress') return 2;
+  if (hasMyOffer) return 1;
+  return 0;
+}
+
+function techStepsHtml(order, hasMyOffer) {
+  const now = techOrderStep(order, hasMyOffer);
+  return `<div class="steps">${TECH_STEP_LABELS.map((label, i) => {
+    const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
+    const inner = i <= now ? '✓' : String(i + 1);
+    return `<div class="step ${cls}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
+  }).join('')}</div>`;
+}
+
+// نفس كارت «طلباتي» بالحرف (order-head-card + order-row + steps)، فالشكل والألوان هم هم في اللايت والدارك.
+function techStatusCard(order, orderNo, attr, hasMyOffer) {
   const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
-  const title = orderTitle(order);
-  const address = addressCardText(order.address);
+  const cancelled = String(order.status) === 'cancelled';
   return `
-  <article class="card tech-open-card" data-open-toggle="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
-    <div class="tech-open-grid">
-      <div class="tech-open-col">
-        <strong class="tech-open-name">${esc(order.customer_name || 'عميل')}</strong>
-        ${address ? `<span class="tech-open-sub">${esc(address)}</span>` : ''}
-      </div>
-      <div class="tech-open-col tech-open-col-end">
-        <span class="tech-open-no">${noLabel}</span>
-        ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
-      </div>
+  <article class="card order-head-card order-row" ${attr}="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(orderTitle(order))}">
+    <div class="order-head-top">
+      <strong class="order-row-title">${esc(orderTitle(order))}</strong>
+      <span class="order-row-no">${noLabel}</span>
     </div>
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : techStepsHtml(order, hasMyOffer)}
   </article>`;
+}
+
+function openOrderCard(order, orderNo) {
+  return techStatusCard(order, orderNo, 'data-open-toggle', !!techOffers[order.id]);
 }
 
 // كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
@@ -5081,23 +5102,8 @@ function openOrderNumbers(list) {
 // v433 — كارت الطلب عند الفني في التلات تابات بقى كارت صغير مقفول زي «بانتظار التنفيذ»،
 // والضغط عليه بيفتح صفحة التفاصيل.
 function jobCard(order, customer, orderNo) {
-  const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
-  const title = orderTitle(order);
-  const address = addressCardText(order.address);
-  const name = (customer && customer.full_name) || order.customer_name || 'عميل';
-  return `
-  <article class="card tech-open-card" data-tech-job-open="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
-    <div class="tech-open-grid">
-      <div class="tech-open-col">
-        <strong class="tech-open-name">${esc(name)}</strong>
-        ${address ? `<span class="tech-open-sub">${esc(address)}</span>` : ''}
-      </div>
-      <div class="tech-open-col tech-open-col-end">
-        <span class="tech-open-no">${noLabel}</span>
-        ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
-      </div>
-    </div>
-  </article>`;
+  // v501 — نفس كارت «طلباتي»: اسم الخدمة + رقم الطلب + شريط الحالة بمسميات الفني.
+  return techStatusCard(order, orderNo, 'data-tech-job-open', false);
 }
 
 // ---------------------------------------------------------------
