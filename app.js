@@ -4594,7 +4594,7 @@ function offerFormHtml(order, mine) {
         <div class="visit-select-wrap" data-visit-choice data-visit-day="${visitChoiceDefault(mine)}">
           <button class="visit-select" type="button" data-visit-open aria-haspopup="listbox" aria-expanded="false">
             <span data-visit-current>${esc(visitChoiceLabel(visitChoiceDefault(mine)))}</span>
-            <span class="visit-caret" aria-hidden="true">▾</span>
+            <span class="visit-caret" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
           </button>
           <div class="visit-menu" data-visit-menu role="listbox" aria-label="هجيلك">
             <button class="visit-opt${visitChoiceDefault(mine) === '0' ? ' is-on' : ''}" data-visit-day="0" type="button" role="option">${esc(visitChoiceLabel(0))}</button>
@@ -4604,11 +4604,11 @@ function offerFormHtml(order, mine) {
         </div>
       </div>
       <label class="field offer-field-price"><span class="field-label">السعر (جنيه)</span>
-        <input type="number" inputmode="decimal" min="0" step="1" data-offer-price value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
+        <input type="number" inputmode="decimal" min="0" step="1" data-offer-price spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" value="${mine ? esc(String(mine.price)) : ''}" placeholder="150">
       </label>
       </div>
       <label class="field"><span class="field-label">السعر شامل</span>
-        <textarea rows="2" data-offer-note maxlength="200" placeholder="مثال: هجيب معايا كابل جديد">${mine && mine.note ? esc(mine.note) : 'السعر شامل المصنعيه فقط'}</textarea>
+        <textarea rows="2" data-offer-note maxlength="200" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" placeholder="السعر شامل المصنعيه فقط">${mine && mine.note ? esc(mine.note) : ''}</textarea>
       </label>
       <p class="error" data-offer-error></p>
       <div class="card-actions">
@@ -7027,6 +7027,102 @@ document.addEventListener('keydown', (event) => {
     if (!note) return;
     note.style.height = '0px';
     note.style.height = `${Math.min(Math.max(note.scrollHeight, 52), 160)}px`;
+  });
+
+  // v458 — الكيبورد بيغطي الصفحة بدل ما يعيد ترتيبها (interactive-widget=overlays-content)،
+  // ولما خانة تتحدد بنحرّك بس القدر اللي يخليها فوق الكيبورد بهامش صغير.
+  // لو الصفحة فيها حاوية قابلة للسكرول بنحرّكها هي، وإلا بنحرّك الصفحة بالمسافة المطلوبة بس.
+  const KEYBOARD_MARGIN = 18;
+  const FIELD_SELECTOR = 'input, textarea, select';
+  let keyboardPad = 0;
+  let baseBodyPad = null;
+
+  // ارتفاع الكيبورد اللي فوق المحتوى: من الـ API لو موجود، وإلا من فرق الـ visual viewport.
+  function keyboardInset() {
+    const vk = navigator.virtualKeyboard;
+    if (vk && vk.boundingRect && vk.boundingRect.height) return Math.round(vk.boundingRect.height);
+    const vv = window.visualViewport;
+    if (!vv) return 0;
+    return Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+  }
+
+  // بنزوّد مساحة سكرول تحت الصفحة بقدر الكيبورد، من غير ما نحرّك أي حاجة ظاهرة.
+  // من غير المساحة دي الصفحة بتبقى عند آخرها ومفيش طريقة نطلّع الخانة فوق الكيبورد.
+  function applyKeyboardPad(inset) {
+    if (inset === keyboardPad) return;
+    keyboardPad = inset;
+    if (baseBodyPad === null) baseBodyPad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    document.body.style.paddingBottom = inset ? `${baseBodyPad + inset}px` : '';
+  }
+
+  function keyboardOverlay() {
+    const vv = window.visualViewport;
+    const inset = keyboardInset();
+    const top = vv ? vv.offsetTop : 0;
+    const bottom = inset ? window.innerHeight - inset : (vv ? vv.height + vv.offsetTop : window.innerHeight);
+    return { top, bottom, inset };
+  }
+
+  function scrollableBoxFor(el) {
+    let node = el.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+      const style = getComputedStyle(node);
+      const oy = style.overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 4) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function keepFieldAboveKeyboard(el) {
+    if (!el || !el.getBoundingClientRect) return;
+    const view = keyboardOverlay();
+    // مفيش كيبورد مفتوح: مانلمسش أي حاجة.
+    if (!view.inset) { applyKeyboardPad(0); return; }
+    applyKeyboardPad(view.inset);
+    const rect = el.getBoundingClientRect();
+    const box = scrollableBoxFor(el);
+    if (box) {
+      const boxRect = box.getBoundingClientRect();
+      const limit = Math.min(boxRect.bottom, view.bottom) - KEYBOARD_MARGIN;
+      if (rect.bottom > limit) box.scrollBy({ top: rect.bottom - limit, behavior: 'smooth' });
+      else if (rect.top < boxRect.top + KEYBOARD_MARGIN) box.scrollBy({ top: rect.top - boxRect.top - KEYBOARD_MARGIN, behavior: 'smooth' });
+      return;
+    }
+    const limit = view.bottom - KEYBOARD_MARGIN;
+    if (rect.bottom > limit) window.scrollBy({ top: rect.bottom - limit, behavior: 'smooth' });
+    else if (rect.top < view.top + KEYBOARD_MARGIN) window.scrollBy({ top: rect.top - view.top - KEYBOARD_MARGIN, behavior: 'smooth' });
+  }
+
+  function keepFocusedFieldVisible() {
+    const el = document.activeElement;
+    if (!el || !el.matches || !el.matches(FIELD_SELECTOR)) { applyKeyboardPad(0); return; }
+    keepFieldAboveKeyboard(el);
+  }
+
+  // الكيبورد الحديث: نخليه يغطي المحتوى ونقرا ارتفاعه من الـ API.
+  if (navigator.virtualKeyboard) {
+    try { navigator.virtualKeyboard.overlaysContent = true; } catch (error) { /* مش مدعوم */ }
+    if (navigator.virtualKeyboard.addEventListener) {
+      navigator.virtualKeyboard.addEventListener('geometrychange', keepFocusedFieldVisible);
+    }
+  }
+  // المتصفحات اللي بتصغّر الـ visual viewport (سفاري) — نفس المعالجة.
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', keepFocusedFieldVisible);
+  }
+  document.addEventListener('focusin', (event) => {
+    const el = event.target;
+    if (!el || !el.matches || !el.matches(FIELD_SELECTOR)) return;
+    // بنستنى حركة الكيبورد تخلص، وبعدها بنظبط المكان مرة واحدة.
+    setTimeout(() => { if (document.activeElement === el) keepFieldAboveKeyboard(el); }, 260);
+  });
+  // قفل الخانة أو خروجها من الشاشة بيرجّع المساحة الزيادة زي الأول.
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const el = document.activeElement;
+      if (!el || !el.matches || !el.matches(FIELD_SELECTOR)) applyKeyboardPad(0);
+    }, 120);
   });
   // أي دوسة برّه خانة «هجيلك» بتقفل قايمة الاختيارات.
   document.addEventListener('click', (event) => {
