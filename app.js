@@ -1494,7 +1494,7 @@ async function techDetailRows(techId, options) {
   // كارت «جاري التنفيذ»: نفس البيانات لكن بترتيب وتسميات الملف الشخصي المرجعي.
   if (opts.cardStyle) {
     const rows = [['الاسم', nameHtml]];
-    if (t.phone) {
+    if (t.phone && !opts.hidePhone) {
       rows.push(['رقم الفون', opts.callablePhone === false
         ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
         : `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
@@ -1510,21 +1510,23 @@ async function techDetailRows(techId, options) {
     return rows;
   }
   const rows = [['الفني', nameHtml]];
-  if (t.phone) {
+  if (t.phone && !opts.hidePhone) {
     rows.push(['الجوال', opts.callablePhone === false
       ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
       : `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
   }
   if (coverage) rows.push(['منطقة العمل', esc(coverage)]);
   if (specs.length) rows.push(['تخصص الفني', esc(specs.join(' · '))]);
-  const orderCounts = techOrderCountsHtml(t.order_counts);
-  if (orderCounts) rows.push(['', orderCounts, '', 'order-counts']);
   // التقييم في مربع لوحده: «التقييم» على اليمين والنجوم وعددها على الشمال.
   // في شاشة الطلب بيظهر بس في خانة «تم الإصلاح» (withRating: false قبل كده).
   if (opts.withRating !== false) {
     const counts = await loadTechRatingBreakdown(techId);
     rows.push(['التقييم', counts ? `<div class="step-star-chip">${ratingBreakdownHtml(counts)}</div>` : ratingBreakdownHtml(null), '', 'rating-chip']);
   }
+  // v494 — عدادات الأعمال تحت التقييم بنفس شكل كارت «جاري التنفيذ»: 3 صناديق جنب بعض
+  // (تم الإلغاء / قيد التنفيذ / تم التنفيذ)، الرقم فوق والليبل تحته، وكل رقم بلونه.
+  const tiles = cardCountTilesHtml(await loadTechJobCounts(techId, t.order_counts));
+  if (tiles) rows.push(['', tiles, '', 'counts-tiles']);
   return rows;
 }
 
@@ -1761,8 +1763,9 @@ async function renderTechProfile() {
   if (!box) return;
   if (!techProfileId) { box.innerHTML = '<div class="empty">مفيش فني محدد.</div>'; return; }
   box.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  // الرقم هنا بيظهر بس ومش بيتصل — الاتصال متاح من كارت «جاري التنفيذ».
-  const rows = await techDetailRows(techProfileId, { callablePhone: false }).catch(() => []);
+  // v493 — صفحة بيانات الفني من غير رقم الفون خالص: الاسم والصورة والمدينة والتخصص
+  // والتقييم وعدد الأعمال بس. الرقم يفضل في كارت «جاري التنفيذ» زي ما هو.
+  const rows = await techDetailRows(techProfileId, { callablePhone: false, hidePhone: true }).catch(() => []);
   if (!box.isConnected) return;
   box.innerHTML = rows.length
     ? `<div class="card tech-profile-card">${stepRowsHtml(rows, 'step-list-boxed')}</div>`
@@ -1840,7 +1843,9 @@ async function rejectOffer(offerId, button) {
 // نفس قاعدة النجوم: نجمة ١ على اليمين مطفية، ونجمة ٥ على الشمال.
 function mineStarsHtml(stars) {
   const n = Math.max(0, Math.min(5, Number(stars) || 0));
-  return `<span class="step-mine-stars" dir="rtl" aria-label="${n} من 5 نجوم"><span class="is-off">${'★'.repeat(5 - n)}</span><span class="is-on">${'★'.repeat(n)}</span></span>`;
+  // v492 — النجوم بتتقرا من اليمين للشمال زي الصفحة: أول نجمة (المليانة) على اليمين
+  // والفاضية بعدها على الشمال، فبنكتب المليانة الأول في الـDOM والـdir=rtl بيحطها يمين.
+  return `<span class="step-mine-stars" dir="rtl" aria-label="${n} من 5 نجوم"><span class="is-on">${'★'.repeat(n)}</span><span class="is-off">${'★'.repeat(5 - n)}</span></span>`;
 }
 
 async function stepPanelHtml(order, i) {
