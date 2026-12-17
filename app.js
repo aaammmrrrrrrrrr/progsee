@@ -3786,8 +3786,8 @@ function renderForm() {
         <p class="block-title">الحي</p>
         <select id="order-area"><option value="">اختار المحافظة الأول</option></select>
 
-        <p class="block-title">العنوان بالتفاصيل</p>
-        <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
+        <p class="block-title">شارع / منطقة</p>
+        <input id="order-address" type="text" placeholder="شارع الشرطة / كفر الباشا" required>
 
         <p class="block-title time-note-title">بيكون موجود في المكان</p>
         <div class="time-row">
