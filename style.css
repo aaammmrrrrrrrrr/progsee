@@ -5694,3 +5694,46 @@ body:has(#technician-view:not(.hidden)) #bottom-nav .nav-btn[data-nav="back"]:no
   pointer-events: auto !important;
   cursor: pointer !important;
 }
+
+/* =====================  v474 — لون كارت العرض بيقول حالته (من غير نص)  ===================== */
+.my-offer-card.is-pending { background: var(--card); }
+.my-offer-card.is-rejected {
+  background: #fdeaea;
+  border-color: #f2c4c4;
+}
+.my-offer-card.is-lost {
+  background: #fff6d9;
+  border-color: #efdda3;
+}
+.my-offer-card.is-chosen {
+  background: #e8f8ee;
+  border-color: #bfe6cc;
+}
+html.dark .my-offer-card.is-pending { background: var(--card); }
+html.dark .my-offer-card.is-rejected {
+  background: rgba(225, 29, 47, .16);
+  border-color: rgba(225, 29, 47, .42);
+}
+html.dark .my-offer-card.is-lost {
+  background: rgba(240, 165, 0, .16);
+  border-color: rgba(240, 165, 0, .42);
+}
+html.dark .my-offer-card.is-chosen {
+  background: rgba(22, 163, 74, .16);
+  border-color: rgba(22, 163, 74, .42);
+}
+/* النص يفضل غامق ومقروء على الألوان الفاتحة — في الوضع النهاري بس */
+html:not(.dark) .my-offer-card.is-rejected .tech-open-name,
+html:not(.dark) .my-offer-card.is-lost .tech-open-name,
+html:not(.dark) .my-offer-card.is-chosen .tech-open-name { color: #0d1b33; }
+html:not(.dark) .my-offer-card.is-rejected .tech-open-sub,
+html:not(.dark) .my-offer-card.is-lost .tech-open-sub,
+html:not(.dark) .my-offer-card.is-chosen .tech-open-sub { color: #47536b; }
+html:not(.dark) .my-offer-card.is-rejected .tech-open-no,
+html:not(.dark) .my-offer-card.is-lost .tech-open-no,
+html:not(.dark) .my-offer-card.is-chosen .tech-open-no { color: #0a4fd0; }
+
+/* v475 — في الوضع الليلي الكتابة بيضاء/فاتحة على الألوان الأربعة */
+html.dark .my-offer-card .tech-open-name { color: #ffffff; }
+html.dark .my-offer-card .tech-open-sub { color: #d8e6fb; }
+html.dark .my-offer-card .tech-open-no { color: #a9cdff; }

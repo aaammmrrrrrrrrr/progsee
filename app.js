@@ -5211,8 +5211,9 @@ function myOfferCard(order, state) {
   const noLabel = order.order_no ? `رقم الطلب (${esc(String(order.order_no))})` : 'رقم الطلب';
   const title = orderTitle(order);
   const address = addressCardText(order.address);
+  // v474 — حالة العرض بقت لون الكارت نفسه، من غير أي نص
   return `
-  <article class="card tech-open-card" data-open-toggle="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
+  <article class="card tech-open-card my-offer-card is-${esc(state.key)}" data-open-toggle="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
     <div class="tech-open-grid">
       <div class="tech-open-col">
         <strong class="tech-open-name">${esc(order.customer_name || 'عميل')}</strong>
@@ -5223,7 +5224,6 @@ function myOfferCard(order, state) {
         ${title ? `<span class="tech-open-sub">${esc(title)}</span>` : ''}
       </div>
     </div>
-    <div class="my-offer-state is-${esc(state.key)}">${esc(state.label)}</div>
   </article>`;
 }
 
