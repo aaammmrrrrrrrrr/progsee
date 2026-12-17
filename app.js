@@ -1271,17 +1271,23 @@ function customerCard(order, names, orderNo, offerCount) {
       <strong class="order-row-title">${esc(orderTitle(order))}</strong>
       <span class="order-row-no">${noLabel}</span>
     </div>
-    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount)}
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount, 'list')}
   </article>`;
 }
 
 let detailOrderId = '';
 
-function openOrderDetail(id) {
+function openOrderDetail(id, step) {
   if (!id) return;
   // لو على الطلب عرض جديد لسه ما اتفتحش، الصفحة بتفتح على خانة «وصل عرض» على طول
   const freshOffer = newOfferOrderIds.has(id) || computeNewOffers(offerLatestCache).has(id);
-  if (detailOrderId !== id || freshOffer) detailOpenStep = freshOffer ? 1 : 0;
+  const wanted = Number(step);
+  if (Number.isInteger(wanted) && wanted >= 0 && wanted <= 3) {
+    // v464 — الدوسة على دايرة في «طلباتي» بتفتح الطلب على نفس الخانة
+    detailOpenStep = wanted;
+  } else if (detailOrderId !== id || freshOffer) {
+    detailOpenStep = freshOffer ? 1 : 0;
+  }
   detailOrderId = id;
   showHomePart('order');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1308,10 +1314,14 @@ function orderStep(order, offerCount) {
 function stepsHtml(order, offerCount, tap) {
   const now = orderStep(order, offerCount);
   const tag = tap ? 'button' : 'div';
+  // v464 — في كارت «طلباتي» كل دايرة بقت زرار لوحده بيفتح الطلب على خانتها
+  const listTap = tap === 'list';
   return `<div class="steps${tap ? ' is-tap' : ''}">${STEP_LABELS.map((label, i) => {
     const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
     const inner = i <= now ? '✓' : String(i + 1);
-    const a = tap ? ` type="button" data-step="${i}" aria-controls="step-panel" aria-expanded="false"` : '';
+    const a = listTap
+      ? ` type="button" data-order-step="${i}" aria-label="${label}"`
+      : (tap ? ` type="button" data-step="${i}" aria-controls="step-panel" aria-expanded="false"` : '');
     return `<${tag} class="step ${cls}"${a}><span class="step-dot">${inner}</span><span class="step-label">${label}</span></${tag}>`;
   }).join('')}</div>`;
 }
@@ -2369,6 +2379,15 @@ function onOfferClick(event) {
 }
 
 function onOrderOpen(event) {
+  // v464 — كل دايرة في شريط الخطوات بقت لوحدها: بتفتح الطلب على خانتها
+  const stepBtn = event.target.closest('[data-order-step]');
+  if (stepBtn) {
+    const card = stepBtn.closest('[data-order-open]');
+    if (!card) return;
+    event.preventDefault();
+    openOrderDetail(card.dataset.orderOpen, stepBtn.dataset.orderStep);
+    return;
+  }
   const btn = event.target.closest('[data-order-open]');
   if (!btn) return;
   openOrderDetail(btn.dataset.orderOpen);
@@ -4721,16 +4740,14 @@ function openOrderCard(order, orderNo) {
 }
 
 // كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
-// ترتيب الخانات: العميل → الطلب → الماركة → المشكلة → التردد → الشبكة → اللوكيشن → العنوان → الوقت → اتعمل → الحالة
+// ترتيب الخانات: رقم الطلب → اسم العميل → الطلب → الماركة → المشكلة → التردد → الشبكة → اللوكيشن → العنوان → الوقت → اتعمل → الحالة
 const TECH_DETAIL_ANSWER_ORDER = ['brand', 'problem', 'frequency', 'network_name'];
 
 function techOrderDetailRows(order) {
   const rows = [];
-  const no = techDetailOrderNo ? `(${esc(String(techDetailOrderNo))})` : '';
-  // v423 — رقم الطلب واسم العميل ملزوقين في بعض ككتلة واحدة على الشمال، والليبل لوحده على اليمين
-  rows.push(['العميل', no
-    ? `${no} ${esc(order.customer_name || 'عميل')}`
-    : esc(order.customer_name || 'عميل')]);
+  // v462 — رقم الطلب بقى خانة لوحده في الأول، واسم العميل خانة لوحده بعده
+  rows.push(['رقم الطلب', techDetailOrderNo ? `(${esc(String(techDetailOrderNo))})` : '—']);
+  rows.push(['اسم العميل', esc(order.customer_name || 'عميل')]);
   const title = orderTitle(order);
   if (title) rows.push(['الطلب', esc(title)]);
   // الـ answers بالترتيب المتفق عليه، وأي حقل تاني بعدهم (من غير اسم العميل لأنه مكرر)
@@ -7035,6 +7052,8 @@ function wireEvents() {
 // الكارت بقى زرار: Enter أو Space بيفتحوا التفاصيل زي الضغط.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
+  // v464 — الدايرة نفسها زرار: بنسيبها هي اللي تفتح خانتها بدل ما الكارت يسبقها
+  if (event.target.closest('[data-order-step]')) return;
   const card = event.target.closest('[data-order-open][role="button"]');
   if (card) {
     event.preventDefault();
