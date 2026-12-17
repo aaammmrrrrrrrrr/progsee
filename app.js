@@ -3783,10 +3783,10 @@ function renderForm() {
         <p class="block-title">المحافظة</p>
         <select id="order-gov"><option value="">اختار المحافظة</option>${govOptions}</select>
 
-        <p class="block-title">المنطقة / المدينة</p>
+        <p class="block-title">الحي</p>
         <select id="order-area"><option value="">اختار المحافظة الأول</option></select>
 
-        <p class="block-title">العنوان بالتفصيل</p>
+        <p class="block-title">العنوان بالتفاصيل</p>
         <input id="order-address" type="text" placeholder="شارع، عمارة، دور" required>
 
         <p class="block-title time-note-title">بيكون موجود في المكان</p>
@@ -3901,7 +3901,7 @@ function wireFlowForm() {
   gov.addEventListener('change', () => {
     const list = sortAreasFor(gov.value, catalog.areas.filter((a) => String(a.governorate_id) === String(gov.value) && a.is_open !== false));
     area.innerHTML = list.length
-      ? '<option value="">اختار المنطقة</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
+      ? '<option value="">اختار الحي</option>' + list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
       : '<option value="">مفيش مناطق</option>';
   });
 
@@ -4275,8 +4275,8 @@ async function submitOrder(event) {
   const govId = $('#order-gov').value;
   const areaId = $('#order-area').value;
   const addressText = $('#order-address').value.trim();
-  if (!govId || !areaId) { setErr(errorBox, 'اختار المحافظة والمنطقة.'); return; }
-  if (addressText.length < 5) { setErr(errorBox, 'اكتب العنوان بالتفصيل.'); return; }
+  if (!govId || !areaId) { setErr(errorBox, 'اختار المحافظة والحي.'); return; }
+  if (addressText.length < 5) { setErr(errorBox, 'اكتب العنوان بالتفاصيل.'); return; }
   if (photos.length > MAX_PHOTOS) { setErr(errorBox, `أقصى عدد صور ${MAX_PHOTOS}.`); return; }
   const tooBig = photos.find((f) => f.size > MAX_PHOTO_BYTES);
   if (tooBig) { setErr(errorBox, 'الصورة أكبر من 5 ميجا. صغّرها وجرب تاني.'); return; }
