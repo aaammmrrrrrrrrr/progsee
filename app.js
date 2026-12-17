@@ -246,7 +246,17 @@ function mapError(error) {
 }
 
 // «رجوع» ملهوش لازمة في الصفحة الرئيسية للعميل أو للفني — بيفضل مكانه ومقفول
+// v487 — «رجوع» في وضع الفني: مقفول على شاشة الفني الرئيسية («الطلبات») وبيشتغل
+// بس لما يكون فيه شاشة فنية أعمق (تفاصيل طلب) يرجع منها
+function techBackDead() {
+  if (!isTechMode() || !isTechScreen()) return false;
+  const detail = document.getElementById('tech-order-detail-view');
+  const detailOpen = !!(detail && !detail.classList.contains('hidden'));
+  return !detailOpen;
+}
+
 function isBackDead() {
+  if (techBackDead()) return true;
   const cv = document.getElementById('customer-view');
   const dv = document.getElementById('dash-view');
   if (cv && !cv.classList.contains('hidden') && dv && !dv.classList.contains('hidden')) return true;
@@ -416,11 +426,8 @@ function navBack() {
   if (isTechScreen()) {
     const menu = document.getElementById('tech-orders-menu');
     if (menu && menu.classList.contains('hidden')) { showTechMenu(); return; }
-    // v485 — كان بيفتح داشبورد العميل («طلب جديد / طلباتي») وهو في وضع الفني
-    showView('customer-view');
-    showHomePart('home');
-    resetNav('home');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // v487 — «رجوع» مبيخرجش من شاشات الفني خالص (لا لداشبورد العميل ولا لصفحة البداية)
+    syncBackBtn();
     return;
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
