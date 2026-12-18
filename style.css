@@ -3901,6 +3901,9 @@ html.dark .order-row .order-row-no { color: #8fc0ff; }
 /* =====================  v313 — ملء الفراغات: الرقم وتفاصيل على الحرف، النقط اتفتحت، ورقم الطلب أكبر  ===================== */
 .order-row { overflow: clip; }
 .order-row .order-head-top { padding-inline: 0; }
+/* v511 — اسم العميل وصورته على كارت الطلب عند الفني من أول لحظة */
+.order-head-who { display: flex; align-items: center; justify-content: flex-start; margin-top: .3rem; }
+.order-head-who .step-tech-name { font-size: .86rem; font-weight: 700; color: var(--text); }
 .order-row .order-row-no {  }
 .order-row .steps { margin-inline: -24px; }
 

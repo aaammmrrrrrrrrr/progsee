@@ -739,7 +739,7 @@ async function collectAvatarUrls(items) {
 }
 
 // أيقونة الفني: صورة لو عنده، وإلا أيقونة العدة زي ما هي.
-function avatarCoinHtml(path, extraClass, name) {
+function avatarCoinHtml(path, extraClass, name, icon) {
   const url = avatarUrlFor(path);
   const cls = `oc-avatar${extraClass ? ' ' + extraClass : ''}${url ? ' has-photo' : ''}`;
   // v510 — الأيقونة بتفضل تحت الصورة، والصورة بتتفتح كبيرة بالضغط عليها،
@@ -748,7 +748,7 @@ function avatarCoinHtml(path, extraClass, name) {
   const img = url
     ? `<img class="oc-avatar-img" src="${esc(url)}" alt="" data-avatar-view="${esc(url)}"${label} onerror="this.closest('.oc-avatar').classList.remove('has-photo');this.remove();">`
     : '';
-  return `<span class="${cls}">${OFFER_TOOLS_ICON}${img}</span>`;
+  return `<span class="${cls}">${icon || OFFER_TOOLS_ICON}${img}</span>`;
 }
 
 function techAvatarHtml(t, extraClass) {
@@ -1787,6 +1787,43 @@ function orderLogHtml(order) {
 const OFFER_TOOLS_ICON = `<svg class="oc-avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>
     </svg>`;
+
+// v511 — العميل عند الفني: الاسم والصورة من أول لحظة (قبل ما يقبل أي حاجة)،
+// والموبايل لسه مخفي لحد ما الطلب يتقبل. صورة العميل بتيجي من profiles.avatar_path.
+const CUSTOMER_PERSON_ICON = `<svg class="oc-avatar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.3 3.1-5.4 7-5.4s7 2.1 7 5.4"/>
+    </svg>`;
+
+let techCustomerProfiles = {};
+const techCustomerProfilePending = new Map(); // id -> الطلب الشغال (عشان مفيش طلب مكرر)
+
+async function loadTechCustomerProfiles(ids) {
+  const wanted = [...new Set((ids || []).filter(Boolean).map(String))]
+    .filter((id) => !techCustomerProfiles[id]);
+  if (!wanted.length) return;
+  const fresh = wanted.filter((id) => !techCustomerProfilePending.has(id));
+  if (fresh.length) {
+    const job = loadProfileNames(fresh).then((rows) => {
+      Object.keys(rows || {}).forEach((id) => { techCustomerProfiles[id] = rows[id]; });
+    }).catch(() => {});
+    fresh.forEach((id) => techCustomerProfilePending.set(id, job));
+    await job;
+  }
+  await Promise.all(wanted.map((id) => techCustomerProfilePending.get(id)).filter(Boolean));
+}
+
+// الاسم من بروفايل العميل، ولو مش متاح بنرجع لاسم الطلب نفسه (متخزن على الطلب دايماً).
+function customerDisplay(order) {
+  const id = order && order.customer_id ? String(order.customer_id) : '';
+  const p = (id && (techCustomerProfiles[id] || techCustomerNames[order.customer_id])) || null;
+  const name = String((p && p.full_name) || (order && order.customer_name) || '').trim() || 'عميل';
+  return { name, avatarPath: (p && p.avatar_path) || '' };
+}
+
+function customerWhoHtml(order) {
+  const d = customerDisplay(order);
+  return `<span class="step-tech-name">${esc(d.name)}${avatarCoinHtml(d.avatarPath, 'is-sm', d.name, CUSTOMER_PERSON_ICON)}</span>`;
+}
 
 // أيقونة شخص (رأس وكتفين) لمكان الصورة الفاضي في فورم تسجيل الفني
 const PROFILE_PERSON_ICON = `<svg class="profile-photo-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -4985,6 +5022,7 @@ function techStatusCard(order, orderNo, attr, hasMyOffer) {
       <strong class="order-row-title">${esc(orderTitle(order))}</strong>
       <span class="order-row-no">${noLabel}</span>
     </div>
+    <div class="order-head-who">${customerWhoHtml(order)}</div>
     ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : techStepsHtml(order, hasMyOffer)}
   </article>`;
 }
@@ -5001,7 +5039,7 @@ function techOrderDetailRows(order) {
   const rows = [];
   // v462 — رقم الطلب بقى خانة لوحده في الأول، واسم العميل خانة لوحده بعده
   rows.push(['رقم الطلب', techDetailOrderNo ? `(${esc(String(techDetailOrderNo))})` : '—']);
-  rows.push(['اسم العميل', esc(order.customer_name || 'عميل')]);
+  rows.push(['اسم العميل', customerWhoHtml(order)]);
   const title = orderTitle(order);
   if (title) rows.push(['الطلب', esc(title)]);
   // الـ answers بالترتيب المتفق عليه، وأي حقل تاني بعدهم (من غير اسم العميل لأنه مكرر)
@@ -5128,6 +5166,13 @@ function renderTechOrderDetail() {
   const box = document.getElementById('tech-order-detail-body');
   const order = techOrderById(techDetailOrderId);
   if (!box) return;
+  // v511 — بروفايل العميل (الاسم/الصورة) بيتحمّل مرة واحدة وبعدها بنعيد الرسم
+  if (order && order.customer_id && !techCustomerProfiles[String(order.customer_id)]) {
+    const cid = String(order.customer_id);
+    loadTechCustomerProfiles([cid]).then(() => {
+      if (techCustomerProfiles[cid] && techDetailOrderId === order.id) renderTechOrderDetail();
+    }).catch(() => {});
+  }
   // v433 — الطلب المفتوح: تفاصيله بالعروض. الطلب اللي اتقبل/خلص: تفاصيله بالزرار بتاعه.
   const html = order
     ? (String(order.status) === 'open'
@@ -5374,7 +5419,8 @@ async function loadOpenOrders() {
     return;
   }
   (data || []).forEach((o) => { techOrdersByIdCache[o.id] = o; });
-  await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id))]);
+  await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id)),
+    loadTechCustomerProfiles((data || []).map((o) => o.customer_id))]);
   // اللي بعتّ عليه عرض مش بيفضل في «طلبات جديدة»، مكانه «عروضي».
   const fresh = (data || []).filter((order) => !techOffers[order.id]);
   techOpenOrdersCache = fresh;
@@ -5439,7 +5485,7 @@ function myOfferCard(order, state) {
   <article class="card tech-open-card my-offer-card is-${esc(state.key)}" data-open-toggle="${esc(order.id)}" role="button" tabindex="0" aria-label="تفاصيل الطلب: ${esc(title)}">
     <div class="tech-open-grid">
       <div class="tech-open-col">
-        <strong class="tech-open-name">${esc(order.customer_name || 'عميل')}</strong>
+        <strong class="tech-open-name">${customerWhoHtml(order)}</strong>
         ${address ? `<span class="tech-open-sub">${esc(address)}</span>` : ''}
       </div>
       <div class="tech-open-col tech-open-col-end">
@@ -5491,6 +5537,7 @@ async function loadMyOffers() {
     const order = ordersById.get(offer.order_id) || null;
     return { offer, order, state: offerStateFor(offer, order) };
   });
+  await loadTechCustomerProfiles(myOffersCache.map((row) => row.order && row.order.customer_id));
   paintMyOffers(myOffersCache);
 }
 
