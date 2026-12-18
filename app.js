@@ -2499,11 +2499,20 @@ async function chooseOffer(offerId, button) {
 }
 
 function onOfferClick(event) {
-  // v466 — «شوف المزيد» في «طلبات جديدة»
-  const moreBtn = event.target.closest('[data-open-more]');
-  if (moreBtn) {
-    openOrdersWindow += OPEN_ORDERS_PAGE;
-    loadOpenOrders().catch(() => {});
+  // v516 — أزرار الصفحات في «طلبات جديدة» (بدل «شوف المزيد»)
+  const pageBtn = event.target.closest('#tech-open-orders [data-page]');
+  if (pageBtn) {
+    const pages = Math.max(1, Math.ceil((techOpenOrdersCache || []).length / OPEN_ORDERS_PAGE));
+    const value = pageBtn.dataset.page;
+    let next = techOpenPage;
+    if (value === 'prev') next -= 1;
+    else if (value === 'next') next += 1;
+    else if (value === 'last') next = pages;
+    else next = Number(value) || 1;
+    techOpenPage = Math.min(Math.max(1, next), pages);
+    paintOpenOrders(techOpenOrdersCache);
+    const wrap = techOrdersCardEl();
+    if (wrap) wrap.scrollIntoView({ block: 'start', behavior: 'smooth' });
     return;
   }
   // v466 — سطر «عرضك ما اتقبلش» بيفتح «عروضي» وبيتسجل إنه اتشاف
@@ -5073,7 +5082,8 @@ function techOrderDetailRows(order) {
   const rows = [];
   // v462 — رقم الطلب بقى خانة لوحده في الأول، واسم العميل خانة لوحده بعده
   rows.push(['رقم الطلب', techDetailOrderNo ? `(${esc(String(techDetailOrderNo))})` : '—']);
-  rows.push(['اسم العميل', customerWhoHtml(order)]);
+  // v515 — صف «اسم العميل» في «تفاصيل الطلب» عند الفني: الاسم بس من غير صورة/أفاتار
+  rows.push(['اسم العميل', `<span class="step-tech-name">${esc(customerDisplay(order).name)}</span>`]);
   const title = orderTitle(order);
   if (title) rows.push(['الطلب', esc(title)]);
   // الـ answers بالترتيب المتفق عليه، وأي حقل تاني بعدهم (من غير اسم العميل لأنه مكرر)
@@ -5415,8 +5425,8 @@ function techJobDetailHtml(order, customer) {
 
 // v466 — «طلبات جديدة»: محافظة الفني + آخر 48 ساعة + 20 طلب في المرة + «شوف المزيد»
 const OPEN_ORDERS_PAGE = 20;
-const OPEN_ORDERS_WINDOW_MS = 48 * 60 * 60 * 1000;
-let openOrdersWindow = OPEN_ORDERS_PAGE;
+// v516 — بدل ما القايمة تتقصّ على صامت، بقى فيه ترقيم صفحات تحت القايمة
+let techOpenPage = 1;
 
 async function loadOpenOrders() {
   const box = $('#tech-open-orders');
@@ -5430,17 +5440,27 @@ async function loadOpenOrders() {
   if (techOpenOrdersCache.length) paintOpenOrders(techOpenOrdersCache);
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no, order_photos(path)';
-  const since = new Date(Date.now() - OPEN_ORDERS_WINDOW_MS).toISOString();
-  const fetchOpen = (cols) => {
-    let query = supabase
-      .from('orders')
-      .select(cols)
-      .eq('status', 'open')
-      .in('category', specialties)
-      .gte('created_at', since);
-    // محافظة الفني بس (لو البروفايل فيه محافظة)
-    if (profile.governorate_id) query = query.eq('governorate_id', profile.governorate_id);
-    return query.order('created_at', { ascending: false }).limit(openOrdersWindow);
+  // v517 — من غير حد 48 ساعة ومن غير limit: كل الطلبات المفتوحة بتتجاب كلها (على دفعات لو كتير)،
+  // والترقيم اللي تحت القايمة هو اللي بيقسّمها. مفيش طلب بيتشال من القايمة.
+  const fetchOpen = async (cols) => {
+    const pageSize = 1000;
+    const all = [];
+    for (let from = 0; ; from += pageSize) {
+      let query = supabase
+        .from('orders')
+        .select(cols)
+        .eq('status', 'open')
+        .in('category', specialties);
+      // محافظة الفني بس (لو البروفايل فيه محافظة)
+      if (profile.governorate_id) query = query.eq('governorate_id', profile.governorate_id);
+      const { data: rows, error: pageError } = await query
+        .order('created_at', { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (pageError) return { data: null, error: pageError };
+      (rows || []).forEach((row) => all.push(row));
+      if (!rows || rows.length < pageSize) break;
+    }
+    return { data: all, error: null };
   };
   let { data, error } = await fetchOpen(techCols);
   if (error && /order_no/.test(String(error.message || ''))) {
@@ -5455,8 +5475,9 @@ async function loadOpenOrders() {
   (data || []).forEach((o) => { techOrdersByIdCache[o.id] = o; });
   await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id)),
     loadTechCustomerProfiles((data || []).map((o) => o.customer_id))]);
-  // اللي بعتّ عليه عرض مش بيفضل في «طلبات جديدة»، مكانه «عروضي».
-  const fresh = (data || []).filter((order) => !techOffers[order.id]);
+  // v517 — مفيش أي طلب بيتشال من «الطلبات»: حتى اللي بعتّ عليه عرض بيفضل هنا زي ما هو،
+  // وبيبقى ظاهر كمان في «عروضي». الرفض أو السحب مش بيأثر على ظهوره.
+  const fresh = data || [];
   techOpenOrdersCache = fresh;
   paintOpenOrders(fresh);
 }
@@ -5472,11 +5493,13 @@ function paintOpenOrders(data) {
     return;
   }
   const numbers = openOrderNumbers(data);
-  // «شوف المزيد» بتظهر لما يكون لسه فيه صفحة تانية في نفس المدة
-  const more = data.length >= openOrdersWindow
-    ? '<button class="btn btn-quiet btn-sm tech-more" data-open-more type="button">شوف المزيد</button>'
-    : '';
-  box.innerHTML = data.map((order) => openOrderCard(order, numbers.get(order.id))).join('') + more;
+  // v516 — ترقيم صفحات في آخر القايمة، بنفس شريط الصفحات المستخدم في التطبيق
+  const pages = Math.max(1, Math.ceil(data.length / OPEN_ORDERS_PAGE));
+  techOpenPage = Math.min(Math.max(1, techOpenPage), pages);
+  const start = (techOpenPage - 1) * OPEN_ORDERS_PAGE;
+  const slice = data.slice(start, start + OPEN_ORDERS_PAGE);
+  box.innerHTML = slice.map((order) => openOrderCard(order, numbers.get(order.id))).join('')
+    + pagerHtml('tech-open', techOpenPage, pages, data.length, 'طلب');
   // v426 — نقطة على خانة «بانتظار التنفيذ» لما يكون فيه عرض اترفض
   const rejectedIds = new Set(data
     .filter((order) => techOffers[order.id] && techOffers[order.id].status === 'rejected')
