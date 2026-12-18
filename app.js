@@ -4780,6 +4780,9 @@ async function submitOrder(event) {
     .from('orders')
     .insert({
       customer_id: profile.id,
+      // v519 — الحالة بتتكتب صريحة «open»، مش معتمدة على default العمود في الداتابيز،
+      // عشان الطلب يظهر للفني فورًا من غير حذف وإعادة إنشاء.
+      status: 'open',
       category: specialtySlug,
       description,
       address,
@@ -5428,6 +5431,37 @@ const OPEN_ORDERS_PAGE = 20;
 // v516 — بدل ما القايمة تتقصّ على صامت، بقى فيه ترقيم صفحات تحت القايمة
 let techOpenPage = 1;
 
+// v518 — الطلبات اللي الفني عليه عرض فيها (ومش مسحوب)، عشان تفضل في «الطلبات» مهما اتغيّر.
+async function myOfferOrderIds() {
+  if (!profile) return [];
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('order_id,status')
+    .eq('technician_id', profile.id);
+  if (error) return [];
+  const ids = (data || [])
+    .filter((row) => row && row.order_id && row.status !== 'withdrawn')
+    .map((row) => String(row.order_id));
+  return [...new Set(ids)];
+}
+
+// v518 — بنضم لليستة الطلبات اللي عليها عرض واللي مش جاية من الفلتر، بشرط إنها لسه مفتوحة.
+async function mergeMyOfferOrders(rows, cols) {
+  const list = rows.slice();
+  const shown = new Set(list.map((o) => String(o.id)));
+  const missing = (await myOfferOrderIds()).filter((id) => !shown.has(id));
+  if (!missing.length) return list;
+  const { data, error } = await supabase
+    .from('orders')
+    .select(cols)
+    .eq('status', 'open')
+    .in('id', missing);
+  if (error || !data || !data.length) return list;
+  data.forEach((order) => { if (!shown.has(String(order.id))) list.push(order); });
+  list.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  return list;
+}
+
 async function loadOpenOrders() {
   const box = $('#tech-open-orders');
   const specialties = profile.specialties || [];
@@ -5462,9 +5496,11 @@ async function loadOpenOrders() {
     }
     return { data: all, error: null };
   };
-  let { data, error } = await fetchOpen(techCols);
+  let usedCols = techCols;
+  let { data, error } = await fetchOpen(usedCols);
   if (error && /order_no/.test(String(error.message || ''))) {
-    ({ data, error } = await fetchOpen(techCols.replace('order_no, ', '')));
+    usedCols = techCols.replace('order_no, ', '');
+    ({ data, error } = await fetchOpen(usedCols));
   }
 
   if (error) {
@@ -5472,6 +5508,9 @@ async function loadOpenOrders() {
     toast(mapError(error), 'error');
     return;
   }
+  // v518 — أي طلب الفني عليه عرض بيفضل ظاهر هنا طالما لسه مفتوح، حتى لو تعديل في تخصصاته
+  // أو محافظته أو في بيانات الطلب نفسه خلّاه مبقاش مطابق للفلتر. مفيش طلب بيتشال بتعديل.
+  data = await mergeMyOfferOrders(data || [], usedCols);
   (data || []).forEach((o) => { techOrdersByIdCache[o.id] = o; });
   await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id)),
     loadTechCustomerProfiles((data || []).map((o) => o.customer_id))]);
@@ -7239,8 +7278,22 @@ function showFirstScreen() {
   refreshHomeCards();
 }
 
+// v519 — قايمة «الطلبات» عند الفني بتتحدّث أول ما التطبيق يرجع للواجهة،
+// عشان أي طلب جديد يظهر من غير ما يحتاج ريفريش أو إعادة إنشاء.
+let techResumeWatchBound = false;
+function bindTechResumeWatch() {
+  if (techResumeWatchBound) return;
+  techResumeWatchBound = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (!profile || currentMode() !== 'technician') return;
+    loadOpenOrders().catch(() => {});
+  });
+}
+
 // شاشة الفني بتتفتح بس لما يدوس كارت الفني
 function openTechScreen() {
+  bindTechResumeWatch();
   showView('technician-view');
   showTechMenu();
   resetNav('tech');
