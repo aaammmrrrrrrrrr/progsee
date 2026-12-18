@@ -694,9 +694,25 @@ const AVATAR_URL_TTL_MS = 50 * 60 * 1000;
 
 function avatarUrlFor(path) {
   if (!path) return '';
-  const hit = avatarUrls.get(path);
+  const raw = String(path);
+  // v510 — لو المخزّن رابط كامل (أو data:) بنستخدمه زي ما هو من غير توقيع
+  if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
+  const hit = avatarUrls.get(raw);
   if (!hit) return '';
   return (Date.now() - hit.at < AVATAR_URL_TTL_MS) ? hit.url : '';
+}
+
+// v510 — لو التوقيع فشل (بكت عام أو صلاحية ناقصة) بنجيب اللينك العام، ولو الصورة نفسها
+// ما اتحمّلتش الصورة بتتشال وبترجع أيقونة العدة زي الأول.
+function collectPublicAvatarUrls(paths) {
+  if (!supabase || !supabase.storage) return;
+  for (const path of paths || []) {
+    try {
+      const res = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path);
+      const url = res && res.data && res.data.publicUrl;
+      if (url) avatarUrls.set(path, { url, at: Date.now() });
+    } catch (err) { /* البكت مش موجود */ }
+  }
 }
 
 async function collectAvatarUrls(items) {
@@ -705,6 +721,7 @@ async function collectAvatarUrls(items) {
   for (const item of items || []) {
     const path = item && item.avatar_path;
     if (!path) continue;
+    if (/^(https?:|data:|blob:)/i.test(String(path))) continue;
     const hit = avatarUrls.get(path);
     if (!hit || Date.now() - hit.at > AVATAR_URL_TTL_MS) paths.push(path);
   }
@@ -712,23 +729,30 @@ async function collectAvatarUrls(items) {
   if (!unique.length) return;
   try {
     const { data, error } = await supabase.storage.from(AVATAR_BUCKET).createSignedUrls(unique, AVATAR_URL_SECONDS);
-    if (error) return;
+    if (error) { collectPublicAvatarUrls(unique); return; }
+    const got = new Set();
     for (const row of data || []) {
-      if (row && row.path && row.signedUrl) avatarUrls.set(row.path, { url: row.signedUrl, at: Date.now() });
+      if (row && row.path && row.signedUrl) { avatarUrls.set(row.path, { url: row.signedUrl, at: Date.now() }); got.add(row.path); }
     }
-  } catch (err) { /* الـ bucket لسه مش موجود: بنفضل على أيقونة العدة */ }
+    collectPublicAvatarUrls(unique.filter((path) => !got.has(path)));
+  } catch (err) { collectPublicAvatarUrls(unique); }
 }
 
 // أيقونة الفني: صورة لو عنده، وإلا أيقونة العدة زي ما هي.
-function avatarCoinHtml(path, extraClass) {
+function avatarCoinHtml(path, extraClass, name) {
   const url = avatarUrlFor(path);
   const cls = `oc-avatar${extraClass ? ' ' + extraClass : ''}${url ? ' has-photo' : ''}`;
-  if (url) return `<span class="${cls}"><img class="oc-avatar-img" src="${esc(url)}" alt=""></span>`;
-  return `<span class="${cls}">${OFFER_TOOLS_ICON}</span>`;
+  // v510 — الأيقونة بتفضل تحت الصورة، والصورة بتتفتح كبيرة بالضغط عليها،
+  // ولو التحميل فشل الصورة بتتشال والأيقونة تبان (بدل خانة فاضية).
+  const label = name ? ` data-avatar-name="${esc(String(name))}"` : '';
+  const img = url
+    ? `<img class="oc-avatar-img" src="${esc(url)}" alt="" data-avatar-view="${esc(url)}"${label} onerror="this.closest('.oc-avatar').classList.remove('has-photo');this.remove();">`
+    : '';
+  return `<span class="${cls}">${OFFER_TOOLS_ICON}${img}</span>`;
 }
 
 function techAvatarHtml(t, extraClass) {
-  return avatarCoinHtml(t ? t.avatar_path : '', extraClass);
+  return avatarCoinHtml(t ? t.avatar_path : '', extraClass, t ? techCardName(t) : '');
 }
 
 // تصغير الصورة قبل الرفع (صورة الموبايل 3-5 ميجا).
@@ -907,6 +931,26 @@ document.addEventListener('click', (event) => {
   if (!btn) return;
   event.preventDefault();
   openPhotoViewer(btn.dataset.photoOrder, btn.dataset.photoIndex);
+});
+
+// v510 — فتح صورة أي بروفايل كبيرة في نفس عارض صور الطلب (زووم/سحب/قفل)،
+// من غير ما يفتح بروفايل الفني اللي الصورة جواه.
+function openPhotoViewerUrls(urls, index) {
+  const list = (urls || []).filter(Boolean);
+  if (!list.length) return;
+  photoViewerBuild();
+  photoViewer.urls = list;
+  photoViewer.el.classList.remove('hidden');
+  document.body.classList.add('photo-open');
+  photoViewerShow(Number(index) || 0);
+}
+
+document.addEventListener('click', (event) => {
+  const hit = event.target.closest('[data-avatar-view]');
+  if (!hit) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  openPhotoViewerUrls([hit.dataset.avatarView]);
 });
 document.addEventListener('keydown', (event) => {
   if (!photoViewer.el || photoViewer.el.classList.contains('hidden')) return;
@@ -1758,7 +1802,7 @@ const OFFER_CALENDAR_ICON = `<svg class="oc-visit-icon" viewBox="0 0 24 24" aria
 
 // الضغط على الأفاتار أو اسم الفني (نفس الهدف) بيفتح صفحة بيانات الفني.
 function offerWhoHtml(o) {
-  const inner = `${avatarCoinHtml(o.avatarPath)}
+  const inner = `${avatarCoinHtml(o.avatarPath, '', o.name)}
         <span class="oc-who">
           <span class="oc-name">${esc(o.name)}</span>
           ${o.area ? `<span class="oc-area">${esc(o.area)}</span>` : ''}
