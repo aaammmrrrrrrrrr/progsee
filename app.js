@@ -2295,6 +2295,22 @@ function startNewOfferWatch() {
 }
 
 
+// v512 — لو قراءة profiles محجوبة بالـ RLS، بنقرا الـ view العامة public_profiles
+// (id, full_name, avatar_path, role) لو موجودة. لو مش موجودة، الاستعلام بيرجع خطأ وبنكمل بالفولباك.
+let publicProfilesBroken = false;
+
+async function readPublicProfiles(ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  if (!unique.length || publicProfilesBroken) return [];
+  const tries = ['id, full_name, avatar_path, role', 'id, full_name, avatar_path', 'id, full_name'];
+  for (const cols of tries) {
+    const { data, error } = await supabase.from('public_profiles').select(cols).in('id', unique);
+    if (!error) return data || [];
+  }
+  publicProfilesBroken = true;
+  return [];
+}
+
 async function loadOfferTechs(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length) return {};
@@ -2350,16 +2366,33 @@ async function loadOfferTechs(ids) {
       });
     }
   }
+  // v512 — اللي لسه من غير اسم (RLS): بنجيب الاسم والصورة من الـ view العامة
+  const needView = unique.filter((id) => {
+    const row = out[id];
+    return !row || !String(row.full_name || '').trim();
+  });
+  if (needView.length) {
+    const viewRows = await readPublicProfiles(needView).catch(() => []);
+    (viewRows || []).forEach((row) => {
+      if (!row || !row.id) return;
+      const prev = out[row.id] || {};
+      out[row.id] = Object.assign({}, prev, {
+        id: row.id,
+        full_name: row.full_name || prev.full_name || '',
+        avatar_path: row.avatar_path === undefined ? prev.avatar_path : row.avatar_path,
+        role: row.role || prev.role,
+      });
+      techProfileCache.set(String(row.id), out[row.id]);
+    });
+  }
   await collectAvatarUrls(Object.values(out)).catch(() => {});
   return out;
 }
 
-// اسم الفني في كارت العرض: الاسم من profiles، ولو فاضي بنعرض رقمه بدل «فني»
+// v512 — اسم الفني في كارت العرض: الاسم الحقيقي بس، ومفيش رقم فون قبل القبول.
 function techCardName(t) {
   const name = t && typeof t.full_name === 'string' ? t.full_name.trim() : '';
-  if (name) return name;
-  const phone = t && typeof t.phone === 'string' ? t.phone.trim() : '';
-  return phone || 'فني';
+  return name || 'فني';
 }
 
 // v293: العميل بيتصل بالفني، والطلب بيتقفل عليه في نفس اللحظة
@@ -5013,7 +5046,7 @@ function techStepsHtml(order, hasMyOffer) {
 }
 
 // نفس كارت «طلباتي» بالحرف (order-head-card + order-row + steps)، فالشكل والألوان هم هم في اللايت والدارك.
-function techStatusCard(order, orderNo, attr, hasMyOffer) {
+function techStatusCard(order, orderNo, attr, hasMyOffer, hideCustomerPhoto) {
   const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
   const cancelled = String(order.status) === 'cancelled';
   return `
@@ -5022,13 +5055,14 @@ function techStatusCard(order, orderNo, attr, hasMyOffer) {
       <strong class="order-row-title">${esc(orderTitle(order))}</strong>
       <span class="order-row-no">${noLabel}</span>
     </div>
-    <div class="order-head-who">${customerWhoHtml(order)}</div>
+    ${hideCustomerPhoto ? '' : `<div class="order-head-who">${customerWhoHtml(order)}</div>`}
     ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : techStepsHtml(order, hasMyOffer)}
   </article>`;
 }
 
 function openOrderCard(order, orderNo) {
-  return techStatusCard(order, orderNo, 'data-open-toggle', !!techOffers[order.id]);
+  // v514 — كارت «طلبات جديدة» بس: من غير صورة العميل ومن غير اسمه خالص
+  return techStatusCard(order, orderNo, 'data-open-toggle', !!techOffers[order.id], true);
 }
 
 // كل تفصيلة في صف 3D لوحدها على صفحة «تفاصيل الطلب»، بنفس مكوّن الصفوف المستخدم في التطبيق
