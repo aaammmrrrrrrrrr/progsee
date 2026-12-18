@@ -5445,6 +5445,48 @@ async function myOfferOrderIds() {
   return [...new Set(ids)];
 }
 
+// v520 — طلبات الفني نفسه (اتقبلت / قيد التنفيذ / تم التنفيذ). من v503 شريط التابات اتشال
+// من الشاشة، فمفيش أي طريق للفني يشوف الطلبات دي غير قايمة «الطلبات» — عشان كده بتتضم معاها.
+async function myJobOrdersForList(cols) {
+  if (!profile) return [];
+  const list = [];
+  const seen = new Set();
+  const { data, error } = await supabase
+    .from('orders')
+    .select(cols)
+    .eq('technician_id', profile.id)
+    .in('status', ['accepted', 'in_progress', 'done'])
+    .order('created_at', { ascending: false });
+  if (error) return [];
+  (data || []).forEach((order) => {
+    if (!order || seen.has(String(order.id))) return;
+    seen.add(String(order.id));
+    list.push(order);
+  });
+  // الطلبات اللي العميل قبل عرضه عليها بس technician_id مش متكتب على الطلب
+  const chosen = await supabase
+    .from('order_offers')
+    .select('order_id,status')
+    .eq('technician_id', profile.id)
+    .eq('status', 'chosen');
+  const missing = [...new Set(((chosen && chosen.data) || [])
+    .map((row) => String(row.order_id || ''))
+    .filter((id) => id && !seen.has(id)))];
+  if (missing.length) {
+    const { data: extra } = await supabase
+      .from('orders')
+      .select(cols)
+      .in('id', missing)
+      .in('status', ['accepted', 'in_progress', 'done']);
+    (extra || []).forEach((order) => {
+      if (!order || seen.has(String(order.id))) return;
+      seen.add(String(order.id));
+      list.push(order);
+    });
+  }
+  return list;
+}
+
 // v518 — بنضم لليستة الطلبات اللي عليها عرض واللي مش جاية من الفلتر، بشرط إنها لسه مفتوحة.
 async function mergeMyOfferOrders(rows, cols) {
   const list = rows.slice();
@@ -5511,6 +5553,13 @@ async function loadOpenOrders() {
   // v518 — أي طلب الفني عليه عرض بيفضل ظاهر هنا طالما لسه مفتوح، حتى لو تعديل في تخصصاته
   // أو محافظته أو في بيانات الطلب نفسه خلّاه مبقاش مطابق للفلتر. مفيش طلب بيتشال بتعديل.
   data = await mergeMyOfferOrders(data || [], usedCols);
+  // v520 — طلباته اللي اتقبلت أو شغال فيها أو خلصت بتفضل ظاهرة معاها (مفيش تاب تاني في الشاشة)
+  const mineJobs = await myJobOrdersForList(usedCols).catch(() => []);
+  if (mineJobs.length) {
+    const seenIds = new Set((data || []).map((o) => String(o.id)));
+    mineJobs.forEach((order) => { if (!seenIds.has(String(order.id))) data.push(order); });
+    data.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  }
   (data || []).forEach((o) => { techOrdersByIdCache[o.id] = o; });
   await Promise.all([collectPhotoUrls(data), loadTechOffers(data.map((o) => o.id)),
     loadTechCustomerProfiles((data || []).map((o) => o.customer_id))]);
@@ -5945,11 +5994,13 @@ async function loadMyJobs() {
 
   const cols = 'id, category, service_root, service_name, answers, address, lat, lng, time_from, time_to, customer_name, created_at, status, customer_id, order_photos(path), order_events(from_status, to_status, created_at)';
 
-  const [active, done] = await Promise.all([
+  const [active, done, chosen] = await Promise.all([
     supabase.from('orders').select(cols).eq('technician_id', profile.id)
       .in('status', ['accepted', 'in_progress']).order('created_at', { ascending: false }).limit(50),
     supabase.from('orders').select(cols).eq('technician_id', profile.id)
       .eq('status', 'done').order('created_at', { ascending: false }).limit(50),
+    // v520 — العروض اللي العميل اختارها، عشان الطلب يفضل عند الفني حتى لو technician_id مش متكتب على الطلب
+    supabase.from('order_offers').select('order_id,status').eq('technician_id', profile.id).eq('status', 'chosen'),
   ]);
 
   const activeRows = active.data || [];
@@ -5960,6 +6011,30 @@ async function loadMyJobs() {
     doneBox.innerHTML = '';
     toast(mapError(active.error || done.error), 'error');
     return;
+  }
+
+  // v520 — لو العميل قبل عرض الفني والطلب مش جاي في القايمتين (technician_id مش متسجّل عليه)،
+  // بنجيب الطلبات دي من العروض المختارة، فمفيش طلب بيختفي من عند الفني بعد القبول.
+  const seenIds = new Set(activeRows.concat(doneRows).map((o) => String(o.id)));
+  const chosenIds = [...new Set((chosen && chosen.data ? chosen.data : [])
+    .map((row) => String(row.order_id || ''))
+    .filter((id) => id && !seenIds.has(id)))];
+  if (chosenIds.length) {
+    const { data: extraRows, error: extraError } = await supabase
+      .from('orders')
+      .select(cols)
+      .in('id', chosenIds)
+      .in('status', ['accepted', 'in_progress', 'done'])
+      .order('created_at', { ascending: false });
+    if (!extraError && extraRows) {
+      extraRows.forEach((order) => {
+        if (order.status === 'done') doneRows.push(order);
+        else activeRows.push(order);
+      });
+      const byNewest = (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      activeRows.sort(byNewest);
+      doneRows.sort(byNewest);
+    }
   }
 
   // الصور والأسماء والتقييمات بتيجي مع بعض بدل ما يستنوا ورا بعض.
@@ -7281,14 +7356,28 @@ function showFirstScreen() {
 // v519 — قايمة «الطلبات» عند الفني بتتحدّث أول ما التطبيق يرجع للواجهة،
 // عشان أي طلب جديد يظهر من غير ما يحتاج ريفريش أو إعادة إنشاء.
 let techResumeWatchBound = false;
+let techJobsTimer = null;
 function bindTechResumeWatch() {
   if (techResumeWatchBound) return;
   techResumeWatchBound = true;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     if (!profile || currentMode() !== 'technician') return;
-    loadOpenOrders().catch(() => {});
+    refreshTechLists();
   });
+  // v520 — تحديث تلقائي كل دقيقة وهو على شاشة الفني، عشان قبول العميل للعرض يظهر في «قيد التنفيذ»
+  if (techJobsTimer) window.clearInterval(techJobsTimer);
+  techJobsTimer = window.setInterval(() => {
+    if (document.hidden) return;
+    if (!profile || currentMode() !== 'technician') return;
+    refreshTechLists();
+  }, 60000);
+}
+
+function refreshTechLists() {
+  loadOpenOrders().catch(() => {});
+  loadMyJobs().catch(() => {});
+  loadMyOffers().catch(() => {});
 }
 
 // شاشة الفني بتتفتح بس لما يدوس كارت الفني
