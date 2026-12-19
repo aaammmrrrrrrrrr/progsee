@@ -999,7 +999,7 @@ async function loadOfferTimes(orderId) {
   return true;
 }
 
-function timelineHtml(order) {
+function timelineHtml(order, openByDefault) {
   const rows = (order.order_events || []).map((e) => ({
     t: new Date(e.created_at).getTime(),
     label: TIMELINE_LABELS[e.to_status] || STATUS_LABELS[e.to_status] || e.to_status,
@@ -1015,7 +1015,7 @@ function timelineHtml(order) {
   if (!rows.length) return '';
   rows.sort((a, b) => a.t - b.t);
   const items = rows.map((r) => `<li>${esc(r.label)} — ${esc(fmtDate(r.when))}</li>`).join('');
-  return `<details class="timeline"><summary>سجل الطلب</summary><ul>${items}</ul></details>`;
+  return `<details class="timeline"${openByDefault ? ' open' : ''}><summary>سجل الطلب</summary><ul>${items}</ul></details>`;
 }
 
 // ---------------------------------------------------------------
@@ -5053,7 +5053,8 @@ function techStepsHtml(order, hasMyOffer) {
   return `<div class="steps">${TECH_STEP_LABELS.map((label, i) => {
     const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
     const inner = i <= now ? '✓' : String(i + 1);
-    return `<div class="step ${cls}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
+    // v521 — النقطة الخضرا بتفتح نفس صفحة التفاصيل الكاملة بالظبط (مفيش أي حاجة تانية)
+    return `<div class="step ${cls}" data-tech-step="${i}" role="button" tabindex="0" aria-label="${esc(label)}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
   }).join('')}</div>`;
 }
 
@@ -5390,6 +5391,11 @@ function techJobDetailHtml(order, customer) {
   rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
   rows.push(['اسم العميل', esc(custName)]);
   rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
+  // v521 — المبلغ المتفق عليه (سعر العرض اللي العميل قبله)
+  const agreed = techMyOffers[order.id] || techOffers[order.id];
+  if (agreed && agreed.price !== undefined && agreed.price !== null) {
+    rows.push(['المبلغ المتفق عليه', `${esc(fmtPrice(agreed.price))} جنيه`]);
+  }
   const answers = order.answers || {};
   // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
   orderedAnswerEntries(answers).forEach(([key, value]) => {
@@ -5421,7 +5427,7 @@ function techJobDetailHtml(order, customer) {
     ${rateBox}
     ${stepRowsHtml(rows, 'step-list-boxed')}
     ${detailPhotosHtml(order)}
-    ${String(order.status) === 'done' ? timelineHtml(order) : ''}
+    ${timelineHtml(order, true)}
     ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
   </article>`;
 }
@@ -5515,7 +5521,10 @@ async function loadOpenOrders() {
   // اعرض المحفوظ فورًا، والتحديث بعدها.
   if (techOpenOrdersCache.length) paintOpenOrders(techOpenOrdersCache);
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
-  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no, order_photos(path)';
+  // v521 — بنجيب order_events كمان، عشان «سجل الطلب» يطلع بكل صفوفه في صفحة التفاصيل
+  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no, order_events(from_status, to_status, created_at), order_photos(path)';
+  const withoutEvents = techCols.replace('order_events(from_status, to_status, created_at), ', '');
+  const withoutEventsNo = withoutEvents.replace('order_no, ', '');
   // v517 — من غير حد 48 ساعة ومن غير limit: كل الطلبات المفتوحة بتتجاب كلها (على دفعات لو كتير)،
   // والترقيم اللي تحت القايمة هو اللي بيقسّمها. مفيش طلب بيتشال من القايمة.
   const fetchOpen = async (cols) => {
@@ -5540,8 +5549,10 @@ async function loadOpenOrders() {
   };
   let usedCols = techCols;
   let { data, error } = await fetchOpen(usedCols);
-  if (error && /order_no/.test(String(error.message || ''))) {
-    usedCols = techCols.replace('order_no, ', '');
+  // عمود ناقص؟ بنجرّب نسخة أنحف منه بدل ما القايمة تفضل فاضية
+  for (const cols of [withoutEvents, withoutEventsNo]) {
+    if (!error) break;
+    usedCols = cols;
     ({ data, error } = await fetchOpen(usedCols));
   }
 
@@ -7862,6 +7873,16 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   // كارت الطلب عند الفني بقى زرار كامل زي «طلباتي».
+  // v521 — أي نقطة في شريط الخطوات بتفتح صفحة التفاصيل الكاملة زي الكارت بالحرف
+  const techStep = event.target.closest('[data-tech-step]');
+  if (techStep) {
+    const card = techStep.closest('[data-open-toggle]');
+    if (card) {
+      event.preventDefault();
+      openTechOrderDetail(card.dataset.openToggle);
+      return;
+    }
+  }
   const techCard = event.target.closest('[data-open-toggle][role="button"], [data-tech-job-open][role="button"]');
   if (techCard) {
     event.preventDefault();
