@@ -2740,9 +2740,40 @@ function onOrderOpen(event) {
 
 let customerOrdersPage = 1;
 
+// v533 — أرقام الأعمدة عند العميل تحت عنوان «طلباتي» (نفس شكل صف الفني)
+// v533 — صف العدادات بيتأكد إنه موجود؛ لو index.html قديم مش فيه الديف، بيتضاف لوحده
+function ensureCountsRow(id, anchor, className) {
+  let box = document.getElementById(id);
+  if (box) return box;
+  box = document.createElement('div');
+  box.id = id;
+  box.className = className || 'tech-orders-counts';
+  box.setAttribute('dir', 'rtl');
+  box.setAttribute('role', className === 'tech-count-cells' ? 'group' : 'list');
+  box.setAttribute('aria-label', 'عدد الطلبات في كل حالة');
+  const a = document.querySelector(anchor);
+  if (a && a.parentNode) a.parentNode.insertBefore(box, a.nextSibling);
+  else return null;
+  return box;
+}
+
+function paintCustOrderCounts(data) {
+  const box = ensureCountsRow('cust-orders-counts', '#orders-view .flow-head');
+  if (!box) return;
+  const rows = data || [];
+  const count = (key) => rows.filter((o) => matchesOrdersFilter(o, key)).length;
+  const cols = [
+    { label: 'بانتظار التنفيذ', n: count('open') },
+    { label: 'قيد التنفيذ', n: count('active') },
+    { label: 'تم التنفيذ', n: count('done') },
+  ];
+  box.innerHTML = cols.map((c) => `<span class="tech-count" role="listitem" aria-label="${esc(c.label)}: ${c.n}"><span class="tech-count-label">${esc(c.label)}</span><span class="count-pill">${c.n}</span></span>`).join('');
+}
+
 function paintCustomerOrders(data) {
   // v484 — العدادات بتتحدث قبل أي رسم، حتى لو صندوق القايمة مش موجود في الشاشة
   updateDashCounts(data);
+  paintCustOrderCounts(data);
   const box = $('#customer-orders');
   if (!box) return;
   const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
@@ -5708,7 +5739,16 @@ async function mergeMyOfferOrders(rows, cols) {
   return list;
 }
 
+let techOrdersLoading = false;
+
+// v535 — الضغط على أي خانة بيعمل تحديث من السيرفر؛ الحارس ده بيمنع طلبات متكررة لو دوس بسرعة
 async function loadOpenOrders() {
+  if (techOrdersLoading) return;
+  techOrdersLoading = true;
+  try { await loadOpenOrdersInner(); } finally { techOrdersLoading = false; }
+}
+
+async function loadOpenOrdersInner() {
   const box = $('#tech-open-orders');
   const specialties = profile.specialties || [];
   if (!specialties.length) {
@@ -5779,31 +5819,62 @@ async function loadOpenOrders() {
   paintOpenOrders(fresh);
 }
 
-// v530 — أرقام الأعمدة عند الفني: عدد الطلبات في كل حالة، بيتحدث مع كل رسم
+// v533 — الخانة المختارة عند الفني (الافتراضي: جديدة)
+let techCountFilter = 'open';
+let techCountsData = [];
+
+// v535 — مرحلة الطلب على كارت الفني: طلب جديد / ابعت عرض / جاري التنفيذ / تم الإصلاح
+function techOfferSent(order) {
+  const of = techOffers[String((order && order.id) || '')];
+  const os = String((of && of.status) || '');
+  return os === 'pending' || os === 'rejected';
+}
+
+function techCountMatch(order, key) {
+  const st = String((order && order.status) || '');
+  if (key === 'active') return st === 'accepted' || st === 'in_progress';
+  if (key === 'open') return st === 'open' && !techOfferSent(order);
+  if (key === 'offered') return st === 'open' && techOfferSent(order);
+  return st === key;
+}
+
+// v530/v533 — خانات الأعمدة عند الفني: العدد في كل حالة + الضغط بيفلتر القايمة
 function paintTechOrderCounts(data) {
-  const box = document.getElementById('tech-orders-counts');
+  const box = ensureCountsRow('tech-orders-counts', '.tech-orders-head', 'tech-count-cells');
   if (!box) return;
   const rows = data || [];
-  const count = (fn) => rows.filter(fn).length;
+  const count = (key) => rows.filter((o) => techCountMatch(o, key)).length;
   const cols = [
-    { label: 'جديدة', n: count((o) => String(o.status) === 'open') },
-    { label: 'قيد التنفيذ', n: count((o) => ['accepted', 'in_progress'].includes(String(o.status))) },
-    { label: 'تم الإصلاح', n: count((o) => String(o.status) === 'done') },
+    { key: 'open', label: 'طلبات جديدة' },
+    { key: 'offered', label: 'عروضي' },
+    { key: 'active', label: 'جاري التنفيذ' },
+    { key: 'done', label: 'تم الإصلاح' },
   ];
-  box.innerHTML = cols.map((c) => `<span class="tech-count" role="listitem" aria-label="${esc(c.label)}: ${c.n}"><span class="tech-count-label">${esc(c.label)}</span><span class="count-pill">${c.n}</span></span>`).join('');
+  // v534 — صف «الكل» فوق الخانات التلاتة: بيعرض كل الطلبات من غير فرز
+  const allOn = techCountFilter === 'all';
+  const allRow = `<button class="tech-order-row tech-count-cell tech-count-all${allOn ? ' is-on' : ''}" type="button" data-tech-count="all" aria-pressed="${allOn ? 'true' : 'false'}" aria-label="الكل: ${rows.length}"><span class="tech-count-label">الكل</span><span class="count-pill">${rows.length}</span></button>`;
+  box.innerHTML = allRow + cols.map((c) => {
+    const on = techCountFilter === c.key;
+    return `<button class="tech-order-row tech-count-cell${on ? ' is-on' : ''}" type="button" data-tech-count="${c.key}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(c.label)}: ${count(c.key)}"><span class="tech-count-label">${esc(c.label)}</span><span class="count-pill">${count(c.key)}</span></button>`;
+  }).join('');
 }
 
 function paintOpenOrders(data) {
   const box = $('#tech-open-orders');
   if (!box) return;
-  setCount('#count-open', data.length);
-  paintTechOrderCounts(data);
-  if (!data.length) {
+  const all = data || [];
+  techCountsData = all;
+  paintTechOrderCounts(all);
+  setCount('#count-open', all.filter((o) => String(o.status) === 'open').length);
+  // v533 — القايمة بتعرض الحالة المختارة بس
+  const data2 = techCountFilter === 'all' ? all : all.filter((o) => techCountMatch(o, techCountFilter));
+  if (!data2.length) {
     techOffers = {};
-    box.innerHTML = '<div class="empty">مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.</div>';
+    box.innerHTML = `<div class="empty">${all.length ? 'مفيش طلبات في الحالة دي.' : 'مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.'}</div>`;
     paintTechOfferBanner();
     return;
   }
+  data = data2;
   const numbers = openOrderNumbers(data);
   // v531 — العمود بيتقص على 100 طلب، وبيتقسم 5 صفحات × 20
   const columnRows = data.slice(0, ORDERS_COLUMN_MAX);
@@ -5823,6 +5894,19 @@ function paintOpenOrders(data) {
   // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
   if (techDetailOrderId) renderTechOrderDetail();
 }
+
+// v533 — الضغط على خانة بيفلتر القايمة على الحالة دي
+document.addEventListener('click', (ev) => {
+  const cell = ev.target && ev.target.closest ? ev.target.closest('[data-tech-count]') : null;
+  if (!cell) return;
+  const key = cell.getAttribute('data-tech-count');
+  if (!key || key === techCountFilter) return;
+  techCountFilter = key;
+  techOpenPage = 1;
+  // الخانات والقايمة بيتحدثوا فورًا من المحفوظ، وبعدها تحديث من السيرفر في الخلفية
+  paintOpenOrders(techCountsData);
+  loadOpenOrders().catch(() => {});
+});
 
 function setCount(id, n) {
   const el = $(id);
