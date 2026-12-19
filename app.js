@@ -1017,43 +1017,8 @@ function dropMissingCols(cols, message) {
 }
 
 function timelineHtml(order, openByDefault, mode) {
-  const rows = [];
-  const seen = new Set();
-  const add = (when, label) => {
-    if (!when || !label) return;
-    const t = new Date(when).getTime();
-    if (!Number.isFinite(t)) return;
-    // خطوة واحدة لكل نوع: الأحداث الحقيقية بتتضاف الأول فبتغلب التقدير
-    if (seen.has(label)) return;
-    seen.add(label);
-    rows.push({ t, label, when });
-  };
-  const status = String(order.status || '');
-  add(order.created_at, TIMELINE_LABELS.open);
-  (order.order_events || []).forEach((e) => {
-    add(e.created_at, TIMELINE_LABELS[e.to_status] || STATUS_LABELS[e.to_status] || e.to_status);
-  });
-  if (mode === 'tech') {
-    // عرض الفني نفسه: وقت ما بعته، ووقت ما العميل قبله
-    const mine = techMyOffers[order.id] || techOffers[order.id];
-    if (mine) {
-      add(mine.created_at, 'ابعت عرض');
-      if (mine.status === 'chosen') add(mine.updated_at || mine.created_at, TIMELINE_LABELS.accepted);
-    }
-  } else {
-    // شاشة العميل: أوقات العروض اللي وصلت
-    (offerTimesCache[order.id] || []).forEach((t) => add(t, 'عرض فني'));
-  }
-  // أعمدة وقت زيادة (لو الداتابيز فيها واحد منها)
-  add(order.accepted_at, TIMELINE_LABELS.accepted);
-  add(order.started_at, TIMELINE_LABELS.in_progress);
-  add(order.completed_at, TIMELINE_LABELS.done);
-  add(order.cancelled_at, TIMELINE_LABELS.cancelled);
-  // آخر حل: الحالة الحالية نفسها لو مفيش ليها صف، بوقت آخر تحديث للطلب
-  const current = TIMELINE_LABELS[status];
-  if (current && !rows.some((r) => r.label === current)) add(order.updated_at, current);
+  const rows = buildOrderLogRows(order, mode === 'tech' ? 'tech' : 'customer');
   if (!rows.length) return '';
-  rows.sort((a, b) => a.t - b.t);
   const items = rows.map((r) => `<li>${esc(r.label)} — ${esc(fmtDate(r.when))}</li>`).join('');
   return `<details class="timeline"${openByDefault ? ' open' : ''}><summary>سجل الطلب</summary><ul>${items}</ul></details>`;
 }
@@ -1790,32 +1755,117 @@ const ORDER_LOG_LABELS = {
 };
 
 // سجل الطلب: وقت الطلب، وقت وصول العرض، وقت القبول، ووقت التنفيذ — من بيانات الطلب نفسها.
-function orderLogRows(order) {
+// v529 — سجل الطلب: أربع خطوات بكلمات ثابتة، وكل سطر من بيانات حقيقية موجودة بس.
+const ORDER_LOG_STEPS = {
+  order: 'تم الطلب',
+  offer: 'بعت عرض',
+  accept: 'العميل وافق',
+  done: 'تم الإصلاح',
+  cancel: 'تم الإلغاء',
+};
+
+// عروض الطلب (كلها) — بنقراها لكل طلب في صفحة التفاصيل، مش معتمدين على كاش القوايم
+let orderOffersLogCache = {};
+const orderOffersLogPending = new Map();
+
+async function loadOrderOffersLog(orderId) {
+  if (!orderId) return [];
+  if (orderOffersLogCache[orderId]) return orderOffersLogCache[orderId];
+  if (orderOffersLogPending.has(orderId)) return orderOffersLogPending.get(orderId);
+  const job = (async () => {
+    let cols = 'id, created_at, updated_at, status, technician_id';
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const { data, error } = await supabase
+        .from('order_offers')
+        .select(cols)
+        .eq('order_id', orderId)
+        .order('created_at', { ascending: true });
+      if (!error) return data || [];
+      const next = dropMissingCols(cols, error.message);
+      if (!next) break;
+      cols = next;
+    }
+    return [];
+  })().then((rows) => {
+    orderOffersLogCache[orderId] = rows;
+    orderOffersLogPending.delete(orderId);
+    return rows;
+  }).catch(() => {
+    orderOffersLogCache[orderId] = [];
+    orderOffersLogPending.delete(orderId);
+    return [];
+  });
+  orderOffersLogPending.set(orderId, job);
+  return job;
+}
+
+// أعمدة وقت الطلب اللي ممكن تكون موجودة (اللي مش موجود بيتشال وبنكمّل)
+let orderTimesCache = {};
+
+async function loadOrderTimes(orderId) {
+  if (!orderId) return {};
+  if (orderTimesCache[orderId]) return orderTimesCache[orderId];
+  let cols = 'id, updated_at, accepted_at, started_at, completed_at, cancelled_at';
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data, error } = await supabase.from('orders').select(cols).eq('id', orderId).limit(1);
+    if (!error) {
+      orderTimesCache[orderId] = (data && data[0]) || {};
+      return orderTimesCache[orderId];
+    }
+    const next = dropMissingCols(cols, error.message);
+    if (!next) break;
+    cols = next;
+  }
+  orderTimesCache[orderId] = {};
+  return orderTimesCache[orderId];
+}
+
+function buildOrderLogRows(order, mode) {
+  if (!order) return [];
+  const offers = orderOffersLogCache[order.id] || [];
+  const times = orderTimesCache[order.id] || {};
+  const events = order.order_events || [];
+  const myId = profile && profile.id ? String(profile.id) : '';
+  const mineOffers = mode === 'tech' && myId
+    ? offers.filter((o) => String(o.technician_id) === myId)
+    : [];
   const rows = [];
-  const push = (label, when) => {
-    if (!when) return;
+  const seen = new Set();
+  const add = (label, when) => {
+    if (!when || seen.has(label)) return;
     const t = new Date(when).getTime();
     if (!Number.isFinite(t)) return;
+    seen.add(label);
     rows.push({ t, label, when });
   };
-  push(ORDER_LOG_LABELS.open, order.created_at);
-  const offers = offerTimesCache[order.id] || [];
-  if (offers.length) push('وصل عرض', offers[0]);
-  const wanted = new Set(['تم الطلب', 'وصل عرض', 'قبلت العرض', 'تم الإصلاح']);
-  (order.order_events || []).forEach((event) => {
-    if (!event || !event.to_status) return;
-    const label = ORDER_LOG_LABELS[event.to_status] || STATUS_LABELS[event.to_status] || event.to_status;
-    if (!wanted.has(label)) return;
-    push(label, event.created_at);
-  });
-  rows.sort((a, b) => a.t - b.t);
-  const seen = new Set();
-  return rows.filter((row) => {
-    const key = `${row.label}|${row.t}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const eventTime = (status) => {
+    const hit = events.find((e) => e && e.to_status === status);
+    return hit ? hit.created_at : '';
+  };
+  // 1) تم الطلب
+  add(ORDER_LOG_STEPS.order, order.created_at);
+  // 2) بعت عرض — عند الفني عرضه هو، وعند العميل أول عرض وصل للطلب
+  const firstOffer = (mineOffers.length ? mineOffers : offers)[0];
+  add(ORDER_LOG_STEPS.offer, firstOffer && firstOffer.created_at);
+  // 3) العميل وافق — وقت اختيار العرض
+  const chosen = offers.find((o) => String(o.status) === 'chosen');
+  add(ORDER_LOG_STEPS.accept,
+    eventTime('accepted')
+    || (chosen && (chosen.updated_at || chosen.created_at))
+    || times.accepted_at);
+  // 4) تم الإصلاح — وقت ما الطلب اتقفل
+  add(ORDER_LOG_STEPS.done, eventTime('done') || times.completed_at);
+  // 5) الإلغاء لو حصل
+  if (String(order.status) === 'cancelled') add(ORDER_LOG_STEPS.cancel, eventTime('cancelled') || times.cancelled_at);
+  // الترتيب بترتيب الخطوات نفسه (تم الطلب ← بعت عرض ← العميل وافق ← تم الإصلاح)،
+  // وبالوقت جوه نفس الخطوة — عشان السجل يفضل مفهوم حتى لو وقتين متقاربين أو متعارضين.
+  const rank = (label) => Object.values(ORDER_LOG_STEPS).indexOf(label);
+  rows.sort((a, b) => (rank(a.label) - rank(b.label)) || (a.t - b.t));
+  return rows;
+}
+
+function orderLogRows(order) {
+  return buildOrderLogRows(order, 'customer');
 }
 
 function orderLogHtml(order) {
@@ -2099,6 +2149,19 @@ function renderOrderDetail() {
   if (!order) {
     box.innerHTML = '<div class="empty">الطلب مش موجود.</div>';
     return;
+  }
+  // v529 — عروض الطلب وأوقاته لسجل الطلب (مرة واحدة، وبعدها إعادة رسم)
+  {
+    const needOffers = !orderOffersLogCache[order.id];
+    const needTimes = !orderTimesCache[order.id];
+    if (needOffers || needTimes) {
+      Promise.all([
+        needOffers ? loadOrderOffersLog(order.id) : null,
+        needTimes ? loadOrderTimes(order.id) : null,
+      ]).then(() => {
+        if (detailOrderId === order.id) renderOrderDetail();
+      }).catch(() => {});
+    }
   }
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
@@ -2544,7 +2607,7 @@ function onOfferClick(event) {
   // v516 — أزرار الصفحات في «طلبات جديدة» (بدل «شوف المزيد»)
   const pageBtn = event.target.closest('#tech-open-orders [data-page]');
   if (pageBtn) {
-    const pages = Math.max(1, Math.ceil((techOpenOrdersCache || []).length / OPEN_ORDERS_PAGE));
+    const pages = Math.max(1, Math.ceil(Math.min((techOpenOrdersCache || []).length, ORDERS_COLUMN_MAX) / ORDERS_PAGE_SIZE));
     const value = pageBtn.dataset.page;
     let next = techOpenPage;
     if (value === 'prev') next -= 1;
@@ -2686,13 +2749,14 @@ function paintCustomerOrders(data) {
   // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
   const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const numbers = new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
-  // v455 — نفس شريط الصفحات بتاع الأدمن: 100 طلب في الصفحة
-  const pages = Math.max(1, Math.ceil(shown.length / ADMIN_PAGE_SIZE));
+  // v531 — العمود بيتقص على 100 طلب، وبيتقسم 5 صفحات × 20
+  const columnRows = shown.slice(0, ORDERS_COLUMN_MAX);
+  const pages = Math.max(1, Math.ceil(columnRows.length / ORDERS_PAGE_SIZE));
   const page = Math.min(Math.max(1, customerOrdersPage), pages);
   customerOrdersPage = page;
-  const pageRows = shown.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE);
+  const pageRows = columnRows.slice((page - 1) * ORDERS_PAGE_SIZE, page * ORDERS_PAGE_SIZE);
   box.innerHTML = shown.length
-    ? pageRows.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('') + pagerHtml('cust-orders', page, pages, shown.length, 'طلب')
+    ? pageRows.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('') + pagerHtml('cust-orders', page, pages, columnRows.length, 'طلب')
     : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
   // نقط العروض الجديدة على الكروت والخانات
   newOfferOrderIds = computeNewOffers(offerLatestCache);
@@ -5311,6 +5375,19 @@ function renderTechOrderDetail() {
   }
   // v433 — الطلب المفتوح: تفاصيله بالعروض. الطلب اللي اتقبل/خلص: تفاصيله بالزرار بتاعه.
   // v523 — نفس الشاشة لكل الحالات: شريط خطوات + خانة واحدة
+  // v529 — بنجيب عروض الطلب وأوقاته مرة واحدة، وبعدها نعيد الرسم عشان السجل يبقى كامل
+  if (order) {
+    const needOffers = !orderOffersLogCache[order.id];
+    const needTimes = !orderTimesCache[order.id];
+    if (needOffers || needTimes) {
+      Promise.all([
+        needOffers ? loadOrderOffersLog(order.id) : null,
+        needTimes ? loadOrderTimes(order.id) : null,
+      ]).then(() => {
+        if (techDetailOrderId === order.id) renderTechOrderDetail();
+      }).catch(() => {});
+    }
+  }
   const html = order
     ? techJobDetailHtml(order, techCustomerNames[order.customer_id], techDetailStep)
     : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
@@ -5551,7 +5628,10 @@ function techJobDetailHtml(order, customer, step) {
 }
 
 // v466 — «طلبات جديدة»: محافظة الفني + آخر 48 ساعة + 20 طلب في المرة + «شوف المزيد»
-const OPEN_ORDERS_PAGE = 20;
+// v531 — العمود بيتقص على 500 طلب، وبيتقسم 5 صفحات × 100
+const ORDERS_COLUMN_MAX = 500;
+const ORDERS_PAGE_SIZE = 100;
+const OPEN_ORDERS_PAGE = ORDERS_PAGE_SIZE;
 // v516 — بدل ما القايمة تتقصّ على صامت، بقى فيه ترقيم صفحات تحت القايمة
 let techOpenPage = 1;
 
@@ -5699,10 +5779,25 @@ async function loadOpenOrders() {
   paintOpenOrders(fresh);
 }
 
+// v530 — أرقام الأعمدة عند الفني: عدد الطلبات في كل حالة، بيتحدث مع كل رسم
+function paintTechOrderCounts(data) {
+  const box = document.getElementById('tech-orders-counts');
+  if (!box) return;
+  const rows = data || [];
+  const count = (fn) => rows.filter(fn).length;
+  const cols = [
+    { label: 'جديدة', n: count((o) => String(o.status) === 'open') },
+    { label: 'قيد التنفيذ', n: count((o) => ['accepted', 'in_progress'].includes(String(o.status))) },
+    { label: 'تم الإصلاح', n: count((o) => String(o.status) === 'done') },
+  ];
+  box.innerHTML = cols.map((c) => `<span class="tech-count" role="listitem" aria-label="${esc(c.label)}: ${c.n}"><span class="tech-count-label">${esc(c.label)}</span><span class="count-pill">${c.n}</span></span>`).join('');
+}
+
 function paintOpenOrders(data) {
   const box = $('#tech-open-orders');
   if (!box) return;
   setCount('#count-open', data.length);
+  paintTechOrderCounts(data);
   if (!data.length) {
     techOffers = {};
     box.innerHTML = '<div class="empty">مفيش طلبات متاحة دلوقتي في تخصصك. جرّب تحديث بعد شوية.</div>';
@@ -5710,13 +5805,14 @@ function paintOpenOrders(data) {
     return;
   }
   const numbers = openOrderNumbers(data);
-  // v516 — ترقيم صفحات في آخر القايمة، بنفس شريط الصفحات المستخدم في التطبيق
-  const pages = Math.max(1, Math.ceil(data.length / OPEN_ORDERS_PAGE));
+  // v531 — العمود بيتقص على 100 طلب، وبيتقسم 5 صفحات × 20
+  const columnRows = data.slice(0, ORDERS_COLUMN_MAX);
+  const pages = Math.max(1, Math.ceil(columnRows.length / ORDERS_PAGE_SIZE));
   techOpenPage = Math.min(Math.max(1, techOpenPage), pages);
-  const start = (techOpenPage - 1) * OPEN_ORDERS_PAGE;
-  const slice = data.slice(start, start + OPEN_ORDERS_PAGE);
+  const start = (techOpenPage - 1) * ORDERS_PAGE_SIZE;
+  const slice = columnRows.slice(start, start + ORDERS_PAGE_SIZE);
   box.innerHTML = slice.map((order) => openOrderCard(order, numbers.get(order.id))).join('')
-    + pagerHtml('tech-open', techOpenPage, pages, data.length, 'طلب');
+    + pagerHtml('tech-open', techOpenPage, pages, columnRows.length, 'طلب');
   // v426 — نقطة على خانة «بانتظار التنفيذ» لما يكون فيه عرض اترفض
   const rejectedIds = new Set(data
     .filter((order) => techOffers[order.id] && techOffers[order.id].status === 'rejected')
@@ -8278,7 +8374,7 @@ document.addEventListener('keydown', (event) => {
       };
       if (key === 'cust-orders') {
         const shown = ordersFilter ? (customerOrders || []).filter((o) => matchesOrdersFilter(o, ordersFilter)) : (customerOrders || []);
-        const pages = Math.max(1, Math.ceil(shown.length / ADMIN_PAGE_SIZE));
+        const pages = Math.max(1, Math.ceil(Math.min(shown.length, ORDERS_COLUMN_MAX) / ORDERS_PAGE_SIZE));
         customerOrdersPage = step(customerOrdersPage, pages);
         paintCustomerOrders(customerOrders);
         return;

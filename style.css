@@ -1515,6 +1515,10 @@ body.on-home .wrap { padding-bottom: 1.4rem; }
   margin-bottom: .7rem;
 }
 .tech-orders-head strong { font-size: 1.02rem; }
+/* v530 — صف أرقام الأعمدة عند الفني */
+.tech-orders-counts { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: -.2rem 0 .8rem; }
+.tech-count { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; font-weight: 700; color: var(--muted); }
+.tech-count-label { white-space: nowrap; }
 #tech-orders-menu { display: flex; flex-direction: column; gap: .5rem; }
 .tech-order-row {
   display: flex;
