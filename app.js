@@ -999,19 +999,59 @@ async function loadOfferTimes(orderId) {
   return true;
 }
 
-function timelineHtml(order, openByDefault) {
-  const rows = (order.order_events || []).map((e) => ({
-    t: new Date(e.created_at).getTime(),
-    label: TIMELINE_LABELS[e.to_status] || STATUS_LABELS[e.to_status] || e.to_status,
-    when: e.created_at,
-  }));
-  if (!rows.some((r) => r.label === TIMELINE_LABELS.open)) {
-    rows.push({ t: new Date(order.created_at).getTime(), label: TIMELINE_LABELS.open, when: order.created_at });
+// v524 — «سجل الطلب» بيتبني من كل مصدر فيه تاريخ: إنشاء الطلب، أحداث الحالة،
+// عرض الفني، وأعمدة الوقت الزيادة لو موجودة — من غير تكرار ومرتب بالتاريخ.
+// v524 — أي عمود مش موجود في الداتابيز بيتشال من الاستعلام وبنكمّل، بدل ما القايمة تفضل فاضية
+function dropMissingCols(cols, message) {
+  const msg = String(message || '');
+  const m = msg.match(/column\s+(?:"?[\w]+"?\.)?"?([a-z_]+)"?\s+does not exist/i)
+    || msg.match(/Could not find the '([a-z_]+)' column/i);
+  if (!m) return '';
+  const name = m[1];
+  const next = cols
+    .replace(new RegExp('(^|,\\s*)' + name + '\\s*(?=[,)]|$)', 'g'), '$1')
+    .replace(/,\s*,/g, ', ')
+    .replace(/,\s*\)/g, ')')
+    .replace(/,\s*$/, '');
+  return next === cols ? '' : next;
+}
+
+function timelineHtml(order, openByDefault, mode) {
+  const rows = [];
+  const seen = new Set();
+  const add = (when, label) => {
+    if (!when || !label) return;
+    const t = new Date(when).getTime();
+    if (!Number.isFinite(t)) return;
+    // خطوة واحدة لكل نوع: الأحداث الحقيقية بتتضاف الأول فبتغلب التقدير
+    if (seen.has(label)) return;
+    seen.add(label);
+    rows.push({ t, label, when });
+  };
+  const status = String(order.status || '');
+  add(order.created_at, TIMELINE_LABELS.open);
+  (order.order_events || []).forEach((e) => {
+    add(e.created_at, TIMELINE_LABELS[e.to_status] || STATUS_LABELS[e.to_status] || e.to_status);
+  });
+  if (mode === 'tech') {
+    // عرض الفني نفسه: وقت ما بعته، ووقت ما العميل قبله
+    const mine = techMyOffers[order.id] || techOffers[order.id];
+    if (mine) {
+      add(mine.created_at, 'ابعت عرض');
+      if (mine.status === 'chosen') add(mine.updated_at || mine.created_at, TIMELINE_LABELS.accepted);
+    }
+  } else {
+    // شاشة العميل: أوقات العروض اللي وصلت
+    (offerTimesCache[order.id] || []).forEach((t) => add(t, 'عرض فني'));
   }
-  const offers = offerTimesCache[order.id] || [];
-  if (offers.length) {
-    rows.push({ t: new Date(offers[0]).getTime(), label: 'عرض فني', when: offers[0] });
-  }
+  // أعمدة وقت زيادة (لو الداتابيز فيها واحد منها)
+  add(order.accepted_at, TIMELINE_LABELS.accepted);
+  add(order.started_at, TIMELINE_LABELS.in_progress);
+  add(order.completed_at, TIMELINE_LABELS.done);
+  add(order.cancelled_at, TIMELINE_LABELS.cancelled);
+  // آخر حل: الحالة الحالية نفسها لو مفيش ليها صف، بوقت آخر تحديث للطلب
+  const current = TIMELINE_LABELS[status];
+  if (current && !rows.some((r) => r.label === current)) add(order.updated_at, current);
   if (!rows.length) return '';
   rows.sort((a, b) => a.t - b.t);
   const items = rows.map((r) => `<li>${esc(r.label)} — ${esc(fmtDate(r.when))}</li>`).join('');
@@ -2667,27 +2707,20 @@ async function loadCustomerOrders() {
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   // v482 — محتاجين customer_name و lat/lng و time_from/time_to كمان عشان سطور
   // «اسم العميل» و«اللوكيشن» و«الوقت» في تفاصيل الطلب
-  const cols = 'id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_no, customer_name, lat, lng, time_from, time_to, order_photos(path), order_events(from_status, to_status, created_at)';
-  let { data, error } = await supabase
-    .from('orders')
-    .select(cols)
-    .eq('customer_id', profile.id)
-    .order('created_at', { ascending: false });
-  // عمود من الأعمدة الزيادة لسه مش متضاف؟ بنكمّل من غيرهم.
-  if (error && /customer_name|lat|lng|time_from|time_to/.test(String(error.message || ''))) {
+  // v524 — بنجيب كمان أعمدة الوقت اللي بتغذّي «سجل الطلب» (اللي موجود منها بس)
+  let cols = 'id, category, service_root, description, address, preferred_at, status, created_at, technician_id, answers, service_name, order_no, customer_name, lat, lng, time_from, time_to, updated_at, accepted_at, started_at, completed_at, cancelled_at, order_photos(path), order_events(from_status, to_status, created_at)';
+  let data = null;
+  let error = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     ({ data, error } = await supabase
       .from('orders')
-      .select(cols.replace('customer_name, ', '').replace('lat, lng, ', '').replace('time_from, time_to, ', ''))
+      .select(cols)
       .eq('customer_id', profile.id)
       .order('created_at', { ascending: false }));
-  }
-  // عمود order_no لسه مش متضاف؟ بنكمّل من غيره
-  if (error && /order_no/.test(String(error.message || ''))) {
-    ({ data, error } = await supabase
-      .from('orders')
-      .select(cols.replace('order_no, ', ''))
-      .eq('customer_id', profile.id)
-      .order('created_at', { ascending: false }));
+    if (!error) break;
+    const next = dropMissingCols(cols, error.message);
+    if (!next) break;
+    cols = next;
   }
 
   if (error) {
@@ -5471,13 +5504,13 @@ function techDetailSectionHtml(order, customer, i) {
   }
   // الخانة الرابعة: المبلغ المتفق عليه + سجل الطلب + تقييم العميل
   if (String(order.status) !== 'done') {
-    return `<p class="muted">الطلب لسه ما اتقفلش.</p>${timelineHtml(order, true)}`;
+    return `<p class="muted">الطلب لسه ما اتقفلش.</p>${timelineHtml(order, true, 'tech')}`;
   }
   const agreed = techMyOffers[order.id] || techOffers[order.id];
   const money = (agreed && agreed.price !== undefined && agreed.price !== null)
     ? stepRowsHtml([['المبلغ المتفق عليه', `${esc(fmtPrice(agreed.price))} جنيه`]], 'step-list-boxed')
     : '';
-  return `${money}${timelineHtml(order, true)}${techRateBoxHtml(order)}`;
+  return `${money}${timelineHtml(order, true, 'tech')}${techRateBoxHtml(order)}`;
 }
 
 function techJobDetailHtml(order, customer, step) {
@@ -5576,9 +5609,8 @@ async function loadOpenOrders() {
   if (techOpenOrdersCache.length) paintOpenOrders(techOpenOrdersCache);
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
   // v521 — بنجيب order_events كمان، عشان «سجل الطلب» يطلع بكل صفوفه في صفحة التفاصيل
-  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no, order_events(from_status, to_status, created_at), order_photos(path)';
-  const withoutEvents = techCols.replace('order_events(from_status, to_status, created_at), ', '');
-  const withoutEventsNo = withoutEvents.replace('order_no, ', '');
+  // v524 — بنجيب كمان أعمدة الوقت اللي بتغذّي «سجل الطلب» (اللي موجود منها بس)
+  const techCols = 'id, category, service_root, service_name, answers, address, governorate_id, area_id, lat, lng, time_from, time_to, customer_name, customer_id, created_at, status, order_no, updated_at, accepted_at, started_at, completed_at, cancelled_at, order_events(from_status, to_status, created_at), order_photos(path)';
   // v517 — من غير حد 48 ساعة ومن غير limit: كل الطلبات المفتوحة بتتجاب كلها (على دفعات لو كتير)،
   // والترقيم اللي تحت القايمة هو اللي بيقسّمها. مفيش طلب بيتشال من القايمة.
   const fetchOpen = async (cols) => {
@@ -5603,10 +5635,11 @@ async function loadOpenOrders() {
   };
   let usedCols = techCols;
   let { data, error } = await fetchOpen(usedCols);
-  // عمود ناقص؟ بنجرّب نسخة أنحف منه بدل ما القايمة تفضل فاضية
-  for (const cols of [withoutEvents, withoutEventsNo]) {
-    if (!error) break;
-    usedCols = cols;
+  // عمود ناقص؟ بنشيله من الاستعلام وبنكمّل بدل ما القايمة تفضل فاضية
+  for (let attempt = 0; attempt < 8 && error; attempt += 1) {
+    const next = dropMissingCols(usedCols, error.message);
+    if (!next) break;
+    usedCols = next;
     ({ data, error } = await fetchOpen(usedCols));
   }
 
