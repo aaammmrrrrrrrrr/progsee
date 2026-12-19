@@ -2821,7 +2821,7 @@ function paintCustomerOrders(data) {
   customerOrdersPage = page;
   const pageRows = columnRows.slice((page - 1) * ORDERS_PAGE_SIZE, page * ORDERS_PAGE_SIZE);
   box.innerHTML = shown.length
-    ? pageRows.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('') + pagerHtml('cust-orders', page, pages, columnRows.length, 'طلب')
+    ? pageRows.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('') + pagerHtml('cust-orders', page, pages, columnRows.length, 'طلب', true)
     : (data.length ? '<div class="empty">مفيش طلبات في الحالة دي.</div>' : '');
   // نقط العروض الجديدة على الكروت والخانات
   newOfferOrderIds = computeNewOffers(offerLatestCache);
@@ -5703,8 +5703,9 @@ function techJobDetailHtml(order, customer, step) {
 }
 
 // v466 — «طلبات جديدة»: محافظة الفني + آخر 48 ساعة + 20 طلب في المرة + «شوف المزيد»
-// v531 — العمود بيتقص على 500 طلب، وبيتقسم 5 صفحات × 100
-const ORDERS_COLUMN_MAX = 500;
+// v531 — العمود بيتقسم 100 طلب في الصفحة
+// v542 — مفيش حد أقصى: كل الطلبات بتترقم (قبل كده كان بيتقص على 500، فأي طلب بعده مكنش بيظهر)
+const ORDERS_COLUMN_MAX = 100000;
 const ORDERS_PAGE_SIZE = 100;
 const OPEN_ORDERS_PAGE = ORDERS_PAGE_SIZE;
 // v516 — بدل ما القايمة تتقصّ على صامت، بقى فيه ترقيم صفحات تحت القايمة
@@ -5927,7 +5928,7 @@ function paintOpenOrders(data) {
   const start = (techOpenPage - 1) * ORDERS_PAGE_SIZE;
   const slice = columnRows.slice(start, start + ORDERS_PAGE_SIZE);
   box.innerHTML = slice.map((order) => openOrderCard(order, numbers.get(order.id))).join('')
-    + pagerHtml('tech-open', techOpenPage, pages, columnRows.length, 'طلب');
+    + pagerHtml('tech-open', techOpenPage, pages, columnRows.length, 'طلب', true);
   // v426 — نقطة على خانة «بانتظار التنفيذ» لما يكون فيه عرض اترفض
   const rejectedIds = new Set(data
     .filter((order) => techOffers[order.id] && techOffers[order.id].status === 'rejected')
@@ -8890,12 +8891,16 @@ function adminRenderList(section) {
 
 // v453 — شريط صفحات موحّد: السابق (يمين) ← الأرقام ← التالي ← النهاية
 // v455 — نفس الشريط بقى بيتستخدم في قوايم العميل كمان (key = 'cust-orders')
-function pagerHtml(key, page, pages, total, one) {
-  if (pages <= 1) return '';
+// v541 — always: الشريط يظهر حتى لو الطلبات كلها في صفحة واحدة (قايمة الطلبات عند الفني)
+function pagerHtml(key, page, pages, total, one, always) {
+  if (pages <= 1 && !always) return '';
   // v454 — أرقام الصفحات في نافذة من 5 أرقام بتتحرك مع الصفحة الحالية
   const nums = [];
   const win = 5;
-  let from = pages <= win ? 1 : Math.min(Math.max(1, page - Math.floor(win / 2)), pages - win + 1);
+  // v542 — 5 أرقام بس في المرة: نافذة بتزحف خطوة 4 صفحات مع كل اختيار.
+  // 1..5 ← تختار 5 تبقى 5..9 ← تختار 9 تبقى 9..13، وهكذا.
+  let from = 1 + 4 * Math.floor((Math.max(1, page) - 1) / 4);
+  from = Math.min(Math.max(1, from), Math.max(1, pages - win + 1));
   const to = Math.min(pages, from + win - 1);
   for (let i = from; i <= to; i += 1) {
     nums.push(`<button class="btn btn-sm ${i === page ? 'btn-primary' : 'btn-quiet'}" data-page="${i}" type="button">${i}</button>`);

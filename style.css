@@ -5584,6 +5584,13 @@ html:not(.dark) .crop-box { background: #eef4ff; border-color: rgba(4, 24, 64, .
 html.dark .admin-pager-info { color: #9fb0c9; }
 .admin-pager-btns { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: center; }
 .admin-pager-btns .btn { min-width: 2.2rem; }
+/* v541 — في الدارك أزرار الصفحات تفضل غامقة زي باقي التطبيق، والصفحة الحالية بس هي المضوّية */
+html.dark .admin-pager .btn-quiet {
+  background: linear-gradient(180deg, #123f79 0%, #08203f 100%) !important;
+  background-image: linear-gradient(180deg, #123f79 0%, #08203f 100%) !important;
+  border-color: rgba(255, 255, 255, .14) !important;
+  color: #9dc0f5 !important;
+}
 
 /* v466 — سطر «عرضك ما اتقبلش» فوق قايمة طلبات الفني + حالة العرض في «عروضي» */
 #tech-offer-banner {
