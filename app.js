@@ -2552,9 +2552,16 @@ function techCardName(t) {
 }
 
 // v546 — العلامة الزرقا «فني معتمد»: دايرة زرقا بعلامة صح، بتتحط جنب اسم الفني
+// v550 — الحجم مكتوب جوه العنصر نفسه (مش معتمد على ملف الستايل) عشان مستحيل تكبر
+// لو الستايل القديم اتحفظ في الكاش، وبتفضل 16px في كل مكان.
 function verifiedBadgeHtml(on) {
   if (!on) return '';
-  return `<span class="verified-badge" title="فني معتمد" aria-label="فني معتمد"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.6 4.4 4.4L19 7.4"/></svg></span>`;
+  const box = 'display:inline-flex;align-items:center;justify-content:center;'
+    + 'width:16px;height:16px;min-width:16px;min-height:16px;max-width:16px;max-height:16px;'
+    + 'margin:0 .3rem;padding:0;border-radius:50%;background:#1a63e0;color:#fff;'
+    + 'vertical-align:middle;flex:0 0 auto;line-height:0;overflow:hidden;';
+  const mark = 'width:10px;height:10px;display:block;';
+  return `<span class="verified-badge" title="فني معتمد" aria-label="فني معتمد" style="${box}"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" style="${mark}"><path d="m5 12.6 4.4 4.4L19 7.4"/></svg></span>`;
 }
 
 // v293: العميل بيتصل بالفني، والطلب بيتقفل عليه في نفس اللحظة

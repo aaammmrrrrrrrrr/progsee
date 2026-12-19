@@ -5845,7 +5845,7 @@ html.dark #tech-orders-menu .tech-tab.is-open { color: #7cc4ff; }
   vertical-align: middle;
   flex: 0 0 auto;
 }
-.verified-badge svg { width: 10px; height: 10px; display: block; }
+.verified-badge svg { width: 10px !important; height: 10px !important; max-width: 10px !important; max-height: 10px !important; display: block; }
 html.dark .verified-badge { background: #2f7bff; }
 
 /* v549 — كارت «المبلغ المتفق عليه» أعرض وأطول شوية، ونفس الشكل عند الفني والعميل */
