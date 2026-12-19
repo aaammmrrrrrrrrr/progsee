@@ -6881,12 +6881,65 @@ async function syncPushOnBoot() {
 // ---------------------------------------------------------------
 let notifications = [];
 let notifPoll = null;
+// v554: رقم الطلب (orders.order_no) لكل إشعار — بيتجاب مرة واحدة ويتخزن
+let notifOrderNos = {};
 
 function notifAudience(row) {
   const raw = String(row && row.audience || '').toLowerCase();
   if (raw === 'tech' || raw === 'technician') return 'tech';
   if (raw === 'cust' || raw === 'customer') return 'cust';
   return currentMode() === 'technician' ? 'tech' : 'cust';
+}
+
+// v553: العنوان في الإشعار = اسم الحدث بس. أي تفاصيل بعد الشرطة («الطلب خلص — طلب شبكة هوائي»)
+// بتتشال من العرض، ومش بنغيّر صف الداتابيز نفسه.
+function notifShortTitle(raw) {
+  const full = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+  if (!full) return '';
+  const parts = full.split(/\s*(?:—|–)\s*|\s+-\s+/);
+  const head = (parts[0] || '').trim();
+  return head || full;
+}
+
+async function loadNotifOrderNos(rows) {
+  const ids = [...new Set((rows || []).map((r) => (r && r.order_id ? String(r.order_id) : '')).filter(Boolean))]
+    .filter((id) => !(id in notifOrderNos));
+  if (!ids.length) return false;
+  let data = [];
+  try {
+    const res = await supabase.from('orders').select('id, order_no').in('id', ids);
+    if (res.error) {
+      ids.forEach((id) => { notifOrderNos[id] = null; });
+      return false;
+    }
+    data = res.data || [];
+  } catch (e) {
+    ids.forEach((id) => { notifOrderNos[id] = null; });
+    return false;
+  }
+  data.forEach((o) => {
+    notifOrderNos[String(o.id)] = (o.order_no == null || o.order_no === '') ? null : String(o.order_no);
+  });
+  ids.forEach((id) => { if (!(id in notifOrderNos)) notifOrderNos[id] = null; });
+  return true;
+}
+
+function notifOrderNo(row) {
+  if (!row) return '';
+  if (row.order_no != null && row.order_no !== '') return String(row.order_no);
+  const id = row.order_id ? String(row.order_id) : '';
+  const val = id ? notifOrderNos[id] : null;
+  return val == null ? '' : String(val);
+}
+
+function notifTitleHtml(row) {
+  return `<span class="notif-title-text">${esc(notifShortTitle(row.title))}</span>`;
+}
+
+// v555: رقم الطلب بيقف على شمال الأيقونة على طول، قبل العنوان
+function notifNoHtml(row) {
+  const no = notifOrderNo(row);
+  return no ? `<span class="notif-no">(${esc(no)})</span>` : '';
 }
 
 function notifAudBadge(aud) {
@@ -6901,13 +6954,13 @@ function notifItemHtml(row) {
   const unread = !row.read_at;
   const aud = notifAudience(row);
   return `
-    <div class="notif-item is-tappable ${unread ? 'is-unread' : ''} ${aud === 'tech' ? 'is-tech' : 'is-cust'}" data-notif-id="${esc(row.id)}" role="button" tabindex="0" aria-label="${esc(row.title)}">
+    <div class="notif-item is-tappable ${unread ? 'is-unread' : ''} ${aud === 'tech' ? 'is-tech' : 'is-cust'}" data-notif-id="${esc(row.id)}" role="button" tabindex="0" aria-label="${esc(notifShortTitle(row.title))}">
       <div class="notif-item-top">
         ${notifAudBadge(aud)}
-        <strong>${esc(row.title)}</strong>
+        ${notifNoHtml(row)}
+        <strong>${notifTitleHtml(row)}</strong>
         <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
       </div>
-      <p class="notif-body">${esc(row.body)}</p>
       <span class="notif-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></span>
     </div>`;
 }
@@ -6949,10 +7002,10 @@ function notifPickHtml(row) {
       <span class="notif-pick-body">
         <span class="notif-pick-top">
           ${notifAudBadge(aud)}
-          <strong>${esc(row.title)}</strong>
+          ${notifNoHtml(row)}
+          <strong>${notifTitleHtml(row)}</strong>
           <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
         </span>
-        <span class="notif-body">${esc(row.body)}</span>
       </span>
     </label>`;
 }
@@ -7051,6 +7104,12 @@ async function loadNotifications() {
   notifError = !primary.ok;
   renderNotifs();
   renderAllNotifs();
+  // v554: أرقام الطلبات بتيجي بعد الرسم الأول، وبعدها بنرسم تاني
+  const gotNos = await loadNotifOrderNos(notifications);
+  if (gotNos) {
+    renderNotifs();
+    renderAllNotifs();
+  }
 }
 
 function openNotifs() {

@@ -5901,3 +5901,82 @@ html.dark .step-log li {
   background: rgba(255, 255, 255, .07);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
 }
+
+/* v551 — قايمة الإشعارات مضغوطة: صف قصير، سطر واحد للجسم، خط وأيقونة أصغر (نفس الشكل دارك ولايت) */
+.notif-list { gap: .26rem; padding-bottom: .4rem; }
+.notif-item { padding: .3rem .5rem .32rem !important; border-radius: 10px; }
+.notif-item-top { gap: .3rem; }
+.notif-item .notif-item-top strong { font-size: .82rem !important; line-height: 1.25; }
+.notif-when { font-size: .62rem; }
+.notif-item .notif-body {
+  margin: .08rem 0 0 !important;
+  font-size: .74rem !important;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline-end: .85rem;
+}
+.notif-aud { width: 18px; height: 18px; }
+.notif-aud svg { width: 11px; height: 11px; }
+.notif-item .notif-go { width: 12px; height: 12px; bottom: .3rem; inset-inline-start: .28rem; }
+.notif-item .notif-go svg { width: 12px; height: 12px; }
+
+/* ---------------------------------------------------------------
+   v552 — الإشعار بقى أيقونة + العنوان + الوقت بس (مفيش سطر تفاصيل)
+   --------------------------------------------------------------- */
+.notif-item .notif-item-top { flex-wrap: nowrap; align-items: center; }
+.notif-item .notif-item-top strong,
+.notif-pick-top strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notif-item .notif-when,
+.notif-pick .notif-when { flex: none; }
+.notif-item { padding: .34rem .5rem !important; }
+.notif-item .notif-go { flex: none; }
+
+/* ---------------------------------------------------------------
+   v554 — رقم الطلب بين قوسين جنب عنوان الإشعار، وخط العنوان أكبر شوية
+   --------------------------------------------------------------- */
+.notif-item .notif-item-top strong,
+.notif-pick-top strong {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .92rem !important;
+  line-height: 1.3;
+}
+.notif-item .notif-item-top strong > .notif-title-text,
+.notif-pick-top strong > .notif-title-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notif-item .notif-item-top strong > .notif-no,
+.notif-pick-top strong > .notif-no {
+  flex: none;
+  font-size: .82em;
+  font-weight: 700;
+  opacity: .8;
+}
+
+/* ---------------------------------------------------------------
+   v555 — رقم الطلب على شمال الأيقونة على طول، والعنوان بعده
+   --------------------------------------------------------------- */
+.notif-item .notif-item-top > .notif-no,
+.notif-pick-top > .notif-no {
+  flex: none;
+  font-size: .72rem;
+  font-weight: 700;
+  opacity: .85;
+  white-space: nowrap;
+}
+.notif-item .notif-item-top strong > .notif-title-text,
+.notif-pick-top strong > .notif-title-text { flex: 1 1 auto; }
