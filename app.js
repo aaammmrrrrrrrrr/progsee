@@ -1514,6 +1514,8 @@ function stepRowsHtml(rows, extraClass) {
     if (r[3] === 'rating-line') return `<li class="step-rating-line"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     if (r[3] === 'order-log') return `<li class="step-log-row"><b>${esc(r[0])}</b>${r[1]}</li>`;
     if (r[3] === 'block') return `<li class="step-block-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
+    // v526 — صف الملاحظة: بيكبر مع النص بدل ما يتقص في سطر
+    if (r[3] === 'note') return `<li class="step-note-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     return `<li><b>${esc(r[0])}${r[2] || ''}</b><span>${r[1]}</span></li>`;
   }).join('')}</ul>`;
 }
@@ -5482,7 +5484,7 @@ function techDetailSectionHtml(order, customer, i) {
     const parts = [];
     if (mine) {
       parts.push(offerMineHtml(order, mine));
-      if (mine.note) parts.push(stepRowsHtml([['الملاحظة', esc(String(mine.note))]], 'step-list-boxed'));
+      if (mine.note) parts.push(stepRowsHtml([['الملاحظة', esc(String(mine.note)), '', 'note']], 'step-list-boxed'));
     }
     if (!mine || mine.status === 'withdrawn') {
       parts.push(`<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`);

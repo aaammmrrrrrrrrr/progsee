@@ -4690,6 +4690,36 @@ html.dark .new-dot {
 .tech-detail-offer { margin-top: .2rem; }
 /* كارت العرض في صفحة التفاصيل: مفيش خط فاصل فوقه لأنه أول حاجة في الكارت */
 .tech-detail-offer .offer-mine { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* v525 — إيقاع مسافات موحّد جوه خانة تفاصيل الطلب عند الفني (مساحات بس، مفيش لون ولا شكل) */
+#tech-step-panel { padding: 12px; display: flex; flex-direction: column; gap: .8rem; }
+#tech-step-panel .tech-detail-offer { display: flex; flex-direction: column; gap: .8rem; margin-top: 0; }
+#tech-step-panel .tech-detail-offer .offer-mine { display: flex; flex-direction: column; gap: .65rem; }
+#tech-step-panel .tech-detail-offer .offer-mine .card-actions { margin-top: 0; }
+#tech-step-panel .tech-detail-offer .step-list { margin: 0; }
+#tech-step-panel .step-list-boxed { margin: 0; }
+#tech-step-panel .card-actions { margin-top: .8rem; }
+#tech-step-panel .card { margin: 0; }
+#tech-step-panel .timeline { margin: 0; }
+#tech-step-panel .tech-rate-box { margin: 0; }
+#tech-step-panel .step-panel-title { margin: 0 0 .5rem; }
+
+/* v526 — أحجام ومساحات أريح في خانة تفاصيل الطلب عند الفني (نفس الشكل والألوان والترتيب) */
+#tech-step-panel { padding: 14px; gap: 1rem; }
+#tech-step-panel .tech-detail-offer { gap: 1rem; }
+#tech-step-panel .tech-detail-offer .offer-mine { gap: .85rem; }
+#tech-step-panel .offer-mine-top { font-size: .95rem; line-height: 1.7; gap: .6rem; }
+#tech-step-panel .step-list-boxed { gap: .6rem; }
+#tech-step-panel .step-list li { padding: .7rem .9rem; font-size: .9rem; line-height: 1.6; }
+#tech-step-panel .card-actions .btn { padding: .72rem 1rem; }
+#tech-step-panel .step-list-boxed li.step-note-row { align-items: flex-start; min-height: 84px; }
+#tech-step-panel .step-list-boxed li.step-note-row > b { padding-top: .2rem; }
+#tech-step-panel .step-list-boxed li.step-note-row > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.9;
+  text-align: start;
+}
 .tech-detail-offer .offer-form { margin-top: .6rem; }
 
 /* «افتح على الخريطة» شكلها لينك واضح (بنفس أزرق التطبيق --brand) */
