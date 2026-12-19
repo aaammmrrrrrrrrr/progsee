@@ -4714,6 +4714,13 @@ html.dark .new-dot {
 #tech-step-panel .card-actions .btn { padding: .72rem 1rem; }
 #tech-step-panel .step-list-boxed li.step-note-row { align-items: flex-start; min-height: 84px; }
 #tech-step-panel .step-list-boxed li.step-note-row > b { padding-top: .2rem; }
+/* v527 — كارت عرض الفني جوه خانة التفاصيل بنفس مقاسات v526 المريحة */
+#tech-step-panel .tech-detail-offer .step-offer { padding: 1rem .9rem .9rem; gap: .65rem; }
+#tech-step-panel .oc-state { margin: 0; font-size: .76rem; font-weight: 600; color: var(--muted); }
+#tech-step-panel .oc-note { padding: .85rem 1.1rem; font-size: .9rem; line-height: 1.8; border-radius: 20px; }
+#tech-step-panel .oc-visit { padding: .7rem 1rem; }
+#tech-step-panel .oc-visit > span { padding-inline-start: .35rem; }
+#tech-step-panel .oc-actions { gap: .6rem; margin-top: .1rem; }
 #tech-step-panel .step-list-boxed li.step-note-row > span {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

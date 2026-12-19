@@ -4988,6 +4988,41 @@ function offerFormHtml(order, mine) {
     </div>`;
 }
 
+// v527 — كارت عرض الفني بقى بنفس شكل كارت العرض عند العميل بالحرف (oc-*) بكلماته هو
+function techOfferCardHtml(order, mine) {
+  if (!mine) return '';
+  const rejected = mine.status === 'rejected';
+  const state = mine.pendingSync
+    ? 'العرض اتبعت'
+    : (mine.status === 'chosen'
+      ? 'العميل اختارك'
+      : (rejected
+        ? 'العميل رفض عرضك'
+        : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار')));
+  const name = (profile && profile.full_name) || 'الفني';
+  const area = addressCardText(order.address);
+  const canEdit = (mine.status === 'pending' || rejected) && !mine.pendingSync;
+  return `<div class="step-offer${rejected ? ' is-rejected' : ''}">
+      <div class="oc-head">
+        <span class="oc-who-btn is-static">
+          ${avatarCoinHtml(profile && profile.avatar_path, '', name)}
+          <span class="oc-who">
+            <span class="oc-name">${esc(name)}</span>
+            ${area ? `<span class="oc-area">${esc(area)}</span>` : ''}
+          </span>
+        </span>
+        <span class="oc-price">${esc(fmtPrice(mine.price))} ج.م</span>
+      </div>
+      <p class="oc-state">${esc(state)}</p>
+      ${mine.note ? `<p class="oc-note">${esc(String(mine.note))}</p>` : ''}
+      ${mine.visit_date ? `<div class="oc-visit">${OFFER_CALENDAR_ICON}<span>هجيك ${esc(visitLabel(mine.visit_date) || fmtDate(mine.visit_date))}</span></div>` : ''}
+      ${canEdit ? `<div class="oc-actions">
+        <button class="btn btn-primary oc-accept" data-offer-edit="${esc(order.id)}" type="button">${rejected ? 'عدّل السعر وابعت تاني' : 'تعديل العرض'}</button>
+        ${rejected ? '' : `<button class="btn btn-quiet oc-reject" data-offer-withdraw="${esc(order.id)}" type="button">سحب العرض</button>`}
+      </div>` : ''}
+    </div>`;
+}
+
 function offerMineHtml(order, mine) {
   if (!mine) return '';
   const rejected = mine.status === 'rejected';
@@ -5482,10 +5517,7 @@ function techDetailSectionHtml(order, customer, i) {
     const fromOffers = (myOffersCache || []).find((row) => row.offer && row.offer.order_id === order.id);
     const mine = (fromOffers ? fromOffers.offer : null) || techOffers[order.id];
     const parts = [];
-    if (mine) {
-      parts.push(offerMineHtml(order, mine));
-      if (mine.note) parts.push(stepRowsHtml([['الملاحظة', esc(String(mine.note)), '', 'note']], 'step-list-boxed'));
-    }
+    if (mine) parts.push(techOfferCardHtml(order, mine));
     if (!mine || mine.status === 'withdrawn') {
       parts.push(`<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`);
     }
