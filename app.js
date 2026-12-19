@@ -4999,17 +4999,14 @@ function techOfferCardHtml(order, mine) {
       : (rejected
         ? 'العميل رفض عرضك'
         : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار')));
-  const name = (profile && profile.full_name) || 'الفني';
-  const area = addressCardText(order.address);
   const canEdit = (mine.status === 'pending' || rejected) && !mine.pendingSync;
+  // v528 — مكان صورة الفني واسمه بقى صورة العميل واسمه (من غير رقم تليفون)
+  const cust = customerDisplay(order);
   return `<div class="step-offer${rejected ? ' is-rejected' : ''}">
       <div class="oc-head">
         <span class="oc-who-btn is-static">
-          ${avatarCoinHtml(profile && profile.avatar_path, '', name)}
-          <span class="oc-who">
-            <span class="oc-name">${esc(name)}</span>
-            ${area ? `<span class="oc-area">${esc(area)}</span>` : ''}
-          </span>
+          ${avatarCoinHtml(cust.avatarPath, '', cust.name, CUSTOMER_PERSON_ICON)}
+          <span class="oc-who"><span class="oc-name">${esc(cust.name)}</span></span>
         </span>
         <span class="oc-price">${esc(fmtPrice(mine.price))} ج.م</span>
       </div>
