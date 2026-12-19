@@ -2529,6 +2529,24 @@ function onOfferClick(event) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
+  // v523 — نقطة جوه شاشة التفاصيل: بتبدّل الخانة من غير ما تخرج من الشاشة
+  const panelStep = event.target.closest('[data-tech-panel-step]');
+  if (panelStep) {
+    event.preventDefault();
+    techDetailStep = Number(panelStep.dataset.techPanelStep);
+    renderTechOrderDetail();
+    return;
+  }
+  // كل نقطة في شريط الخطوات بتفتح شاشة التفاصيل على خانتها
+  const techStep = event.target.closest('[data-open-toggle] [data-tech-step]');
+  if (techStep) {
+    const card = techStep.closest('[data-open-toggle]');
+    if (card) {
+      event.preventDefault();
+      openTechOrderDetail(card.dataset.openToggle, Number(techStep.dataset.techStep));
+      return;
+    }
+  }
   // «تفاصيل» بتفتح بيانات الطلب وتقفلها
   const toggleBtn = event.target.closest('[data-open-toggle]');
   if (toggleBtn) { openTechOrderDetail(toggleBtn.dataset.openToggle); return; }
@@ -5048,13 +5066,19 @@ function techOrderStep(order, hasMyOffer) {
   return 0;
 }
 
-function techStepsHtml(order, hasMyOffer) {
+function techStepsHtml(order, hasMyOffer, activeStep) {
   const now = techOrderStep(order, hasMyOffer);
-  return `<div class="steps">${TECH_STEP_LABELS.map((label, i) => {
-    const cls = i < now ? 'is-done' : (i === now ? 'is-now' : '');
+  // v523 — في شاشة التفاصيل الشريط بيفضل فوق والنقطة النشطة هي المضوّية (زي شاشة العميل)
+  const inPanel = Number.isInteger(activeStep);
+  return `<div class="steps${inPanel ? ' is-tap' : ''}">${TECH_STEP_LABELS.map((label, i) => {
+    const state = i < now ? 'is-done' : (i === now ? 'is-now' : '');
+    const cls = [state, inPanel && i === activeStep ? 'is-open' : ''].filter(Boolean).join(' ');
     const inner = i <= now ? '✓' : String(i + 1);
-    // v521 — النقطة الخضرا بتفتح نفس صفحة التفاصيل الكاملة بالظبط (مفيش أي حاجة تانية)
-    return `<div class="step ${cls}" data-tech-step="${i}" role="button" tabindex="0" aria-label="${esc(label)}"><span class="step-dot">${inner}</span><span class="step-label">${label}</span></div>`;
+    const tag = inPanel ? 'button' : 'div';
+    const attrs = inPanel
+      ? ` type="button" data-tech-panel-step="${i}" aria-label="${esc(label)}" aria-expanded="${i === activeStep}"`
+      : ` data-tech-step="${i}" role="button" tabindex="0" aria-label="${esc(label)}"`;
+    return `<${tag} class="step ${cls}"${attrs}><span class="step-dot">${inner}</span><span class="step-label">${label}</span></${tag}>`;
   }).join('')}</div>`;
 }
 
@@ -5115,32 +5139,26 @@ function techOrderDetailRows(order) {
   return rows;
 }
 
-// محتوى صفحة «تفاصيل الطلب»: صف 3D لكل تفصيلة + عرض الفني وأزراره
-function techOrderDetailHtml(order) {
-  // v477 — عرض الفني ممكن يكون في كاش «عروضي» بس (الطلب خرج من «طلبات»)، فبنقراه من الاتنين
-  const fromOffers = (myOffersCache || []).find((row) => row.offer && row.offer.order_id === order.id);
-  const mine = (fromOffers ? fromOffers.offer : null) || techOffers[order.id];
-  // طلب واحد = كارت واحد كبير «بيانات الطلب»، جواه الصفوف ورا بعض بخط فاصل،
-  // وزرار «ابعت عرض» في الآخر جوه نفس الكارت.
-  // v422 — عنوان الصفحة «تفاصيل الطلب» بس، فشلت عنوان «بيانات الطلب» من الكارت
-  // v435 — كل خانات البيانات جوه مربع واحد كبير بدل صندوق لكل خانة
-  // v509 — نفس شكل شاشة العميل بالحرف: كارت كبير بعنوان «تفاصيل الطلب»، وجواه كل خانة في مربع 3D لوحدها
-  return `<article class="card">
-  <p class="detail-block-head">تفاصيل الطلب</p>
-  ${stepRowsHtml(techOrderDetailRows(order), 'step-list-boxed')}
-  ${detailPhotosHtml(order)}
-  <div class="tech-detail-offer">
-    ${offerMineHtml(order, mine)}
-    ${mine && mine.status !== 'withdrawn'
-      ? ''
-      : `<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`}
-    ${offerFormHtml(order, mine && (mine.status === 'pending' || mine.status === 'rejected') ? mine : null)}
-  </div>
-</article>`;
+// v523 — شاشة تفاصيل الطلب عند الفني بقت بنفس نظام شاشة العميل بالحرف:
+// كارت فيه شريط الخطوات فوق، وتحته خانة واحدة بس هي خانة النقطة اللي اتضغطت.
+function techDetailShellHtml(order, active, panelHtml) {
+  const hasOffer = !!(techMyOffers[order.id] || techOffers[order.id]);
+  const no = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
+  const cancelled = String(order.status) === 'cancelled';
+  return `
+  <article class="card order-head-card">
+    <div class="order-head-top">
+      <strong>${esc(orderTitle(order))}</strong>
+      <span class="order-num-pill">رقم الطلب ${no ? esc(`(${no})`) : ''}</span>
+    </div>
+    ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : techStepsHtml(order, hasOffer, active)}
+  </article>
+  <div class="step-panel" id="tech-step-panel" style="--step-pointer:${12.5 + 25 * active}%">${panelHtml}</div>`;
 }
 
 let techDetailOrderId = '';
 let techDetailOrderNo = '';
+let techDetailStep = -1; // v523 — -1 = خانة الطلب الحالية
 let techOpenOrdersCache = [];
 
 function techOrdersCardEl() { return document.querySelector('.tech-orders-card'); }
@@ -5152,6 +5170,7 @@ function hideTechOrderDetail() {
   if (card) card.classList.remove('hidden');
   techDetailOrderId = '';
   techDetailOrderNo = '';
+  techDetailStep = -1;
 }
 
 // «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
@@ -5176,11 +5195,13 @@ function techOrderNoFor(id) {
   return (cached && cached.order_no) ? cached.order_no : '';
 }
 
-function openTechOrderDetail(id) {
+function openTechOrderDetail(id, stepIndex) {
   const order = techOrderById(id);
   if (!order) return;
   techDetailOrderId = id;
   techDetailOrderNo = techOrderNoFor(id);
+  // v523 — الفتحة من نقطة = خانتها، والفتحة من الكارت = خانة الطلب الحالية
+  techDetailStep = Number.isInteger(stepIndex) ? stepIndex : -1;
   const card = techOrdersCardEl();
   if (card) card.classList.add('hidden');
   const view = document.getElementById('tech-order-detail-view');
@@ -5222,10 +5243,9 @@ function renderTechOrderDetail() {
     }).catch(() => {});
   }
   // v433 — الطلب المفتوح: تفاصيله بالعروض. الطلب اللي اتقبل/خلص: تفاصيله بالزرار بتاعه.
+  // v523 — نفس الشاشة لكل الحالات: شريط خطوات + خانة واحدة
   const html = order
-    ? (String(order.status) === 'open'
-      ? techOrderDetailHtml(order)
-      : techJobDetailHtml(order, techCustomerNames[order.customer_id]))
+    ? techJobDetailHtml(order, techCustomerNames[order.customer_id], techDetailStep)
     : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
   box.innerHTML = html;
   wireTechRateBox();
@@ -5370,7 +5390,36 @@ function orderedAnswerEntries(answers) {
   return entries.filter((entry) => !isDetails(entry)).concat(entries.filter(isDetails));
 }
 
-function techJobDetailHtml(order, customer) {
+// صفوف بيانات الطلب عند الفني (الطلب اللي اتقبل/بيتنفذ/خلص)
+function techOrderRows(order, customer) {
+  const addr = addressParts(order.address);
+  const rows = [];
+  const custName = (customer && customer.full_name) || order.customer_name || 'عميل';
+  const custPhone = (customer && customer.phone) || '';
+  const orderNo = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
+  rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
+  rows.push(['اسم العميل', esc(custName)]);
+  rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
+  const answers = order.answers || {};
+  orderedAnswerEntries(answers).forEach(([key, value]) => {
+    if (!value || key === 'photo' || isContactAnswer(key)) return;
+    rows.push([FIELD_LABELS[key] || key, esc(String(value))]);
+  });
+  if (order.lat && order.lng) {
+    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
+  }
+  if (addr.head) rows.push(['العنوان', esc(addr.head)]);
+  if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
+  if (order.time_from || order.time_to) {
+    rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}`]);
+  }
+  const since = sinceArabicText(order.created_at);
+  if (since) rows.push(['اتعمل', esc(since)]);
+  return rows;
+}
+
+// زراير الشغل حسب حالة الطلب
+function techActionButtons(order) {
   const buttons = [];
   if (order.status === 'accepted') {
     buttons.push(`<button class="btn btn-primary btn-sm" data-action="start" data-id="${esc(order.id)}" type="button">بدأت الشغل</button>`);
@@ -5381,55 +5430,60 @@ function techJobDetailHtml(order, customer) {
   if (order.status === 'accepted') {
     buttons.push(`<button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
   }
-  // v478 — الترتيب: رقم الطلب ← اسم العميل ← رقم الموبايل ← خانات الطلب ← اللوكيشن ←
-  // المحافظة والمدينة ← العنوان بالتفاصيل ← الوقت. (سطر «العميل» القديم اتشال)
-  const addr = addressParts(order.address);
-  const rows = [];
-  const custName = (customer && customer.full_name) || order.customer_name || 'عميل';
-  const custPhone = (customer && customer.phone) || '';
-  const orderNo = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
-  rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
-  rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
-  // v521 — المبلغ المتفق عليه (سعر العرض اللي العميل قبله)
+  return buttons;
+}
+
+// v523 — محتوى خانة واحدة بس، ولو مفيش محتوى رسالة فاضية بنفس أسلوب شاشة العميل
+function techDetailSectionHtml(order, customer, i) {
+  if (i === 0) {
+    const rows = String(order.status) === 'open' ? techOrderDetailRows(order) : techOrderRows(order, customer);
+    return `<div class="card">
+      <p class="detail-block-head">تفاصيل الطلب</p>
+      ${stepRowsHtml(rows, 'step-list-boxed')}
+      ${detailPhotosHtml(order)}
+    </div>`;
+  }
+  if (i === 1) {
+    const fromOffers = (myOffersCache || []).find((row) => row.offer && row.offer.order_id === order.id);
+    const mine = (fromOffers ? fromOffers.offer : null) || techOffers[order.id];
+    const parts = [];
+    if (mine) {
+      parts.push(offerMineHtml(order, mine));
+      if (mine.note) parts.push(stepRowsHtml([['الملاحظة', esc(String(mine.note))]], 'step-list-boxed'));
+    }
+    if (!mine || mine.status === 'withdrawn') {
+      parts.push(`<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`);
+    }
+    if (String(order.status) === 'open') {
+      parts.push(offerFormHtml(order, mine && (mine.status === 'pending' || mine.status === 'rejected') ? mine : null));
+    }
+    if (!parts.length) return '<p class="muted">لسه ما بعتّش عرض على الطلب ده.</p>';
+    return `<div class="tech-detail-offer">${parts.join('')}</div>`;
+  }
+  if (i === 2) {
+    if (!['accepted', 'in_progress', 'done'].includes(String(order.status))) {
+      return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
+    }
+    const actions = techActionButtons(order);
+    return `<p class="step-panel-title is-lifted">التنفيذ</p>
+      ${stepRowsHtml([['الحالة', statusBadge(order.status)]], 'step-list-boxed')}
+      ${actions.length ? `<div class="card-actions">${actions.join('')}</div>` : ''}`;
+  }
+  // الخانة الرابعة: المبلغ المتفق عليه + سجل الطلب + تقييم العميل
+  if (String(order.status) !== 'done') {
+    return `<p class="muted">الطلب لسه ما اتقفلش.</p>${timelineHtml(order, true)}`;
+  }
   const agreed = techMyOffers[order.id] || techOffers[order.id];
-  if (agreed && agreed.price !== undefined && agreed.price !== null) {
-    rows.push(['المبلغ المتفق عليه', `${esc(fmtPrice(agreed.price))} جنيه`]);
-  }
-  const answers = order.answers || {};
-  // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
-  orderedAnswerEntries(answers).forEach(([key, value]) => {
-    // v479 — «صورة» مش خانة نصية
-    // v480 — خانات الاسم والموبايل بتاعة الخدمة مش بتتعرض (الاسم والرقم بقوا سطرين ثابتين فوق)
-    if (!value || key === 'photo' || isContactAnswer(key)) return;
-    rows.push([FIELD_LABELS[key] || key, esc(String(value))]);
-  });
-  if (order.lat && order.lng) {
-    rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
-  }
-  if (addr.head) rows.push(['العنوان', esc(addr.head)]);
-  if (addr.rest) rows.push(['تفاصيل العنوان', esc(addr.rest)]);
-  if (order.time_from || order.time_to) {
-    const tail = ''; // v422 — اتشال «(اليوم اللي بعده)» من صف الوقت
-    rows.push(['الوقت', `من ${esc(timeText(order.time_from))} إلى ${esc(timeText(order.time_to))}${tail}`]);
-  }
-  // v481 — آخر سطر في الجدول: الوقت اللي فات من إنشاء الطلب
-  const since = sinceArabicText(order.created_at);
-  if (since) rows.push(['اتعمل', esc(since)]);
-  // v468 — تقييم العميل بقى أول حاجة في الكارت، وقيم العميل بعده
-  const rateBox = String(order.status) === 'done' ? techRateBoxHtml(order) : '';
-  return `
-  <article class="card">
-    <div class="card-head">
-      <strong>${esc(orderTitle(order))}</strong>
-      ${statusBadge(order.status)}
-    </div>
-    ${rateBox}
-    ${stepRowsHtml(rows, 'step-list-boxed')}
-    ${detailPhotosHtml(order)}
-    ${timelineHtml(order, true)}
-    ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
-  </article>`;
+  const money = (agreed && agreed.price !== undefined && agreed.price !== null)
+    ? stepRowsHtml([['المبلغ المتفق عليه', `${esc(fmtPrice(agreed.price))} جنيه`]], 'step-list-boxed')
+    : '';
+  return `${money}${timelineHtml(order, true)}${techRateBoxHtml(order)}`;
+}
+
+function techJobDetailHtml(order, customer, step) {
+  const hasOffer = !!(techMyOffers[order.id] || techOffers[order.id]);
+  const active = Number.isInteger(step) ? step : techOrderStep(order, hasOffer);
+  return techDetailShellHtml(order, active, techDetailSectionHtml(order, customer, active));
 }
 
 // v466 — «طلبات جديدة»: محافظة الفني + آخر 48 ساعة + 20 طلب في المرة + «شوف المزيد»
@@ -7872,17 +7926,17 @@ document.addEventListener('keydown', (event) => {
     openOrderDetail(card.dataset.orderOpen);
     return;
   }
-  // كارت الطلب عند الفني بقى زرار كامل زي «طلباتي».
-  // v521 — أي نقطة في شريط الخطوات بتفتح صفحة التفاصيل الكاملة زي الكارت بالحرف
-  const techStep = event.target.closest('[data-tech-step]');
-  if (techStep) {
-    const card = techStep.closest('[data-open-toggle]');
+  // v522 — النقطة زرار كمان بالكيبورد: بتفتح قسمها
+  const techStepKey = event.target.closest('[data-open-toggle] [data-tech-step]');
+  if (techStepKey) {
+    const card = techStepKey.closest('[data-open-toggle]');
     if (card) {
       event.preventDefault();
-      openTechOrderDetail(card.dataset.openToggle);
+      openTechOrderDetail(card.dataset.openToggle, Number(techStepKey.dataset.techStep));
       return;
     }
   }
+  // كارت الطلب عند الفني بقى زرار كامل زي «طلباتي».
   const techCard = event.target.closest('[data-open-toggle][role="button"], [data-tech-job-open][role="button"]');
   if (techCard) {
     event.preventDefault();
