@@ -390,7 +390,7 @@ function restoreNav(state) {
       showView('customer-view');
       showHomePart('order');
     } else {
-      if (name === 'orders') ordersFilter = '';
+      if (name === 'orders') ordersFilter = 'ordered';
       showView('customer-view');
       showHomePart(name);
     }
@@ -1363,7 +1363,8 @@ function openOrderDetail(id, step) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-const STEP_LABELS = ['تم الطلب', 'وصل عرض', 'جاري التنفيذ', 'تم الإصلاح'];
+// v540 — اسم خطوة العميل بقى «جار التنفيذ» زي اسم الخانة بالحرف
+const STEP_LABELS = ['تم الطلب', 'وصل عرض', 'جار التنفيذ', 'تم الإصلاح'];
 
 // رقم الطلب الحقيقي من orders.order_no، ولو لسه null بنرجع لترتيب القايمة
 function orderNumberValue(order, fallback) {
@@ -2757,17 +2758,49 @@ function ensureCountsRow(id, anchor, className) {
   return box;
 }
 
+// v537 — خانات «طلباتي» عند العميل بنفس شكل ومقاس خانات الفني:
+// «تم الطلب / وصل عرض / جاري التنفيذ / تم الإصلاح» + صف «الكل» فوقهم.
+// المرحلة بتتاخد من نفس دالة الكارت (orderStep) عشان كل طلب يبقى في خانة واحدة بس.
+// v538/v539 — أسماء خانات العميل: «طلباتي» و«عروض»
+const CUST_COUNT_COLS = [
+  { key: 'ordered', label: 'طلباتي' },
+  { key: 'offer', label: 'عروض' },
+  { key: 'active', label: 'جار التنفيذ' },
+  { key: 'done', label: 'تم الإصلاح' },
+];
+
+// الافتراضي «تم الطلب»
+function custFilterKey() {
+  return ordersFilter || 'ordered';
+}
+
+function custStageOf(order) {
+  if (orderStatusKey(order) === 'cancelled') return 'cancelled';
+  const offers = offerCountsCache[String((order && order.id) || '')] || 0;
+  const step = orderStep(order, offers);
+  const col = CUST_COUNT_COLS[step];
+  return col ? col.key : 'ordered';
+}
+
+function custStageMatch(order, key) {
+  if (!key || key === 'all') return true;
+  if (key === 'cancelled') return orderStatusKey(order) === 'cancelled';
+  return custStageOf(order) === key;
+}
+
 function paintCustOrderCounts(data) {
-  const box = ensureCountsRow('cust-orders-counts', '#orders-view .flow-head');
+  const box = ensureCountsRow('cust-orders-counts', '#orders-view .tech-orders-head', 'tech-count-cells');
   if (!box) return;
   const rows = data || [];
-  const count = (key) => rows.filter((o) => matchesOrdersFilter(o, key)).length;
-  const cols = [
-    { label: 'بانتظار التنفيذ', n: count('open') },
-    { label: 'قيد التنفيذ', n: count('active') },
-    { label: 'تم التنفيذ', n: count('done') },
-  ];
-  box.innerHTML = cols.map((c) => `<span class="tech-count" role="listitem" aria-label="${esc(c.label)}: ${c.n}"><span class="tech-count-label">${esc(c.label)}</span><span class="count-pill">${c.n}</span></span>`).join('');
+  const count = (key) => rows.filter((o) => custStageMatch(o, key)).length;
+  const active = custFilterKey();
+  const allOn = active === 'all';
+  const allRow = `<button class="tech-order-row tech-count-cell tech-count-all${allOn ? ' is-on' : ''}" type="button" data-cust-count="all" aria-pressed="${allOn ? 'true' : 'false'}" aria-label="الكل: ${rows.length}"><span class="tech-count-label">الكل</span><span class="count-pill">${rows.length}</span></button>`;
+  box.innerHTML = allRow + CUST_COUNT_COLS.map((c) => {
+    const on = active === c.key;
+    const n = count(c.key);
+    return `<button class="tech-order-row tech-count-cell${on ? ' is-on' : ''}" type="button" data-cust-count="${c.key}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(c.label)}: ${n}"><span class="tech-count-label">${esc(c.label)}</span><span class="count-pill">${n}</span></button>`;
+  }).join('');
 }
 
 function paintCustomerOrders(data) {
@@ -2776,7 +2809,8 @@ function paintCustomerOrders(data) {
   paintCustOrderCounts(data);
   const box = $('#customer-orders');
   if (!box) return;
-  const shown = ordersFilter ? data.filter((o) => matchesOrdersFilter(o, ordersFilter)) : data;
+  // v537 — القايمة بتعرض الخانة المختارة بس (و«الكل» بتعرض كل حاجة)
+  const shown = data.filter((o) => custStageMatch(o, custFilterKey()));
   // v290: رقم الطلب — ترتيب ثابت من الأقدم للأحدث، أول طلب #1
   const byAge = data.slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const numbers = new Map(byAge.map((o, i) => [o.id, orderNumberValue(o, i + 1)]));
@@ -2788,7 +2822,7 @@ function paintCustomerOrders(data) {
   const pageRows = columnRows.slice((page - 1) * ORDERS_PAGE_SIZE, page * ORDERS_PAGE_SIZE);
   box.innerHTML = shown.length
     ? pageRows.map((order) => customerCard(order, customerOrderNames, numbers.get(order.id), offerCountsCache[order.id])).join('') + pagerHtml('cust-orders', page, pages, columnRows.length, 'طلب')
-    : (ordersFilter ? '<div class="empty">مفيش طلبات في القسم ده.</div>' : '');
+    : (data.length ? '<div class="empty">مفيش طلبات في الحالة دي.</div>' : '');
   // نقط العروض الجديدة على الكروت والخانات
   newOfferOrderIds = computeNewOffers(offerLatestCache);
   paintOfferDots();
@@ -2796,7 +2830,16 @@ function paintCustomerOrders(data) {
   startNewOfferWatch();
 }
 
+let custOrdersLoading = false;
+
+// v537 — الضغط على أي خانة بيعمل تحديث من السيرفر؛ الحارس ده بيمنع طلبات متكررة لو دوس بسرعة
 async function loadCustomerOrders() {
+  if (custOrdersLoading) return;
+  custOrdersLoading = true;
+  try { await loadCustomerOrdersInner(); } finally { custOrdersLoading = false; }
+}
+
+async function loadCustomerOrdersInner() {
   const box = $('#customer-orders');
   if (!box) return;
   // القايمة المحفوظة بتترسم فورًا، والتحديث بيحصل بعدها من غير ما الشاشة تستنى.
@@ -2824,6 +2867,7 @@ async function loadCustomerOrders() {
     box.innerHTML = '';
     // v484 — فشل التحميل ميصفرّش العدادات: بنعدّ من آخر قايمة معروفة
     updateDashCounts(customerOrders || []);
+    paintCustOrderCounts(customerOrders || []);
     toast(mapError(error), 'error');
     return;
   }
@@ -2866,7 +2910,7 @@ async function loadTechRatingsToCustomer(orders) {
 }
 
 let customerOrderNames = {};
-let ordersFilter = '';
+let ordersFilter = 'ordered';
 
 // v484 — حالة الطلب بتتنضّف قبل المقارنة (مسافات/حروف كبيرة) عشان أي قيمة غريبة
 // متخليش العدادات تطلع صفر والطلب ظاهر في القايمة.
@@ -8043,11 +8087,23 @@ function wireEvents() {
 
   document.querySelectorAll('[data-dash-orders]').forEach((row) => {
     row.addEventListener('click', () => {
-      ordersFilter = row.dataset.dashOrders || '';
+      ordersFilter = row.dataset.dashOrders || 'ordered';
       customerOrdersPage = 1;
       showHomePart('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+  });
+
+  // v537 — الضغط على خانة (أو «الكل») في «طلباتي»: فرز فوري من المحفوظ، وبعده تحديث من السيرفر
+  document.addEventListener('click', (ev) => {
+    const cell = ev.target && ev.target.closest ? ev.target.closest('[data-cust-count]') : null;
+    if (!cell) return;
+    const key = cell.getAttribute('data-cust-count');
+    if (!key || key === custFilterKey()) return;
+    ordersFilter = key;
+    customerOrdersPage = 1;
+    paintCustomerOrders(customerOrders);
+    loadCustomerOrders().catch(() => {});
   });
 
   document.querySelectorAll('[data-cust-tab]').forEach((row) => {
@@ -8061,7 +8117,7 @@ function wireEvents() {
 
   const ordersAll = $('#orders-all');
   if (ordersAll) ordersAll.addEventListener('click', () => {
-    ordersFilter = '';
+    ordersFilter = 'all';
     customerOrdersPage = 1;
     showHomePart('orders');
   });
@@ -8457,7 +8513,7 @@ document.addEventListener('keydown', (event) => {
         return Math.min(Math.max(1, next), pages);
       };
       if (key === 'cust-orders') {
-        const shown = ordersFilter ? (customerOrders || []).filter((o) => matchesOrdersFilter(o, ordersFilter)) : (customerOrders || []);
+        const shown = (customerOrders || []).filter((o) => custStageMatch(o, custFilterKey()));
         const pages = Math.max(1, Math.ceil(Math.min(shown.length, ORDERS_COLUMN_MAX) / ORDERS_PAGE_SIZE));
         customerOrdersPage = step(customerOrdersPage, pages);
         paintCustomerOrders(customerOrders);
