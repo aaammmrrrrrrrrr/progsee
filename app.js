@@ -390,7 +390,7 @@ function restoreNav(state) {
       showView('customer-view');
       showHomePart('order');
     } else {
-      if (name === 'orders') ordersFilter = 'ordered';
+      if (name === 'orders') ordersFilter = 'all';
       showView('customer-view');
       showHomePart(name);
     }
@@ -962,7 +962,10 @@ document.addEventListener('keydown', (event) => {
 async function loadProfileNames(ids) {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return {};
-  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id, avatar_path').in('id', unique);
+  let { data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id, avatar_path, is_verified').in('id', unique);
+  if (error) {
+    ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id, avatar_path').in('id', unique));
+  }
   if (error) {
     ({ data, error } = await supabase.from('profiles').select('id, full_name, phone, governorate_id, area_id').in('id', unique));
   }
@@ -1097,6 +1100,35 @@ async function loadMyRatings(orders) {
   myRatings = Object.fromEntries((data || []).map((r) => [r.order_id, r]));
 }
 
+// v547 — التقييمين (العميل قيّم الفني + الفني قيّم العميل) من دالة واحدة في الداتابيز،
+// مربوطة بالطلب وبتتفتح للطرفين بس، عشان كل طرف يشوف تقييم التاني.
+let ratingsPair = {};
+const ratingsPairTried = new Set();
+
+async function loadRatingsPair(orderIds, opts) {
+  const force = !!(opts && opts.force);
+  const ids = [...new Set((orderIds || []).filter(Boolean).map(String))];
+  const need = ids.filter((id) => force || !ratingsPairTried.has(id));
+  if (!need.length) return;
+  need.forEach((id) => ratingsPairTried.add(id));
+  for (const id of need) {
+    const { data, error } = await supabase.rpc('order_ratings_pair', { p_order_id: id });
+    if (error) {
+      if (isMissingRatingRpc(error)) return; // الدالة لسه مش متشغّلة — بنكمل بالقراءة القديمة
+      continue;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) continue;
+    ratingsPair[id] = {
+      order_no: row.order_no,
+      tech_stars: row.tech_stars,
+      tech_note: row.tech_note,
+      cust_stars: row.cust_stars,
+      cust_note: row.cust_note,
+    };
+  }
+}
+
 async function rateOrder(orderId, stars, note, button) {
   const order = (customerOrders || []).find((o) => o.id === orderId);
   if (!order || !order.technician_id) return;
@@ -1160,6 +1192,7 @@ function markTechRated(id) {
 async function loadTechRatedOrders(ids) {
   techRatedOrders = new Set((ids || []).filter(techRatedLocally));
   if (!ids || !ids.length) return;
+  await loadRatingsPair(ids, { force: true }).catch(() => {});
   let { data, error } = await supabase
     .from('order_customer_ratings')
     .select('order_id, stars, note')
@@ -1261,6 +1294,7 @@ async function saveCustomerRating(order, stars, note) {
     return false;
   }
   myRatings[order.id] = { order_id: order.id, stars, note: text };
+  ratingsPair[order.id] = { ...(ratingsPair[order.id] || {}), tech_stars: stars, tech_note: text || null };
   return true;
 }
 
@@ -1302,6 +1336,7 @@ async function saveTechRating(order, stars, note) {
     return false;
   }
   markTechRated(order.id);
+  ratingsPair[order.id] = { ...(ratingsPair[order.id] || {}), cust_stars: stars, cust_note: note || null };
   return true;
 }
 
@@ -1479,6 +1514,8 @@ function stepRowsHtml(rows, extraClass) {
     if (r[3] === 'counts-tiles') return `<li class="step-counts-row">${r[1]}</li>`;
     if (r[3] === 'rating-line') return `<li class="step-rating-line"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     if (r[3] === 'order-log') return `<li class="step-log-row"><b>${esc(r[0])}</b>${r[1]}</li>`;
+    // v549 — كارت المبلغ المتفق عليه: نفس الشكل عند الفني والعميل، أعرض وأطول شوية
+    if (r[3] === 'money') return `<li class="step-money-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     if (r[3] === 'block') return `<li class="step-block-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
     // v526 — صف الملاحظة: بيكبر مع النص بدل ما يتقص في سطر
     if (r[3] === 'note') return `<li class="step-note-row"><b>${esc(r[0])}</b><span>${r[1]}</span></li>`;
@@ -1539,7 +1576,7 @@ async function techDetailRows(techId, options) {
   const specs = Array.isArray(t.specialties) ? [...new Set(t.specialties.map((key) =>
     CATEGORIES.find(({ id }) => id === key)?.label || knownSpecialties.get(key)).filter(Boolean))] : [];
   // Use only pre-authorized aggregates supplied for this technician.
-  const nameInner = `<span class="step-tech-name">${esc(techCardName(t))}${techAvatarHtml(t, 'is-sm')}</span>`;
+  const nameInner = `<span class="step-tech-name">${esc(techCardName(t))}${verifiedBadgeHtml(t && t.is_verified)}${techAvatarHtml(t, 'is-sm')}</span>`;
   const nameHtml = opts.linkName
     ? `<button class="step-tech-open" type="button" data-tech-open="${esc(techId)}">${nameInner}</button>`
     : nameInner;
@@ -1632,6 +1669,7 @@ async function stepPanelRows(order, i) {
           id: o.id,
           techId: o.technician_id,
           avatarPath: t ? t.avatar_path : '',
+          verified: !!(t && t.is_verified),
           name: techCardName(t),
           area: techAreaLabel(t),
           price: o.price,
@@ -1684,6 +1722,7 @@ async function stepPanelRows(order, i) {
         id: o.id,
         techId: o.technician_id,
         avatarPath: t ? t.avatar_path : '',
+        verified: !!(t && t.is_verified),
         name: techCardName(t),
         area: techAreaLabel(t),
         price: o.price,
@@ -1703,17 +1742,19 @@ async function stepPanelRows(order, i) {
     techRatingsLoaded.add(order.id);
     await loadTechRatingsToCustomer([order]);
   }
+  await loadRatingsPair([order.id], { force: true });
   if (!chosenOfferLoaded.has(order.id)) {
     chosenOfferLoaded.add(order.id);
     await loadChosenOffer(order.id);
   }
-  const mine = myRatings[order.id];
-  const theirs = techRatingsForCustomer[order.id];
+  const pair = ratingsPair[order.id] || {};
+  const mine = pair.tech_stars ? { stars: pair.tech_stars, note: pair.tech_note } : myRatings[order.id];
+  const theirs = pair.cust_stars ? { stars: pair.cust_stars, note: pair.cust_note } : techRatingsForCustomer[order.id];
   const deal = chosenOfferCache[order.id] || {};
   const dealNote = String(deal.note || '').trim();
   const hasPrice = deal.price !== null && deal.price !== undefined && deal.price !== '';
   const rows = [];
-  if (hasPrice) rows.push(['المبلغ المتفق عليه', `${esc(fmtPrice(deal.price))} ج.م`, '', 'block']);
+  if (hasPrice) rows.push(['المبلغ المتفق عليه', `${esc(fmtPrice(deal.price))} ج.م`, '', 'money']);
   if (dealNote) rows.push(['الملاحظة', `<p class="step-rate-note step-deal-note">${esc(dealNote)}</p>`, '', 'block']);
   rows.push(
     ['سجل الطلب', orderLogHtml(order), '', 'order-log'],
@@ -1869,6 +1910,13 @@ function orderLogRows(order) {
   return buildOrderLogRows(order, 'customer');
 }
 
+// v549 — سجل الطلب بنفس شكل كارت العميل بالظبط (عنوان في شريط + كل خطوة في صندوق)
+function orderLogHtmlTech(order) {
+  const rows = buildOrderLogRows(order, 'tech');
+  if (!rows.length) return '<span class="step-rate-empty">مفيش سجل متاح.</span>';
+  return `<ul class="step-log">${rows.map((row) => `<li><b>${esc(row.label)}</b><time>${esc(fmtDate(row.when))}</time></li>`).join('')}</ul>`;
+}
+
 function orderLogHtml(order) {
   const rows = orderLogRows(order);
   if (!rows.length) return '<span class="step-rate-empty">مفيش سجل متاح.</span>';
@@ -1934,7 +1982,7 @@ const OFFER_CALENDAR_ICON = `<svg class="oc-visit-icon" viewBox="0 0 24 24" aria
 function offerWhoHtml(o) {
   const inner = `${avatarCoinHtml(o.avatarPath, '', o.name)}
         <span class="oc-who">
-          <span class="oc-name">${esc(o.name)}</span>
+          <span class="oc-name">${esc(o.name)}${verifiedBadgeHtml(o.verified)}</span>
           ${o.area ? `<span class="oc-area">${esc(o.area)}</span>` : ''}
         </span>`;
   if (!o.techId) return `<span class="oc-who-btn is-static">${inner}</span>`;
@@ -2124,7 +2172,7 @@ function customerOrderDetailRows(order) {
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
   if (technician) {
-    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}`]);
+    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}`]);
   }
   return rows;
 }
@@ -2434,7 +2482,8 @@ async function loadOfferTechs(ids) {
     return error ? null : (data || []);
   };
   // الأعمدة الجديدة لسه مش متضافة: بننزل درجة درجة بدل ما الصفحة تقف
-  let rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path');
+  let rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path, is_verified');
+  if (!rows) rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path');
   let columnError = !rows;
   if (!rows) rows = await attempt('id, full_name, phone, specialties, governorate_id, area_id');
   if (!rows) rows = await attempt('id, full_name, phone, specialties');
@@ -2448,7 +2497,8 @@ async function loadOfferTechs(ids) {
   // محاولة تانية بعد لحظة — بس لما الاستعلام نفسه ما رجعش حاجة، مش لما صف واحد ناقص.
   if (!(rows || []).length) {
     await new Promise((resolve) => setTimeout(resolve, 900));
-    const again = (await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path'))
+    const again = (await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path, is_verified'))
+      || (await attempt('id, full_name, phone, specialties, governorate_id, area_id, avatar_path'))
       || (await attempt('id, full_name, phone, avatar_path'))
       || (await attempt('id, full_name, phone'));
     (again || []).forEach((row) => {
@@ -2499,6 +2549,12 @@ async function loadOfferTechs(ids) {
 function techCardName(t) {
   const name = t && typeof t.full_name === 'string' ? t.full_name.trim() : '';
   return name || 'فني';
+}
+
+// v546 — العلامة الزرقا «فني معتمد»: دايرة زرقا بعلامة صح، بتتحط جنب اسم الفني
+function verifiedBadgeHtml(on) {
+  if (!on) return '';
+  return `<span class="verified-badge" title="فني معتمد" aria-label="فني معتمد"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.6 4.4 4.4L19 7.4"/></svg></span>`;
 }
 
 // v293: العميل بيتصل بالفني، والطلب بيتقفل عليه في نفس اللحظة
@@ -2771,7 +2827,7 @@ const CUST_COUNT_COLS = [
 
 // الافتراضي «تم الطلب»
 function custFilterKey() {
-  return ordersFilter || 'ordered';
+  return ordersFilter || 'all';
 }
 
 function custStageOf(order) {
@@ -2910,7 +2966,8 @@ async function loadTechRatingsToCustomer(orders) {
 }
 
 let customerOrderNames = {};
-let ordersFilter = 'ordered';
+// v543 — «طلباتي» بتفتح على «الكل»
+let ordersFilter = 'all';
 
 // v484 — حالة الطلب بتتنضّف قبل المقارنة (مسافات/حروف كبيرة) عشان أي قيمة غريبة
 // متخليش العدادات تطلع صفر والطلب ظاهر في القايمة.
@@ -3406,7 +3463,10 @@ function fillAccount() {
     if (el) el.textContent = value || '—';
   };
   const name = (profile.full_name || '').trim();
-  put('account-name', name);
+  // v546 — العلامة الزرقا جنب اسم الفني في حسابه
+  const nameEl = $('#account-name');
+  if (nameEl) nameEl.innerHTML = `${esc(name || '—')}${currentMode() === 'technician' ? verifiedBadgeHtml(profile.is_verified) : ''}`;
+  else put('account-name', name);
   put('account-phone', profile.phone);
   const techMode = currentMode() === 'technician';
   put('account-kind', profile.is_admin ? 'مدير' : (techMode ? 'فني' : 'عميل'));
@@ -5691,9 +5751,26 @@ function techDetailSectionHtml(order, customer, i) {
   }
   const agreed = techMyOffers[order.id] || techOffers[order.id];
   const money = (agreed && agreed.price !== undefined && agreed.price !== null)
-    ? stepRowsHtml([['المبلغ المتفق عليه', `${esc(fmtPrice(agreed.price))} جنيه`]], 'step-list-boxed')
+    ? stepRowsHtml([['المبلغ المتفق عليه', `${esc(fmtPrice(agreed.price))} جنيه`, '', 'money']], 'step-list-boxed')
     : '';
-  return `${money}${timelineHtml(order, true, 'tech')}${techRateBoxHtml(order)}`;
+  // v549 — الملاحظة تحت المبلغ، بنفس شكل شاشة العميل بالظبط
+  const dealNote = String((agreed && agreed.note) || '').trim();
+  const noteCard = dealNote
+    ? stepRowsHtml([['الملاحظة', `<p class="step-rate-note step-deal-note">${esc(dealNote)}</p>`, '', 'block']], 'step-list-boxed')
+    : '';
+  // v548 — التقييمين بنفس الشكل بالظبط: نفس الكارت ونفس الحدود ونفس ترتيب النجوم والملاحظة
+  const pair = ratingsPair[order.id] || {};
+  const myRate = pair.cust_stars ? { stars: pair.cust_stars, note: pair.cust_note } : techMyRatings[order.id];
+  const theirRate = pair.tech_stars ? { stars: pair.tech_stars, note: pair.tech_note } : null;
+  const rated = techRatedOrders.has(order.id) || !!myRate;
+  const rateRows = [];
+  if (rated) rateRows.push(['تقييمك للعميل', myRate ? ratingWithNoteHtml(myRate) : '<span class="step-rate-empty">تم التقييم.</span>', '', 'rating-line']);
+  rateRows.push(['تقييم العميل ليك', theirRate ? ratingWithNoteHtml(theirRate) : '<span class="step-rate-empty">العميل لسه ما قيّمكش.</span>', '', 'rating-line']);
+  const logRows = buildOrderLogRows(order, 'tech');
+  const log = logRows.length
+    ? stepRowsHtml([['سجل الطلب', orderLogHtmlTech(order), '', 'order-log']], 'step-list-boxed')
+    : '';
+  return `${money}${noteCard}${log}${stepRowsHtml(rateRows, 'step-list-boxed')}${rated ? '' : techRateBoxHtml(order)}`;
 }
 
 function techJobDetailHtml(order, customer, step) {
@@ -5865,7 +5942,8 @@ async function loadOpenOrdersInner() {
 }
 
 // v533 — الخانة المختارة عند الفني (الافتراضي: جديدة)
-let techCountFilter = 'open';
+// v543 — الشاشة بتفتح على «الكل»
+let techCountFilter = 'all';
 let techCountsData = [];
 
 // v535 — مرحلة الطلب على كارت الفني: طلب جديد / ابعت عرض / جاري التنفيذ / تم الإصلاح
@@ -6495,6 +6573,13 @@ async function runAction(action, id, button) {
   }
   toast(ACTION_SUCCESS[action] || 'تمام.');
   applyOrderLocally(id, ACTION_STATUS[action] || 'open');
+  // v547 — بعد «خلصت» شيت تقييم العميل بيفتح على طول: إجباري وميقفلش غير بالإرسال
+  if (action === 'finish') {
+    const order = techOrderById(id) || { id };
+    if (!techRatedOrders.has(String(order.id))) {
+      openRatingSheet('technician', { ...order, id: order.id, status: 'done' });
+    }
+  }
   // تحديث واحد في الخلفية بدل إعادة تحميل قايمتين كاملتين في وش المستخدم.
   refreshCurrentView();
 }
@@ -6950,27 +7035,13 @@ async function fetchNotifBucket(client, audience) {
   }
 }
 
-// v267: الجلسة الحالية الأول (زي الأول بالظبط)، وبعدها نضيف جلسة الوضع التاني لو موجودة
+// v545: الجرس بيعرض إشعارات الحساب اللي داخل بيه بس — الفني لوحده والعميل لوحده
 async function loadNotifications() {
   if (!profile) return;
   const primaryAud = currentMode() === 'technician' ? 'tech' : 'cust';
   const primary = await fetchNotifBucket(supabase, primaryAud);
-  let rows = primary.rows;
-  let ok = primary.ok;
-  const otherClient = primaryAud === 'tech' ? clientCustomer : clientTech;
-  if (otherClient && otherClient !== supabase) {
-    const extra = await fetchNotifBucket(otherClient, primaryAud === 'tech' ? 'cust' : 'tech');
-    ok = ok || extra.ok;
-    const seen = new Set(rows.map((row) => row.id));
-    extra.rows.forEach((row) => {
-      if (seen.has(row.id)) return;
-      seen.add(row.id);
-      rows.push(row);
-    });
-  }
-  rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-  notifications = rows;
-  notifError = !ok;
+  notifications = primary.rows;
+  notifError = !primary.ok;
   renderNotifs();
   renderAllNotifs();
 }
@@ -7692,7 +7763,8 @@ function writeCachedProfile(data) {
 function paintHeader() {
   document.body.classList.toggle('has-profile', !!profile);
   if (!profile) return;
-  $('#user-name').textContent = profile.full_name || '';
+  // v546 — العلامة الزرقا جنب اسم الفني في حسابه
+  $('#user-name').innerHTML = `${esc(profile.full_name || '')}${currentMode() === 'technician' ? verifiedBadgeHtml(profile.is_verified) : ''}`;
   $('#user-role').textContent = profile.is_admin ? 'مدير' : (currentMode() === 'technician' ? 'فني' : 'عميل');
 
 }
@@ -8088,7 +8160,7 @@ function wireEvents() {
 
   document.querySelectorAll('[data-dash-orders]').forEach((row) => {
     row.addEventListener('click', () => {
-      ordersFilter = row.dataset.dashOrders || 'ordered';
+      ordersFilter = row.dataset.dashOrders || 'all';
       customerOrdersPage = 1;
       showHomePart('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -8476,6 +8548,12 @@ document.addEventListener('keydown', (event) => {
       return;
     }
 
+    const verifiedToggle = event.target.closest('[data-verified-toggle]');
+    if (verifiedToggle) {
+      adminToggleVerified(verifiedToggle.dataset.verifiedToggle);
+      return;
+    }
+
     const areaToggle = event.target.closest('[data-area-toggle]');
     if (areaToggle) {
       adminToggleArea(areaToggle.dataset.areaToggle);
@@ -8814,6 +8892,7 @@ function adminItems(section) {
     return rows.map((t) => ({
       id: t.id,
       title: t.full_name || 'بدون اسم',
+      verified: !!t.is_verified,
       sub: [`${t.done} خلصها`, t.rating !== null ? `★ ${t.rating.toFixed(1)} (${t.ratingCount})` : 'مفيش تقييم'].join(' · '),
       locked: String(t.id) === adminSelfId(),
     }));
@@ -8844,7 +8923,7 @@ function adminRowHtml(section, item) {
   if (item.locked) {
     return `<button class="admin-item is-locked" type="button" disabled aria-disabled="true">
       <span class="admin-item-main">
-        <strong>${esc(item.title)}</strong>
+        <strong>${esc(item.title)}${verifiedBadgeHtml(item.verified)}</strong>
         ${item.sub ? `<small>${esc(item.sub)}</small>` : ''}
         <small class="admin-lock-note">حسابك — مش بيتحذف</small>
       </span>
@@ -8854,7 +8933,7 @@ function adminRowHtml(section, item) {
   return `<button class="admin-item${on ? ' is-picked' : ''}" data-admin-item="${esc(section)}|${esc(item.id)}" type="button">
     ${adminSel.mode ? '<span class="admin-check" aria-hidden="true"></span>' : ''}
     <span class="admin-item-main">
-      <strong>${esc(item.title)}</strong>
+      <strong>${esc(item.title)}${verifiedBadgeHtml(item.verified)}</strong>
       ${item.sub ? `<small>${esc(item.sub)}</small>` : ''}
     </span>
   </button>`;
@@ -8946,8 +9025,12 @@ function adminDetailBody(section, id) {
       <li><b>التقييم:</b> ${t.rating !== null ? `★ ${t.rating.toFixed(1)} (${t.ratingCount})` : 'مفيش تقييم'}</li>
       <li><b>تم التنفيذ:</b> ${t.done}</li>
       <li><b>شغال عليها:</b> ${t.active}</li>
+      <li><b>فني معتمد:</b> ${t.is_verified ? 'أيوه' : 'لأ'}</li>
       <li><b>مسجل من:</b> ${esc(fmtDate(t.created_at))}</li>
-    </ul></article>`;
+    </ul>
+    <div class="card-actions">
+      <button class="area-toggle ${t.is_verified ? 'is-open' : 'is-closed'}" data-verified-toggle="${esc(t.id)}" type="button">${t.is_verified ? 'شيل العلامة الزرقا' : 'فعّل العلامة الزرقا'}</button>
+    </div></article>`;
   }
   if (section === 'areas') {
     const a = adminAreas.find((x) => String(x.id) === key);
@@ -9362,8 +9445,11 @@ async function loadAdminTechnicians() {
   list.innerHTML = '<p class="muted center">بيتحمّل...</p>';
 
   // صور الفنيين في قايمة الأدمن (مع رجوع تلقائي لو العمود لسه مش متضاف)
-  let profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at,avatar_path').eq('role', 'technician').limit(500);
-  if (profilesRes.error && /avatar_path/.test(String(profilesRes.error.message || ''))) {
+  let profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at,avatar_path,is_verified').eq('role', 'technician').limit(500);
+  if (profilesRes.error && /avatar_path|is_verified/.test(String(profilesRes.error.message || ''))) {
+    profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at,avatar_path').eq('role', 'technician').limit(500);
+  }
+  if (profilesRes.error && /avatar_path|is_verified/.test(String(profilesRes.error.message || ''))) {
     profilesRes = await supabase.from('profiles').select('id,full_name,phone,specialties,created_at').eq('role', 'technician').limit(500);
   }
   const [ordersRes, statsRes] = await Promise.all([
@@ -9507,6 +9593,23 @@ function renderAdminAreas() {
   adminRenderList('areas');
 }
 
+// v546 — الأدمن بيفعّل/يشيل العلامة الزرقا من الفني (بتمر على دالة في الداتابيز)
+async function adminToggleVerified(id) {
+  const t = adminTechRows.find((x) => String(x.id) === String(id));
+  if (!t) return;
+  const next = !t.is_verified;
+  const { error } = await supabase.rpc('admin_set_verified', { p_id: t.id, p_verified: next });
+  if (error) {
+    toast(mapError(error), 'error');
+    return;
+  }
+  t.is_verified = next;
+  techProfileCache.delete(String(t.id));
+  renderAdminTechnicians();
+  if (adminDetailSection === 'technicians') adminOpenDetail('technicians', t.id);
+  toast(next ? 'اتفعلت العلامة الزرقا.' : 'اتشالت العلامة الزرقا.');
+}
+
 async function adminToggleArea(id) {
   const area = adminAreas.find((a) => String(a.id) === String(id));
   if (!area) return;
@@ -9638,7 +9741,7 @@ function adminOrderDetailRows(order) {
   rows.push(['العميل', customer
     ? `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`
     : esc(order.customer_name || '—')]);
-  rows.push(['الفني', tech ? esc(tech.full_name) : 'لسه متعينش']);
+  rows.push(['الفني', tech ? `${esc(tech.full_name)}${verifiedBadgeHtml(tech.is_verified)}` : 'لسه متعينش']);
   rows.push(['الطلب', `${esc(String(order.id).slice(0, 8))} — ${esc(fmtDate(order.created_at))}`]);
   return rows;
 }

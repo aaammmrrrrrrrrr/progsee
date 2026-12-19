@@ -5829,3 +5829,75 @@ html.dark #tech-orders-menu .tech-tab { color: #8496b2; }
 html.dark #tech-orders-menu .tech-tab.is-open { color: #7cc4ff; }
 #tech-orders-menu .tech-tab:active { transform: translateY(1px); }
 #tech-orders-menu .tech-tab.has-new .new-dot { top: .05rem; left: .25rem; }
+
+
+/* v546 — العلامة الزرقا «فني معتمد» جنب اسم الفني */
+.verified-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 .3rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  vertical-align: middle;
+  flex: 0 0 auto;
+}
+.verified-badge svg { width: 10px; height: 10px; display: block; }
+html.dark .verified-badge { background: #2f7bff; }
+
+/* v549 — كارت «المبلغ المتفق عليه» أعرض وأطول شوية، ونفس الشكل عند الفني والعميل */
+.step-list li.step-money-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  min-height: 66px;
+  padding: .85rem .95rem;
+}
+.step-list li.step-money-row > b { font-size: .84rem; }
+.step-list li.step-money-row > span {
+  font-size: 1.12rem;
+  font-weight: 900;
+  color: var(--accent);
+  white-space: nowrap;
+}
+html.dark .step-list li.step-money-row > span { color: #8ec5ff; }
+
+/* v549 — «سجل الطلب» متبروز: عنوان في شريط واضح وكل خطوة في صندوق صغير (نفس الشكل عند الطرفين) */
+.step-list li.step-log-row { gap: .55rem; padding: .6rem .7rem .75rem; }
+.step-list li.step-log-row > b {
+  display: block;
+  padding: .4rem .65rem;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #eef4ff 0%, #dde8fb 100%);
+  border: 1px solid rgba(4, 24, 64, .14);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(9, 30, 66, .07);
+  color: #22314b;
+  font-size: .84rem;
+  font-weight: 800;
+  text-align: start;
+}
+html.dark .step-list li.step-log-row > b {
+  background: linear-gradient(180deg, #35507a 0%, #263a5b 100%);
+  border-color: rgba(150, 190, 255, .3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 2px 4px rgba(0, 0, 0, .3);
+  color: #eaf2ff;
+}
+.step-log { gap: .34rem; }
+.step-log li {
+  padding: .38rem .45rem;
+  gap: .3rem;
+  font-size: .76rem;
+  border-radius: 11px;
+  border: 1px solid rgba(4, 24, 64, .1);
+  background: rgba(255, 255, 255, .72);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(9, 30, 66, .06);
+}
+html.dark .step-log li {
+  border-color: rgba(150, 190, 255, .18);
+  background: rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
