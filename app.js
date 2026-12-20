@@ -2867,6 +2867,8 @@ function paintCustOrderCounts(data) {
 }
 
 function paintCustomerOrders(data) {
+  // v559: الطلب الملغي بيختفي من قايمة العميل (بيفضل في الداتابيز ولوحة الإدارة شايفاه)
+  data = (data || []).filter((o) => String(o && o.status) !== 'cancelled');
   // v484 — العدادات بتتحدث قبل أي رسم، حتى لو صندوق القايمة مش موجود في الشاشة
   updateDashCounts(data);
   paintCustOrderCounts(data);
@@ -5746,7 +5748,8 @@ function techDetailSectionHtml(order, customer, i) {
   }
   if (i === 2) {
     if (!['accepted', 'in_progress', 'done'].includes(String(order.status))) {
-      return '<p class="muted">لسه ما اتحددش فني على الطلب ده.</p>';
+      // v557: عند الفني النص بيخص عرضه هو، مش الطلب
+      return '<p class="muted">لسه العميل ما وافقش على عرضك</p>';
     }
     const actions = techActionButtons(order);
     return `<p class="step-panel-title is-lifted">التنفيذ</p>
@@ -6121,7 +6124,7 @@ async function loadMyOffers() {
   myOffersCache = offers.map((offer) => {
     const order = ordersById.get(offer.order_id) || null;
     return { offer, order, state: offerStateFor(offer, order) };
-  });
+  }).filter((row) => !(row.order && String(row.order.status) === 'cancelled')); // v559: عرض على طلب ملغي مبيظهرش
   await loadTechCustomerProfiles(myOffersCache.map((row) => row.order && row.order.customer_id));
   paintMyOffers(myOffersCache);
 }
@@ -6570,11 +6573,45 @@ function applyOrderLocally(id, status, extra) {
   if (techDetailOrderId === key) renderTechOrderDetail();
 }
 
+// v559: الطلب الملغي بيتمسح من الداتابيز، فبنشيله من الكاش المحلي كمان
+function removeOrderLocally(id) {
+  const key = String(id);
+  customerOrders = (customerOrders || []).filter((o) => String(o.id) !== key);
+  techActiveOrdersCache = (techActiveOrdersCache || []).filter((o) => String(o.id) !== key);
+  techDoneOrdersCache = (techDoneOrdersCache || []).filter((o) => String(o.id) !== key);
+  techOpenOrdersCache = (techOpenOrdersCache || []).filter((o) => String(o.id) !== key);
+  if (profile && profile.role === 'technician') {
+    paintOpenOrders(techOpenOrdersCache);
+    paintMyJobs(techActiveOrdersCache, techDoneOrdersCache);
+  } else {
+    paintCustomerOrders(customerOrders);
+  }
+}
+
 async function runAction(action, id, button) {
-  if (action === 'cancel' && !(await appConfirm('متأكد إنك عايز تلغي الطلب؟'))) return;
+  // v559: الإلغاء بقى مسح نهائي، فالتأكيد بيقول كده
+  if (action === 'cancel' && !(await appConfirm('متأكد إنك عايز تلغي الطلب؟ الطلب هيتمسح خالص ومش هيرجع.'))) return;
   // v556: الاعتذار مش إلغاء — بنسأل بنفس المعنى الجديد
   if (action === 'apologize' && !(await appConfirm('متأكد إنك عايز تعتذر عن الطلب؟ الطلب هيرجع مفتوح للفنيين تاني.'))) return;
   button.disabled = true;
+  // v559: إلغاء العميل = مسح الطلب وكل اللي متعلق بيه من الداتابيز
+  if (action === 'cancel') {
+    const { error } = await supabase.rpc('customer_delete_order', { p_order_id: id });
+    if (error) {
+      const raw = String((error && error.message) || '');
+      if (raw.includes('offer_already_accepted')) toast('الطلب عليه عرض مقبول، مش هينفع يتمسح.', 'error');
+      else if (raw.includes('order_not_open')) toast('الطلب اتقبل من فني، مش هينفع يتمسح.', 'error');
+      else if (raw.includes('not_your_order')) toast('الطلب ده مش بتاعك.', 'error');
+      else toast(mapError(error), 'error');
+      button.disabled = false;
+      return;
+    }
+    toast('الطلب اتمسح.');
+    removeOrderLocally(id);
+    showHomePart('orders');
+    refreshCurrentView();
+    return;
+  }
   const { error } = action === 'apologize'
     ? await supabase.rpc('tech_apologize', { p_order_id: id })
     : await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
@@ -6594,6 +6631,8 @@ async function runAction(action, id, button) {
   }
   toast(ACTION_SUCCESS[action] || 'تمام.');
   applyOrderLocally(id, ACTION_STATUS[action] || 'open');
+  // v559: بعد الإلغاء الطلب بقى مش في القايمة، فبنقفل شاشة التفاصيل ونرجع للطلبات
+  if (action === 'cancel') showHomePart('orders');
   // v547 — بعد «خلصت» شيت تقييم العميل بيفتح على طول: إجباري وميقفلش غير بالإرسال
   if (action === 'finish') {
     const order = techOrderById(id) || { id };
