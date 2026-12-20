@@ -4788,6 +4788,64 @@ html.dark .new-dot {
 .tech-offer-who.is-static { cursor: default; }
 .tech-offer-name { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .95rem; }
 
+/* v573 — رقم التليفون: الرقم أزرق جوه صندوق صغير مدوّر، وجنبه أيقونة واتس */
+.phone-chip { display: inline-flex; align-items: center; gap: .4rem; vertical-align: middle; }
+.phone-num {
+  display: inline-flex;
+  align-items: center;
+  padding: .1rem .5rem;
+  border: 1px solid #16a34a;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #4ade80 0%, #25d366 45%, #16a34a 100%);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-shadow: 0 1px 1px rgba(4, 60, 28, .45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -2px 0 rgba(0, 0, 0, .18),
+    0 3px 6px -2px rgba(16, 130, 62, .55);
+}
+html.dark .phone-num {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .4),
+    inset 0 -2px 0 rgba(0, 40, 18, .5),
+    0 3px 8px -2px rgba(0, 0, 0, .6);
+}
+.phone-num:active { opacity: .85; transform: translateY(1px); }
+/* اللون الأزرق والأيقونة بيفضلوا زي ما هما جوه صفوف البيانات (اللي بتلوّن اللينكات بلون النص) */
+.step-list li .phone-chip .phone-num,
+.step-list.step-list-boxed li .phone-chip .phone-num { color: #fff; text-decoration: none; }
+.step-list li .phone-chip .phone-wa,
+.step-list.step-list-boxed li .phone-chip .phone-wa { color: #fff; }
+.phone-wa {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #16a34a;
+  background: linear-gradient(180deg, #4ade80 0%, #25d366 45%, #16a34a 100%);
+  color: #fff;
+  text-decoration: none;
+  flex: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -2px 0 rgba(0, 0, 0, .18),
+    0 3px 6px -2px rgba(16, 130, 62, .55);
+}
+html.dark .phone-wa {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .4),
+    inset 0 -2px 0 rgba(0, 40, 18, .5),
+    0 3px 8px -2px rgba(0, 0, 0, .6);
+}
+.phone-wa:active { opacity: .85; transform: translateY(1px); }
+.phone-wa-icon { width: 15px; height: 15px; display: block; }
+
 /* v526 — أحجام ومساحات أريح في خانة تفاصيل الطلب عند الفني (نفس الشكل والألوان والترتيب) */
 #tech-step-panel { padding: 14px; gap: 1rem; }
 #tech-step-panel .tech-detail-offer { gap: 1rem; }

@@ -759,6 +759,27 @@ function avatarCoinHtml(path, extraClass, name, icon) {
   return `<span class="${cls}">${icon || OFFER_TOOLS_ICON}${img}</span>`;
 }
 
+// v573 — رقم التليفون في التطبيق كله: الرقم أزرق جوه صندوق صغير مدوّر،
+// والضغط عليه بيفتح الاتصال، وجنبه أيقونة واتس بتفتح واتساب على نفس الرقم.
+const WA_ICON = `<svg class="phone-wa-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.9 5-1.3A9.8 9.8 0 1 0 12 2.2zm0 1.9a7.9 7.9 0 1 1-4 14.7l-.4-.2-2.8.7.8-2.7-.2-.4A7.9 7.9 0 0 1 12 4.1zm-3.2 4c-.2 0-.5.1-.7.4-.3.3-.9.9-.9 2s.9 2.3 1 2.5c.1.2 1.7 2.7 4.2 3.7 2 .8 2.5.7 2.9.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.3-.2-.6-.3l-2-1c-.3-.1-.5-.1-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.1-1.1-.4-2.1-1.3-.8-.7-1.3-1.6-1.4-1.9-.1-.3 0-.4.1-.6l.6-.7c.2-.2.2-.4.1-.6l-.8-1.9c-.2-.4-.4-.5-.6-.5z"/></svg>`;
+
+function waNumber(phone) {
+  let digits = String(phone || '').replace(/[^\d]/g, '');
+  // أرقام مصرية محلية 01xxxxxxxxx → 201xxxxxxxxx
+  if (/^0\d{10}$/.test(digits)) digits = '20' + digits.slice(1);
+  return digits;
+}
+
+function phoneChipHtml(phone) {
+  const num = String(phone || '').trim();
+  if (!num) return '';
+  const wa = waNumber(num);
+  const waLink = wa
+    ? `<a class="phone-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" aria-label="واتساب ${esc(num)}">${WA_ICON}</a>`
+    : '';
+  return `<span class="phone-chip"><a class="phone-num" href="tel:${esc(num)}" dir="ltr">${esc(num)}</a>${waLink}</span>`;
+}
+
 function techAvatarHtml(t, extraClass) {
   return avatarCoinHtml(t ? t.avatar_path : '', extraClass, t ? techCardName(t) : '');
 }
@@ -1594,7 +1615,7 @@ async function techDetailRows(techId, options) {
     if (t.phone && !opts.hidePhone) {
       rows.push(['رقم الفون', opts.callablePhone === false
         ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
-        : `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+        : phoneChipHtml(t.phone)]);
     }
     rows.push(['نوع الحساب', 'فني']);
     if (specs.length) rows.push(['التخصص', esc(specs.join(' · '))]);
@@ -1610,7 +1631,7 @@ async function techDetailRows(techId, options) {
   if (t.phone && !opts.hidePhone) {
     rows.push(['الجوال', opts.callablePhone === false
       ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
-      : `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>`]);
+      : phoneChipHtml(t.phone)]);
   }
   if (coverage) rows.push(['منطقة العمل', esc(coverage)]);
   if (specs.length) rows.push(['تخصص الفني', esc(specs.join(' · '))]);
@@ -2275,7 +2296,7 @@ function customerOrderDetailRows(order) {
   const custName = order.customer_name || (profile && profile.full_name) || 'عميل';
   const custPhone = (profile && profile.phone) || '';
   rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
+  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone) : '—']);
   // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
   orderedAnswerEntries(order.answers)
     .filter(([k, v]) => v && k !== 'photo' && !isContactAnswer(k))
@@ -2292,7 +2313,7 @@ function customerOrderDetailRows(order) {
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
   if (technician) {
-    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — <a href="tel:${esc(technician.phone)}">${esc(technician.phone)}</a>` : ''}`]);
+    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — ${phoneChipHtml(technician.phone)}` : ''}`]);
   }
   return rows;
 }
@@ -5342,13 +5363,17 @@ function techOfferCardHtml(order, mine) {
         : (mine.status === 'withdrawn' ? 'عرضك مسحوب' : 'مستني العميل يختار')));
   const canEdit = (mine.status === 'pending' || rejected) && !mine.pendingSync;
   // v528 — مكان صورة الفني واسمه بقى صورة العميل واسمه (من غير رقم تليفون)
+  // v572 — الصورة والاسم بيفتحوا صفحة العميل بالضغط، زي المربع اللي قبل إرسال العرض
   const cust = customerDisplay(order);
+  const custId = order.customer_id ? String(order.customer_id) : '';
+  const custFace = `${avatarCoinHtml(cust.avatarPath, '', cust.name, CUSTOMER_PERSON_ICON)}
+          <span class="oc-who"><span class="oc-name">${esc(cust.name)}</span></span>`;
+  const whoBlock = custId
+    ? `<button class="oc-who-btn" type="button" data-cust-profile="${esc(custId)}">${custFace}</button>`
+    : `<span class="oc-who-btn is-static">${custFace}</span>`;
   return `<div class="step-offer${rejected ? ' is-rejected' : ''}">
       <div class="oc-head">
-        <span class="oc-who-btn is-static">
-          ${avatarCoinHtml(cust.avatarPath, '', cust.name, CUSTOMER_PERSON_ICON)}
-          <span class="oc-who"><span class="oc-name">${esc(cust.name)}</span></span>
-        </span>
+        ${whoBlock}
         <span class="oc-price">${esc(fmtPrice(mine.price))} ج.م</span>
       </div>
       <p class="oc-state">${esc(state)}</p>
@@ -5820,7 +5845,7 @@ function techOrderRows(order, customer) {
   const orderNo = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
   rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
   rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? `<a href="tel:${esc(custPhone)}">${esc(custPhone)}</a>` : '—']);
+  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone) : '—']);
   const answers = order.answers || {};
   orderedAnswerEntries(answers).forEach(([key, value]) => {
     if (!value || key === 'photo' || isContactAnswer(key)) return;
@@ -9385,7 +9410,7 @@ function adminDetailBody(section, id) {
     if (!c) return '<div class="empty">العميل مش موجود.</div>';
     return `<article class="card"><ul class="meta">
       <li><b>الاسم:</b> ${esc(c.full_name || 'بدون اسم')}</li>
-      <li><b>الهاتف:</b> ${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : 'مفيش رقم'}</li>
+      <li><b>الهاتف:</b> ${c.phone ? phoneChipHtml(c.phone) : 'مفيش رقم'}</li>
       <li><b>عدد الطلبات:</b> ${c.total}</li>
       <li><b>خلص منهم:</b> ${c.done}</li>
       <li><b>مسجل من:</b> ${esc(fmtDate(c.created_at))}</li>
@@ -9397,7 +9422,7 @@ function adminDetailBody(section, id) {
     if (!t) return '<div class="empty">الفني مش موجود.</div>';
     return `<article class="card"><ul class="meta">
       <li><b>الاسم:</b> ${esc(t.full_name || 'بدون اسم')}</li>
-      <li><b>الهاتف:</b> ${t.phone ? `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : 'مفيش رقم'}</li>
+      <li><b>الهاتف:</b> ${t.phone ? phoneChipHtml(t.phone) : 'مفيش رقم'}</li>
       <li><b>التخصصات:</b> ${(t.specialties || []).length ? esc(t.specialties.join('، ')) : 'مفيش'}</li>
       <li><b>التقييم:</b> ${t.rating !== null ? `★ ${t.rating.toFixed(1)} (${t.ratingCount})` : 'مفيش تقييم'}</li>
       <li><b>تم التنفيذ:</b> ${t.done}</li>
@@ -10116,7 +10141,7 @@ function adminOrderDetailRows(order) {
     rows.push(['اللوكيشن', `<a class="tech-map-link" href="https://maps.google.com/?q=${esc(order.lat)},${esc(order.lng)}" target="_blank" rel="noopener">افتح على الخريطة ↗</a>`]);
   }
   rows.push(['العميل', customer
-    ? `${esc(customer.full_name)}${customer.phone ? ` — <a href="tel:${esc(customer.phone)}">${esc(customer.phone)}</a>` : ''}`
+    ? `${esc(customer.full_name)}${customer.phone ? ` — ${phoneChipHtml(customer.phone)}` : ''}`
     : esc(order.customer_name || '—')]);
   rows.push(['الفني', tech ? `${esc(tech.full_name)}${verifiedBadgeHtml(tech.is_verified)}` : 'لسه متعينش']);
   rows.push(['الطلب', `${esc(String(order.id).slice(0, 8))} — ${esc(fmtDate(order.created_at))}`]);
