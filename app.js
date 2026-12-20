@@ -5714,7 +5714,8 @@ function techActionButtons(order) {
     buttons.push(`<button class="btn btn-primary btn-sm" data-action="finish" data-id="${esc(order.id)}" type="button">خلصت</button>`);
   }
   if (order.status === 'accepted') {
-    buttons.push(`<button class="btn btn-ghost btn-sm" data-action="cancel" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
+    // v556: اعتذار الفني مش إلغاء — الطلب بيرجع مفتوح للفنيين تاني
+    buttons.push(`<button class="btn btn-ghost btn-sm" data-action="apologize" data-id="${esc(order.id)}" type="button">اعتذر عن الطلب</button>`);
   }
   return buttons;
 }
@@ -6571,11 +6572,24 @@ function applyOrderLocally(id, status, extra) {
 
 async function runAction(action, id, button) {
   if (action === 'cancel' && !(await appConfirm('متأكد إنك عايز تلغي الطلب؟'))) return;
+  // v556: الاعتذار مش إلغاء — بنسأل بنفس المعنى الجديد
+  if (action === 'apologize' && !(await appConfirm('متأكد إنك عايز تعتذر عن الطلب؟ الطلب هيرجع مفتوح للفنيين تاني.'))) return;
   button.disabled = true;
-  const { error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
+  const { error } = action === 'apologize'
+    ? await supabase.rpc('tech_apologize', { p_order_id: id })
+    : await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
   if (error) {
-    toast(mapError(error), 'error');
+    const rawMsg = String((error && error.message) || '');
+    if (action === 'apologize' && rawMsg.includes('order_not_active')) toast('الطلب مش في حالة تسمح بالاعتذار.', 'error');
+    else if (action === 'apologize' && rawMsg.includes('not_your_order')) toast('الطلب ده مش بتاعك.', 'error');
+    else toast(mapError(error), 'error');
     button.disabled = false;
+    return;
+  }
+  if (action === 'apologize') {
+    toast('اتعذرت عن الطلب. الطلب رجع مفتوح للفنيين.');
+    applyOrderLocally(id, 'open', { technician_id: null, accepted_at: null, started_at: null });
+    refreshCurrentView();
     return;
   }
   toast(ACTION_SUCCESS[action] || 'تمام.');
@@ -8700,7 +8714,7 @@ document.addEventListener('keydown', (event) => {
       refreshCurrentView();
       return;
     }
-    if (['accept', 'start', 'finish', 'cancel'].includes(action)) {
+    if (['accept', 'start', 'finish', 'cancel', 'apologize'].includes(action)) {
       runAction(action, button.dataset.id, button);
     }
   });
