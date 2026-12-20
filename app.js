@@ -5690,6 +5690,8 @@ function renderTechOrderDetail() {
       }).catch(() => {});
     }
   }
+  // v582 — كارت بيانات العميل في «جاري التنفيذ»: بنجهّز صفوفه قبل الرسم وبنعيد الرسم لما توصل
+  if (order && ['accepted', 'in_progress'].includes(String(order.status))) ensureTechCustCard(order, techCustomerNames[order.customer_id]);
   const html = order
     ? techJobDetailHtml(order, techCustomerNames[order.customer_id], techDetailStep)
     : '<div class="empty">الطلب مش متاح دلوقتي.</div>';
@@ -5880,6 +5882,62 @@ function techActionButtons(order) {
   return buttons;
 }
 
+// v582 — كارت «بيانات العميل» في «جاري التنفيذ» عند الفني: الاسم والصورة، رقم الفون
+// بالصندوق الأخضر وأيقونة الواتس، العنوان، تقييم العميل، و3 مربعات (تم الإلغاء / قيد التنفيذ / تم التنفيذ).
+// نفس عناصر صفحة «بيانات العميل» اللي الفني بيفتحها من الاسم.
+const techCustCardCache = {};
+let techCustCardPending = '';
+
+async function techCustCardRows(order, customer) {
+  const custId = order && order.customer_id ? String(order.customer_id) : '';
+  const p = (custId && (techCustomerProfiles[custId] || techCustomerNames[custId])) || customer || {};
+  const name = String(p.full_name || (order && order.customer_name) || '').trim() || 'عميل';
+  const phone = String(p.phone || '').trim();
+  const rows = [];
+  const nameInner = `<span class="step-tech-name">${esc(name)}${avatarCoinHtml(p.avatar_path || '', 'is-sm', name, CUSTOMER_PERSON_ICON)}</span>`;
+  rows.push(['الاسم', custId
+    ? `<button class="tech-offer-who" type="button" data-cust-profile="${esc(custId)}">${nameInner}</button>`
+    : nameInner]);
+  if (phone) rows.push(['رقم الفون', phoneChipHtml(phone)]);
+  // v583 — العنوان في الكارت: محافظة / حي بس (نفس تقسيمة شاشة تفاصيل الطلب)، من غير شارع ولا تفاصيل
+  const address = addressParts(order && order.address).head;
+  if (address) rows.push(['العنوان', esc(address)]);
+  if (custId) {
+    const ratingCounts = await loadCustomerRatingCounts(custId).catch(() => null);
+    const ratingRow = ratingCounts
+      ? `<div class="step-star-chip is-plain">${ratingBreakdownHtml(ratingCounts)}</div>`
+      : await customerRatingRowHtml(custId).catch(() => '');
+    if (ratingRow) rows.push(['التقييم', ratingRow, '', 'rating-chip']);
+    const tiles = cardCountTilesHtml(await loadCustomerJobCounts(custId));
+    if (tiles) rows.push(['', tiles, '', 'counts-tiles']);
+  }
+  return rows;
+}
+
+function techCustCardHtml(order, customer) {
+  if (!order) return '';
+  const rows = techCustCardCache[String(order.id)];
+  if (!rows || !rows.length) return '';
+  return `<p class="step-panel-title is-lifted">بيانات العميل</p>${stepRowsHtml(rows, 'step-list-boxed')}`;
+}
+
+function ensureTechCustCard(order, customer) {
+  if (!order) return;
+  const key = String(order.id);
+  if (techCustCardCache[key] || techCustCardPending === key) return;
+  techCustCardPending = key;
+  const custId = order.customer_id ? String(order.customer_id) : '';
+  const ready = custId ? loadTechCustomerProfiles([custId]).catch(() => {}) : Promise.resolve();
+  ready
+    .then(() => techCustCardRows(order, techCustomerNames[custId]))
+    .then((rows) => { techCustCardCache[key] = Array.isArray(rows) ? rows : []; })
+    .catch(() => { techCustCardCache[key] = []; })
+    .then(() => {
+      if (techCustCardPending === key) techCustCardPending = '';
+      if (techDetailOrderId && String(techDetailOrderId) === key) renderTechOrderDetail();
+    });
+}
+
 // v523 — محتوى خانة واحدة بس، ولو مفيش محتوى رسالة فاضية بنفس أسلوب شاشة العميل
 function techDetailSectionHtml(order, customer, i) {
   if (i === 0) {
@@ -5921,8 +5979,10 @@ function techDetailSectionHtml(order, customer, i) {
       // v557: عند الفني النص بيخص عرضه هو، مش الطلب
       return '<p class="muted">لسه العميل ما وافقش على عرضك</p>';
     }
+    // v582 — «جاري التنفيذ»: كارت بيانات العميل فوق خانة التنفيذ
+    const custCard = ['accepted', 'in_progress'].includes(String(order.status)) ? techCustCardHtml(order, customer) : '';
     const actions = techActionButtons(order);
-    return `<p class="step-panel-title is-lifted">التنفيذ</p>
+    return `${custCard}<p class="step-panel-title is-lifted">التنفيذ</p>
       ${stepRowsHtml([['الحالة', statusBadge(order.status)]], 'step-list-boxed')}
       ${actions.length ? `<div class="card-actions">${actions.join('')}</div>` : ''}`;
   }
