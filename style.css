@@ -546,6 +546,38 @@ code {
 .lg-active { color: #b45309; }
 .lg-done { color: #1560c9; }
 
+.chart-box {
+  position: relative;
+  touch-action: pan-y;
+}
+.chart-cursor line { stroke: #1560c9; stroke-width: 1.5; stroke-dasharray: 4 3; opacity: .8; }
+.chart-cursor circle { stroke: #fff; stroke-width: 1.5; }
+.chart-cursor.is-off { display: none; }
+.chart-tip {
+  position: absolute;
+  top: 2px;
+  padding: .3rem .45rem;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line, #e5e7eb);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .16);
+  font-size: .62rem;
+  line-height: 1.45;
+  direction: rtl;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+.chart-tip.is-off { display: none; }
+.chart-tip-date { font-weight: 700; color: #1560c9; margin-bottom: .15rem; }
+.chart-tip-row { display: flex; align-items: center; gap: .22rem; color: #374151; }
+.chart-tip-row i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.chart-tip-row b { font-weight: 700; }
+html.dark .chart-tip { background: #0b1220; border-color: #1e293b; }
+html.dark .chart-tip-date { color: #6aa8ff; }
+html.dark .chart-tip-row { color: #cbd5e1; }
+html.dark .chart-cursor circle { stroke: #0b1220; }
+
 .chart-box svg {
   width: 100%;
   height: 140px;
@@ -4738,6 +4770,24 @@ html.dark .new-dot {
 #tech-step-panel .tech-rate-box { margin: 0; }
 #tech-step-panel .step-panel-title { margin: 0 0 .5rem; }
 
+/* v568 — مربع «ابعت عرض»: اسم الفني فوق، والزرار تحت جوه نفس المربع */
+.tech-offer-cta { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; min-height: 232px; }
+.tech-offer-cta.is-open { min-height: 0; }
+.tech-offer-cta .card-actions { margin-top: 0; }
+.tech-offer-who {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.tech-offer-who.is-static { cursor: default; }
+.tech-offer-name { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .95rem; }
+
 /* v526 — أحجام ومساحات أريح في خانة تفاصيل الطلب عند الفني (نفس الشكل والألوان والترتيب) */
 #tech-step-panel { padding: 14px; gap: 1rem; }
 #tech-step-panel .tech-detail-offer { gap: 1rem; }
@@ -5468,6 +5518,16 @@ html.dark .admin-item {
 .admin-item-main strong { font-size: .92rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-item-main small { font-size: .74rem; font-weight: 600; color: #5b6072; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.dark .admin-item-main small { color: #a9bcd8; }
+/* v564 — كارت الطلب في قايمة طلبات المدير: سطرين، يمين وشمال على نفس المستوى، وخط عادي */
+.admin-item-order { align-items: stretch; padding: .58rem .8rem; }
+.admin-order-body { display: grid; gap: .18rem; width: 100%; min-width: 0; }
+.admin-order-row { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; min-width: 0; }
+.admin-order-right { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; font-weight: 400; color: var(--text); }
+.admin-order-left { flex: none; white-space: nowrap; text-align: left; font-size: .84rem; font-weight: 400; color: var(--text); }
+.admin-order-left-group { flex: none; display: flex; align-items: baseline; gap: .4rem; }
+.admin-order-no { font-size: .84rem; font-weight: 400; color: #1560c9; white-space: nowrap; }
+html.dark .admin-order-no { color: #7fb4ff; }
+
 .admin-check {
   flex: none;
   width: 20px;

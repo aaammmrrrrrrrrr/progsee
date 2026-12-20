@@ -373,7 +373,11 @@ function restoreNav(state) {
       showView('admin-view');
     } else if (name.indexOf('techorder:') === 0) {
       showView('technician-view');
-      openTechOrderDetail(name.slice(10));
+      const backId = name.slice(10);
+      // v568 — لو راجعين من صفحة بيانات العميل، نرجّع نفس الخانة اللي كان واقف عليها
+      const backStep = (custProfileReturnStep >= 0 && String(techDetailOrderId) === String(backId)) ? custProfileReturnStep : undefined;
+      openTechOrderDetail(backId, backStep);
+      custProfileReturnStep = -1;
     } else if (name === 'tech' || name.indexOf('tech:') === 0) {
       showView('technician-view');
       if (name.indexOf('tech:') === 0) applyTechTab(name.slice(5)); else showTechMenu();
@@ -385,6 +389,10 @@ function restoreNav(state) {
       techProfileId = name.slice(11);
       showView('customer-view');
       showHomePart('techprofile');
+    } else if (name.indexOf('custprofile:') === 0) {
+      custProfileId = name.slice(12);
+      showView('customer-view');
+      showHomePart('custprofile');
     } else if (name.indexOf('order:') === 0) {
       detailOrderId = name.slice(6);
       showView('customer-view');
@@ -1800,8 +1808,8 @@ const ORDER_LOG_LABELS = {
 // v529 — سجل الطلب: أربع خطوات بكلمات ثابتة، وكل سطر من بيانات حقيقية موجودة بس.
 const ORDER_LOG_STEPS = {
   order: 'تم الطلب',
-  offer: 'بعت عرض',
-  accept: 'العميل وافق',
+  offer: 'تم العرض',
+  accept: 'تم الموافقه',
   done: 'تم الإصلاح',
   cancel: 'تم الإلغاء',
 };
@@ -1995,6 +2003,13 @@ let techProfileId = '';
 function openTechProfile(techId) {
   if (!techId) return;
   techProfileId = techId;
+  // v568 — صفحة بيانات الفني جوه شاشة العميل، فلو اللي فاتح فني بنقفل صفحة تفاصيل
+  // الطلب بتاعته ونروح للشاشة اللي فيها الصفحة، و«رجوع» بترجع لتفاصيل الطلب زي ما كانت.
+  if (isTechMode()) {
+    const techDetail = document.getElementById('tech-order-detail-view');
+    if (techDetail) techDetail.classList.add('hidden');
+    showView('customer-view');
+  }
   showHomePart('techprofile');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -2011,6 +2026,70 @@ async function renderTechProfile() {
   box.innerHTML = rows.length
     ? `<div class="card tech-profile-card">${stepRowsHtml(rows, 'step-list-boxed')}</div>`
     : '<div class="empty">بيانات الفني مش متاحة دلوقتي.</div>';
+}
+
+// v568 — صفحة بيانات العميل عند الفني: الاسم والتقييم و3 مربعات (اللي لغاه / اللي نفذه / اللي معلق)
+let custProfileId = '';
+let custProfileReturnStep = -1;
+
+function openCustProfile(custId) {
+  if (!custId) return;
+  custProfileId = String(custId);
+  // نفتكر الفني كان واقف على أنهي خانة عشان «رجوع» ترجّعه لنفس المكان
+  custProfileReturnStep = Number.isInteger(techDetailStep) && techDetailStep >= 0 ? techDetailStep : -1;
+  // الصفحة جوه شاشة العميل، فلو اللي فاتح فني بنقفل صفحة تفاصيل الطلب و«رجوع» بترجع لها
+  if (isTechMode()) {
+    const techDetail = document.getElementById('tech-order-detail-view');
+    if (techDetail) techDetail.classList.add('hidden');
+    showView('customer-view');
+  }
+  showHomePart('custprofile');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// نفس مصدر عدادات الفني: دالة بترجّع الأعداد لكل عميل (لغاه / نفذه / معلق)
+async function loadCustomerJobCounts(custId) {
+  if (!custId) return null;
+  try {
+    const { data, error } = await supabase.rpc('customer_job_counts', { p_customer_ids: [String(custId)] });
+    if (error) return null;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return null;
+    const out = {
+      cancelled: Number(row.cancelled_count),
+      in_progress: Number(row.active_count),
+      done: Number(row.done_count),
+    };
+    return CARD_COUNT_STATES.every(({ key }) => Number.isSafeInteger(out[key]) && out[key] >= 0) ? out : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function customerRatingRowHtml(custId) {
+  if (!custId) return '';
+  if (!customerRatingsCache[custId]) await loadCustomerRatings([custId]).catch(() => {});
+  const info = customerRatingsCache[custId];
+  if (!info || info.missing) return '';
+  if (!info.count) return '<span class="cust-rate-new">عميل جديد، لسه متقيّمش</span>';
+  return `<div class="step-star-chip">${mineStarsHtml(Math.round(info.avg))}<span class="cust-rate-count">(${esc(String(info.count))})</span></div>`;
+}
+
+async function renderCustProfile() {
+  const box = $('#cust-profile-body');
+  if (!box) return;
+  if (!custProfileId) { box.innerHTML = '<div class="empty">مفيش عميل محدد.</div>'; return; }
+  box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  await loadTechCustomerProfiles([custProfileId]).catch(() => {});
+  const p = techCustomerProfiles[custProfileId] || {};
+  const name = String(p.full_name || '').trim() || 'عميل';
+  const ratingRow = await customerRatingRowHtml(custProfileId);
+  const tiles = cardCountTilesHtml(await loadCustomerJobCounts(custProfileId));
+  const rows = [['العميل', `<span class="step-tech-name">${esc(name)}${avatarCoinHtml(p.avatar_path || '', 'is-sm', name, CUSTOMER_PERSON_ICON)}</span>`]];
+  if (ratingRow) rows.push(['التقييم', ratingRow, '', 'rating-chip']);
+  if (tiles) rows.push(['', tiles, '', 'counts-tiles']);
+  if (!box.isConnected) return;
+  box.innerHTML = `<div class="card tech-profile-card">${stepRowsHtml(rows, 'step-list-boxed')}</div>`;
 }
 
 function offerListHtml(items) {
@@ -2723,6 +2802,8 @@ function onOfferClick(event) {
   if (jobBtn) { openTechOrderDetail(jobBtn.dataset.techJobOpen); return; }
   const techBtn = event.target.closest('[data-tech-open]');
   if (techBtn) { openTechProfile(techBtn.dataset.techOpen); return; }
+  const custProfileBtn = event.target.closest('[data-cust-profile]');
+  if (custProfileBtn) { openCustProfile(custProfileBtn.dataset.custProfile); return; }
   const callBtn = event.target.closest('[data-offer-call]');
   if (callBtn) { assignFromCall(callBtn.dataset.offerCall); return; }
   const visitOpen = event.target.closest('[data-visit-open]');
@@ -2763,6 +2844,8 @@ function onOfferClick(event) {
     if (form) {
       form.classList.remove('hidden');
       newBtn.classList.add('hidden');
+      const cta = newBtn.closest('.tech-offer-cta');
+      if (cta) cta.classList.add('is-open');
       const priceEl = form.querySelector('[data-offer-price]');
       if (priceEl) priceEl.focus();
     }
@@ -2774,7 +2857,11 @@ function onOfferClick(event) {
     const form = offerFormFor(id);
     if (form) form.classList.add('hidden');
     const trigger = document.querySelector(`[data-offer-new="${id}"], [data-offer-edit="${id}"]`);
-    if (trigger) trigger.classList.remove('hidden');
+    if (trigger) {
+      trigger.classList.remove('hidden');
+      const cta = trigger.closest('.tech-offer-cta');
+      if (cta) cta.classList.remove('is-open');
+    }
     return;
   }
   const saveBtn = event.target.closest('[data-offer-save]');
@@ -3436,6 +3523,10 @@ function showHomePart(part) {
   const techProfileView = $('#tech-profile-view');
   if (techProfileView) techProfileView.classList.toggle('hidden', part !== 'techprofile');
   if (part === 'techprofile') renderTechProfile();
+  // v568 — صفحة بيانات العميل عند الفني
+  const custProfileView = $('#cust-profile-view');
+  if (custProfileView) custProfileView.classList.toggle('hidden', part !== 'custprofile');
+  if (part === 'custprofile') renderCustProfile();
   if (part === 'account') fillAccount();
   if (part === 'notifs') {
     renderAllNotifs();
@@ -3461,6 +3552,7 @@ function showHomePart(part) {
   if (part === 'home') window.scrollTo({ top: 0, behavior: 'smooth' });
   if (part === 'order') pushNav(`order:${detailOrderId}`);
   else if (part === 'techprofile') pushNav(`techprofile:${techProfileId}`);
+  else if (part === 'custprofile') pushNav(`custprofile:${custProfileId}`);
   else pushNav(part === 'orders' && ordersFilter ? `orders:${ordersFilter}` : part);
   syncBackBtn();
 }
@@ -5738,7 +5830,16 @@ function techDetailSectionHtml(order, customer, i) {
     const parts = [];
     if (mine) parts.push(techOfferCardHtml(order, mine));
     if (!mine || mine.status === 'withdrawn') {
-      parts.push(`<div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>`);
+      // v568 — مربع واحد: اسم العميل فوق (بيفتح صفحته بالضغط)، وزرار «ابعت عرض» تحت جواه.
+      const custName = customerDisplay(order).name;
+      const custId = order.customer_id ? String(order.customer_id) : '';
+      const who = custId
+        ? `<button class="tech-offer-who" type="button" data-cust-profile="${esc(custId)}"><span class="tech-offer-name">${esc(custName)}</span></button>`
+        : `<span class="tech-offer-who is-static"><span class="tech-offer-name">${esc(custName)}</span></span>`;
+      parts.push(`<div class="tech-offer-cta">
+        ${who}
+        <div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>
+      </div>`);
     }
     if (String(order.status) === 'open') {
       parts.push(offerFormHtml(order, mine && (mine.status === 'pending' || mine.status === 'rejected') ? mine : null));
@@ -5786,7 +5887,8 @@ function techDetailSectionHtml(order, customer, i) {
 
 function techJobDetailHtml(order, customer, step) {
   const hasOffer = !!(techMyOffers[order.id] || techOffers[order.id]);
-  const active = Number.isInteger(step) ? step : techOrderStep(order, hasOffer);
+  // v568 — -1 معناها «الخانة الحالية»، مش خانة رقم -1
+  const active = (Number.isInteger(step) && step >= 0) ? step : techOrderStep(order, hasOffer);
   return techDetailShellHtml(order, active, techDetailSectionHtml(order, customer, active));
 }
 
@@ -6573,6 +6675,15 @@ function applyOrderLocally(id, status, extra) {
   if (techDetailOrderId === key) renderTechOrderDetail();
 }
 
+// v560: ملفات صور الطلب بتتشال من Storage API (ملف يتيمه مش مشكلة، فالفشل بيتجاهل)
+async function deleteOrderPhotoFiles(paths) {
+  const list = (paths || []).filter(Boolean);
+  if (!list.length) return;
+  try {
+    await supabase.storage.from(PHOTO_BUCKET).remove(list);
+  } catch (e) { /* تجاهل */ }
+}
+
 // v559: الطلب الملغي بيتمسح من الداتابيز، فبنشيله من الكاش المحلي كمان
 function removeOrderLocally(id) {
   const key = String(id);
@@ -6596,7 +6707,11 @@ async function runAction(action, id, button) {
   button.disabled = true;
   // v559: إلغاء العميل = مسح الطلب وكل اللي متعلق بيه من الداتابيز
   if (action === 'cancel') {
-    const { error } = await supabase.rpc('customer_delete_order', { p_order_id: id });
+    // v560: الصور بتتشال من الستوريج الأول، وبعدها النداء بيرجّع أي مسارات فاتت
+    const known = (customerOrders || []).find((o) => String(o.id) === String(id)) || {};
+    const prePaths = (known.order_photos || []).map((p) => (p && p.path) || '').filter(Boolean);
+    await deleteOrderPhotoFiles(prePaths);
+    const { data, error } = await supabase.rpc('customer_delete_order', { p_order_id: id });
     if (error) {
       const raw = String((error && error.message) || '');
       if (raw.includes('offer_already_accepted')) toast('الطلب عليه عرض مقبول، مش هينفع يتمسح.', 'error');
@@ -6606,7 +6721,11 @@ async function runAction(action, id, button) {
       button.disabled = false;
       return;
     }
-    toast('الطلب اتمسح.');
+    const res = (data && typeof data === 'object') ? data : {};
+    const extraPaths = (res.paths || []).filter((p) => p && !prePaths.includes(p));
+    if (extraPaths.length) await deleteOrderPhotoFiles(extraPaths);
+    const warns = Array.isArray(res.warnings) ? res.warnings : [];
+    toast(warns.length ? 'الطلب اتمسح، بس فيه بيانات مامسحتش.' : 'الطلب اتمسح.');
     removeOrderLocally(id);
     showHomePart('orders');
     refreshCurrentView();
@@ -8950,12 +9069,82 @@ function renderAdminChart() {
       ${line('wait', '#ef4444')}
       ${line('active', '#f59e0b')}
       ${line('done', '#00b9cf')}
+      <g class="chart-cursor is-off" aria-hidden="true">
+        <line class="chart-cursor-line" y1="${PAD}" y2="${H - PAD}" vector-effect="non-scaling-stroke" />
+        <circle class="chart-cursor-dot" data-series="wait" r="3.2" fill="#ef4444" />
+        <circle class="chart-cursor-dot" data-series="active" r="3.2" fill="#f59e0b" />
+        <circle class="chart-cursor-dot" data-series="done" r="3.2" fill="#00b9cf" />
+      </g>
     </svg>
+    <div class="chart-tip is-off" id="chart-tip"></div>
     <div class="chart-x">
       <span>${esc(buckets[0].label)}</span>
       <span>${esc(buckets[Math.floor((n - 1) / 2)].label)}</span>
       <span>${esc(buckets[n - 1].label)}</span>
     </div>`;
+  adminChartState = { buckets, W, H, PAD, xs: buckets.map((_, i) => x(i)), y };
+  bindChartScrub();
+}
+
+// v562 — مؤشر على الشارت: لما يلمس أو يسحب صباعه (أو يحرك الماوس) يظهر خط رأسي
+// عند أقرب نقطة، وفوقه التاريخ وأرقام النقطة (بانتظار / قيد / تم)، ويختفي لما يشيل إيده.
+let adminChartState = null;
+let adminChartBound = false;
+
+function chartTipHtml(b) {
+  return `<div class="chart-tip-date">${esc(b.label)}</div>
+    <div class="chart-tip-row"><i style="background:#ef4444"></i> بانتظار التنفيذ <b>${b.wait}</b></div>
+    <div class="chart-tip-row"><i style="background:#f59e0b"></i> قيد التنفيذ <b>${b.active}</b></div>
+    <div class="chart-tip-row"><i style="background:#00b9cf"></i> تم التنفيذ <b>${b.done}</b></div>`;
+}
+
+function chartScrubHide() {
+  const box = $('#admin-chart');
+  if (!box) return;
+  const g = box.querySelector('.chart-cursor');
+  const tip = box.querySelector('.chart-tip');
+  if (g) g.classList.add('is-off');
+  if (tip) tip.classList.add('is-off');
+}
+
+function chartScrubAt(clientX) {
+  const box = $('#admin-chart');
+  const st = adminChartState;
+  if (!box || !st) return;
+  const rect = box.getBoundingClientRect();
+  if (!rect.width) return;
+  const vbX = ((clientX - rect.left) / rect.width) * st.W;
+  let best = 0;
+  let bestD = Infinity;
+  st.xs.forEach((v, i) => { const d = Math.abs(v - vbX); if (d < bestD) { bestD = d; best = i; } });
+  const b = st.buckets[best];
+  const cx = st.xs[best];
+  const g = box.querySelector('.chart-cursor');
+  const tip = box.querySelector('.chart-tip');
+  if (!g || !tip) return;
+  g.classList.remove('is-off');
+  const vline = g.querySelector('.chart-cursor-line');
+  if (vline) { vline.setAttribute('x1', cx.toFixed(1)); vline.setAttribute('x2', cx.toFixed(1)); }
+  g.querySelectorAll('.chart-cursor-dot').forEach((dot) => {
+    dot.setAttribute('cx', cx.toFixed(1));
+    dot.setAttribute('cy', st.y(b[dot.dataset.series]).toFixed(1));
+  });
+  tip.innerHTML = chartTipHtml(b);
+  tip.classList.remove('is-off');
+  const tipW = tip.offsetWidth;
+  const left = Math.min(Math.max((cx / st.W) * rect.width - tipW / 2, 2), Math.max(2, rect.width - tipW - 2));
+  tip.style.left = `${left.toFixed(0)}px`;
+}
+
+function bindChartScrub() {
+  const box = $('#admin-chart');
+  if (!box || adminChartBound) return;
+  adminChartBound = true;
+  box.addEventListener('pointerdown', (e) => { chartScrubAt(e.clientX); });
+  box.addEventListener('pointermove', (e) => { chartScrubAt(e.clientX); });
+  box.addEventListener('pointerup', chartScrubHide);
+  box.addEventListener('pointercancel', chartScrubHide);
+  box.addEventListener('pointerleave', chartScrubHide);
 }
 
 let adminCustRows = [];
@@ -8987,9 +9176,14 @@ function adminItems(section) {
       .filter((o) => adminOrderMatches(o, adminOrderNames))
       .map((o) => ({
         id: o.id,
-        title: orderTitle(o) || 'طلب',
-        sub: [o.order_no ? `#${o.order_no}` : '', (adminOrderNames[o.customer_id] || {}).full_name || o.customer_name || '', STATUS_LABELS[o.status] || '']
-          .filter(Boolean).join(' · '),
+        kind: 'order',
+        // v566 — كارت الطلب في قايمة المدير: سطرين. الأول: اسم العميل يمين، والتخصص شمال،
+        // ورقم الطلب على أقصى الشمال جنب التخصص. التاني: المحافظة والحي يمين، والحالة شمال.
+        no: o.order_no ? `(${o.order_no})` : '',
+        name: (adminOrderNames[o.customer_id] || {}).full_name || o.customer_name || 'عميل',
+        place: addressParts(o.address).head,
+        spec: orderTitle(o) || 'طلب',
+        status: o.status,
       }));
   }
   if (section === 'customers') {
@@ -9039,6 +9233,26 @@ function adminItems(section) {
 }
 
 function adminRowHtml(section, item) {
+  if (item.kind === 'order') {
+    const picked = adminSel.mode && adminSel.section === section && adminSel.ids.has(String(item.id));
+    const statusLabel = STATUS_LABELS[item.status] || item.status;
+    return `<button class="admin-item admin-item-order${picked ? ' is-picked' : ''}" data-admin-item="${esc(section)}|${esc(item.id)}" type="button">
+      ${adminSel.mode ? '<span class="admin-check" aria-hidden="true"></span>' : ''}
+      <span class="admin-order-body">
+        <span class="admin-order-row">
+          <span class="admin-order-right">${esc(item.name)}</span>
+          <span class="admin-order-left-group">
+            <span class="admin-order-left">${esc(item.spec)}</span>
+            ${item.no ? `<span class="admin-order-no">${esc(item.no)}</span>` : ''}
+          </span>
+        </span>
+        <span class="admin-order-row">
+          <span class="admin-order-right">${esc(item.place)}</span>
+          <span class="admin-order-left">${esc(statusLabel)}</span>
+        </span>
+      </span>
+    </button>`;
+  }
   if (item.locked) {
     return `<button class="admin-item is-locked" type="button" disabled aria-disabled="true">
       <span class="admin-item-main">
@@ -9865,20 +10079,8 @@ function adminOrderDetailRows(order) {
   return rows;
 }
 
+// v567 — اتشال صندوق الأزرار (إلغاء الطلب / اختار فني / تعيين) من صفحة تفاصيل الطلب عند المدير.
 function adminOrderCard(order, names) {
-  const buttons = [];
-  if (['open', 'accepted', 'in_progress'].includes(order.status)) {
-    buttons.push(`<button class="btn btn-ghost btn-sm" data-admin-cancel="${esc(order.id)}" type="button">إلغاء الطلب</button>`);
-  }
-  if (order.status === 'open') {
-    const options = adminTechList
-      .map((t) => `<option value="${esc(t.id)}">${esc(t.full_name)}${t.specialties && t.specialties.length ? ` — ${esc(t.specialties.join('، '))}` : ''}</option>`)
-      .join('');
-    buttons.push(`<select class="admin-tech-select" data-tech-for="${esc(order.id)}">
-        <option value="">اختار فني...</option>${options}
-      </select>
-      <button class="btn btn-primary btn-sm" data-admin-assign="${esc(order.id)}" type="button">تعيين</button>`);
-  }
   return `
   <article class="card">
     <div class="card-head">
@@ -9888,7 +10090,6 @@ function adminOrderCard(order, names) {
     ${stepRowsHtml(adminOrderDetailRows(order), 'step-list-boxed')}
     ${photosHtml(order)}
     ${timelineHtml(order)}
-    ${buttons.length ? `<div class="card-actions">${buttons.join('')}</div>` : ''}
   </article>`;
 }
 
