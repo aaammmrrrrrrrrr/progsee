@@ -3166,18 +3166,58 @@ const catalog = { categories: [], governorates: [], areas: [], fields: {} };
 const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null, entryLabel: null, dishKind: null };
 const FORM_MEM_KEY = 'fixit-form-memory';
 
+// v585 — ذاكرة المكان بقت لكل حساب لوحده (كانت واحدة مشتركة بين كل الحسابات على نفس الجهاز)
+function formMemKey() {
+  const uid = profile && profile.id ? String(profile.id) : '';
+  return uid ? `${FORM_MEM_KEY}:${uid}` : FORM_MEM_KEY;
+}
+
 function readFormMemory() {
   try {
-    const raw = localStorage.getItem(FORM_MEM_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const key = formMemKey();
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+    // ترحيل الذاكرة القديمة (المشتركة) لأول حساب يفتح، عشان مفيش حاجة تضيع
+    const legacy = localStorage.getItem(FORM_MEM_KEY);
+    if (legacy && key !== FORM_MEM_KEY) {
+      localStorage.setItem(key, legacy);
+      return JSON.parse(legacy);
+    }
+    return null;
   } catch (e) { return null; }
 }
 
 function saveFormMemory(patch) {
   try {
     const next = Object.assign({}, readFormMemory() || {}, patch);
-    localStorage.setItem(FORM_MEM_KEY, JSON.stringify(next));
+    localStorage.setItem(formMemKey(), JSON.stringify(next));
   } catch (e) { /* التخزين مش متاح */ }
+}
+
+// v585 — بيانات المكان بتتحفظ على صف الحساب نفسه، مش على الجهاز بس
+async function savePlaceToAccount(place) {
+  if (!profile || !profile.id) return;
+  const fromEl = document.getElementById('order-from');
+  const toEl = document.getElementById('order-to');
+  const full = {
+    governorate_id: place.govId ? Number(place.govId) : null,
+    area_id: place.areaId ? Number(place.areaId) : null,
+    address: place.addressText || null,
+    lat: draftCoords ? draftCoords.lat : null,
+    lng: draftCoords ? draftCoords.lng : null,
+    available_from: fromEl && fromEl.dataset ? (fromEl.dataset.value || null) : null,
+    available_to: toEl && toEl.dataset ? (toEl.dataset.value || null) : null,
+  };
+  // لو الأعمدة الجديدة لسه مش متضافة في الداتابيز: بنحفظ اللي موجود منها بالتدريج
+  const attempts = [
+    full,
+    { governorate_id: full.governorate_id, area_id: full.area_id, address: full.address },
+    { governorate_id: full.governorate_id, area_id: full.area_id },
+  ];
+  for (const patch of attempts) {
+    const { error } = await supabase.from('profiles').update(patch).eq('id', profile.id);
+    if (!error) { Object.assign(profile, patch); return; }
+  }
 }
 
 let draftValues = {};
@@ -4961,6 +5001,37 @@ function wireFlowForm() {
     }
   }
 
+  // v585 — اللي الحساب نفسه حافظه بيكمّل أي خانة لسه فاضية (المحافظة/الحي/الشارع/اللوكيشن/التواجد)
+  if (profile) {
+    const accGov = profile.governorate_id != null ? String(profile.governorate_id) : '';
+    const accArea = profile.area_id != null ? String(profile.area_id) : '';
+    const accAddr = String(profile.address || '').trim();
+    const memGov = mem && mem.gov ? String(mem.gov) : '';
+    // المحافظة/الحي: ذاكرة الحساب على الجهاز الأول، ولو مفيش نستخدم اللي متحفظ على الحساب نفسه
+    if (accGov && !memGov) {
+      if (String(gov.value) !== String(accGov)) {
+        gov.value = accGov;
+        gov.dispatchEvent(new Event('change'));
+      }
+      if (accArea && !area.value) area.value = accArea;
+    }
+    const addrEl = $('#order-address');
+    if (accAddr && addrEl && !addrEl.value) addrEl.value = accAddr;
+    if (!draftCoords && profile.lat != null && profile.lng != null) {
+      draftCoords = { lat: Number(profile.lat), lng: Number(profile.lng) };
+      paintGeo();
+    }
+    // التواجد: القيم الافتراضية (8 و2) مش بتعتبر محفوظة، فالحساب بيكتب فوقها
+    if (profile.available_from && !(mem && mem.from)) {
+      fromBtn.dataset.value = profile.available_from;
+      setTimeLabel(fromBtn, hourLabel(Number(String(profile.available_from).slice(0, 2))));
+    }
+    if (profile.available_to && !(mem && mem.to)) {
+      toBtn.dataset.value = profile.available_to;
+      setTimeLabel(toBtn, hourLabel(Number(String(profile.available_to).slice(0, 2))));
+    }
+  }
+
   // حفظ اللي بيكتبه عشان يفضل موجود
   const nmSave = document.querySelector('#flow-form [data-field="customer_name"]');
   if (nmSave) nmSave.addEventListener('input', () => saveFormMemory({ name: nmSave.value }));
@@ -5236,9 +5307,11 @@ async function submitOrder(event) {
     if (rowError) failedPhotos += 1;
   }
 
+  // v585 — نفس بيانات المكان بتتحفظ على الحساب عشان تبقى مكتوبة في الطلب الجاي وعلى أي جهاز
+  await savePlaceToAccount({ govId, areaId, addressText }).catch(() => {});
   exitFlow();
   await loadCustomerOrders();
-  toast(failedPhotos ? 'الطلب اتعمل، بس فيه صورة معرفتش تترفع.' : 'الطلب اتعمل، مستنيين فني.');
+  toast(failedPhotos ? 'الطلب اتعمل، بس صورة معرفتش تترفع.' : 'الطلب اتعمل، مستنيين فني.');
 }
 
 // ---------------------------------------------------------------
