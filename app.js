@@ -3466,8 +3466,9 @@ function initOnboarding() {
     slides.forEach((s, n) => s.classList.toggle('on', n === i));
     dots.forEach((d, n) => d.classList.toggle('on', n === i));
     const last = i === slides.length - 1;
-    nextBtn.classList.toggle('hidden', last);
-    nextBtn.textContent = 'التالي';
+    // v584 — آخر شريحة: الزرار بيبقى «ابدأ الآن» وبيدخل التطبيق (قبل كده كان بيختفي فمفيش طريق للخروج)
+    nextBtn.classList.remove('hidden');
+    nextBtn.textContent = last ? 'ابدأ الآن' : 'التالي';
     prevBtn.classList.toggle('hidden', i === 0);
   };
   const finish = () => {
