@@ -2030,11 +2030,14 @@ async function renderTechProfile() {
 
 // v568 — صفحة بيانات العميل عند الفني: الاسم والتقييم و3 مربعات (اللي لغاه / اللي نفذه / اللي معلق)
 let custProfileId = '';
+let custProfileOrderId = '';
 let custProfileReturnStep = -1;
 
 function openCustProfile(custId) {
   if (!custId) return;
   custProfileId = String(custId);
+  // v571 — بنفتكر الطلب اللي فتحنا منه، عشان نجيب منه المحافظة والحي
+  custProfileOrderId = techDetailOrderId ? String(techDetailOrderId) : '';
   // نفتكر الفني كان واقف على أنهي خانة عشان «رجوع» ترجّعه لنفس المكان
   custProfileReturnStep = Number.isInteger(techDetailStep) && techDetailStep >= 0 ? techDetailStep : -1;
   // الصفحة جوه شاشة العميل، فلو اللي فاتح فني بنقفل صفحة تفاصيل الطلب و«رجوع» بترجع لها
@@ -2075,6 +2078,38 @@ async function customerRatingRowHtml(custId) {
   return `<div class="step-star-chip">${mineStarsHtml(Math.round(info.avg))}<span class="cust-rate-count">(${esc(String(info.count))})</span></div>`;
 }
 
+// v569 — نجوم تقييم العميل بعدد اللي قيّموا كل نجمة (زي تقييم الفني بالظبط)،
+// من دالة customer_rating_stats (صف لكل نجمة وعددها).
+async function loadCustomerRatingCounts(custId) {
+  if (!custId) return null;
+  try {
+    const { data, error } = await supabase.rpc('customer_rating_stats', { p_customer_ids: [custId] });
+    if (error || !Array.isArray(data)) return null;
+    const counts = RATING_LEVELS.map(() => 0);
+    data.forEach((row) => {
+      if (String(row.customer_id) !== String(custId)) return;
+      const idx = RATING_LEVELS.indexOf(Number(row.stars));
+      if (idx >= 0) counts[idx] += Number(row.cnt || 0);
+    });
+    return counts;
+  } catch (e) {
+    return null;
+  }
+}
+
+// v571 — «المحافظة / الحي» بصيغة «القاهرة / المرج».
+// الأولوية لبيانات الطلب (الصفحة بتتفتح منه)، ولو مفيش بنستخدم محافظة/حي العميل نفسه.
+function custProfileAreaText(custId) {
+  const order = custProfileOrderId ? techOrderById(custProfileOrderId) : null;
+  const prof = techCustomerProfiles[custId] || {};
+  const govId = (order && order.governorate_id != null) ? order.governorate_id : prof.governorate_id;
+  const areaId = (order && order.area_id != null) ? order.area_id : prof.area_id;
+  const g = govId == null ? null : (catalog.governorates || []).find((x) => String(x.id) === String(govId));
+  const a = areaId == null ? null : (catalog.areas || []).find((x) => String(x.id) === String(areaId));
+  const text = [g && g.name, a && a.name].filter(Boolean).join(' / ');
+  return text || '—';
+}
+
 async function renderCustProfile() {
   const box = $('#cust-profile-body');
   if (!box) return;
@@ -2083,9 +2118,15 @@ async function renderCustProfile() {
   await loadTechCustomerProfiles([custProfileId]).catch(() => {});
   const p = techCustomerProfiles[custProfileId] || {};
   const name = String(p.full_name || '').trim() || 'عميل';
-  const ratingRow = await customerRatingRowHtml(custProfileId);
+  // v569 — النجوم بصفوفها ورقم كل نجمة تحتاها، بدل سطر «عميل جديد، لسه متقيّمش».
+  const ratingCounts = await loadCustomerRatingCounts(custProfileId).catch(() => null);
+  const ratingRow = ratingCounts
+    ? `<div class="step-star-chip">${ratingBreakdownHtml(ratingCounts)}</div>`
+    : await customerRatingRowHtml(custProfileId);
   const tiles = cardCountTilesHtml(await loadCustomerJobCounts(custProfileId));
   const rows = [['العميل', `<span class="step-tech-name">${esc(name)}${avatarCoinHtml(p.avatar_path || '', 'is-sm', name, CUSTOMER_PERSON_ICON)}</span>`]];
+  // v571 — تحت اسم العميل على طول: المحافظة / الحي
+  rows.push(['المحافظة / الحي', esc(custProfileAreaText(custProfileId))]);
   if (ratingRow) rows.push(['التقييم', ratingRow, '', 'rating-chip']);
   if (tiles) rows.push(['', tiles, '', 'counts-tiles']);
   if (!box.isConnected) return;
@@ -5831,11 +5872,14 @@ function techDetailSectionHtml(order, customer, i) {
     if (mine) parts.push(techOfferCardHtml(order, mine));
     if (!mine || mine.status === 'withdrawn') {
       // v568 — مربع واحد: اسم العميل فوق (بيفتح صفحته بالضغط)، وزرار «ابعت عرض» تحت جواه.
-      const custName = customerDisplay(order).name;
+      // v569 — صورة العميل على يمين الاسم (نفس صورة كارت «بيانات الفني»).
+      const cust = customerDisplay(order);
+      const custName = cust.name;
       const custId = order.customer_id ? String(order.customer_id) : '';
+      const custFace = avatarCoinHtml(cust.avatarPath, 'is-sm', custName, CUSTOMER_PERSON_ICON);
       const who = custId
-        ? `<button class="tech-offer-who" type="button" data-cust-profile="${esc(custId)}"><span class="tech-offer-name">${esc(custName)}</span></button>`
-        : `<span class="tech-offer-who is-static"><span class="tech-offer-name">${esc(custName)}</span></span>`;
+        ? `<button class="tech-offer-who" type="button" data-cust-profile="${esc(custId)}"><span class="tech-offer-name">${custFace}${esc(custName)}</span></button>`
+        : `<span class="tech-offer-who is-static"><span class="tech-offer-name">${custFace}${esc(custName)}</span></span>`;
       parts.push(`<div class="tech-offer-cta">
         ${who}
         <div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>

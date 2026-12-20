@@ -4771,8 +4771,8 @@ html.dark .new-dot {
 #tech-step-panel .step-panel-title { margin: 0 0 .5rem; }
 
 /* v568 — مربع «ابعت عرض»: اسم الفني فوق، والزرار تحت جوه نفس المربع */
-.tech-offer-cta { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; min-height: 232px; }
-.tech-offer-cta.is-open { min-height: 0; }
+/* v570 — مفيش مساحة فاضية: صف العميل فوق والزرار تحته على طول */
+.tech-offer-cta { display: flex; flex-direction: column; gap: .75rem; }
 .tech-offer-cta .card-actions { margin-top: 0; }
 .tech-offer-who {
   display: block;
