@@ -330,6 +330,8 @@ let adminSilentNav = false;
 
 function pushNav(state) {
   if (suppressNavPush) return;
+  // v589 — بنحفظ الشاشة عشان الفتح الجاي يرجع لنفس المكان
+  saveLastScreen({ screen: state });
   if (navHistory[navHistory.length - 1] === state) return;
   navHistory.push(state);
   if (navHistory.length > 40) navHistory.shift();
@@ -407,6 +409,165 @@ function restoreNav(state) {
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+// v589 — التطبيق بيفتح على آخر شاشة كان فيها بدل ما يبدأ من الأول كل مرة
+function lastScreenKey() {
+  const uid = profile && profile.id ? String(profile.id) : '';
+  return uid ? `fixit-last-screen:${uid}` : '';
+}
+
+function readLastScreen() {
+  const key = lastScreenKey();
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.screen) return null;
+    // لوحة قديمة أكتر من ١٢ ساعة بنرميها
+    if (saved.at && Date.now() - Number(saved.at) > 12 * 3600 * 1000) return null;
+    return saved;
+  } catch (e) { return null; }
+}
+
+function saveLastScreen(patch) {
+  const key = lastScreenKey();
+  if (!key) return;
+  try {
+    const next = Object.assign({}, readLastScreen() || {}, patch, { at: Date.now() });
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch (e) { /* ignore */ }
+}
+
+function clearLastScreen() {
+  const key = lastScreenKey();
+  if (!key) return;
+  try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+}
+
+// اللي اتكتب في فورم الطلب لحد دلوقتي (شرائح + خانات)
+function snapshotFormValues() {
+  const out = {};
+  document.querySelectorAll('#flow-form [data-chip-group]').forEach((group) => {
+    const on = group.querySelector('.chip.is-on');
+    const key = group.getAttribute('data-chip-group');
+    if (on && key && on.dataset.chip) out[key] = on.dataset.chip;
+  });
+  document.querySelectorAll('#flow-form [data-field]').forEach((el) => {
+    const key = el.getAttribute('data-field');
+    const val = el.value ? String(el.value).trim() : '';
+    if (key && val) out[key] = val;
+  });
+  document.querySelectorAll('#flow-form [data-dish-other]').forEach((el) => {
+    const key = el.getAttribute('data-dish-other');
+    const val = el.value ? String(el.value).trim() : '';
+    if (key && val) out[key] = val;
+  });
+  return out;
+}
+
+function applyFormValues(values) {
+  if (!values) return;
+  Object.entries(values).forEach(([key, val]) => {
+    const group = document.querySelector(`#flow-form [data-chip-group="${key}"]`);
+    const chip = group ? Array.from(group.querySelectorAll('.chip')).find((c) => String(c.dataset.chip) === String(val)) : null;
+    if (chip) { chip.click(); return; }
+    const other = document.querySelector(`#flow-form [data-dish-other="${key}"]`);
+    if (other) {
+      other.value = val;
+      other.classList.remove('hidden');
+      other.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    const input = document.querySelector(`#flow-form [data-field="${key}"]`);
+    if (input) {
+      input.value = val;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+}
+
+let formDraftTimer = null;
+
+function saveFormDraftNow() {
+  formDraftTimer = null;
+  // الفورم بيفضل في الصفحة مخفي بعد الخروج من الفلو، فبنحفظ بس وهو مفتوح فعلاً
+  const flowEl = document.getElementById('order-flow');
+  if (!flowEl || flowEl.classList.contains('hidden')) return;
+  if (!document.getElementById('flow-form')) return;
+  saveLastScreen({
+    screen: 'flow',
+    flow: {
+      root: flow.root,
+      specialty: flow.specialty,
+      service: flow.service,
+      specLabel: flow.specLabel,
+      specOrig: flow.specOrig,
+      familyLabel: flow.familyLabel,
+      entryLabel: flow.entryLabel,
+      dishKind: flow.dishKind,
+    },
+    values: snapshotFormValues(),
+  });
+}
+
+function scheduleFormDraftSave() {
+  if (formDraftTimer) clearTimeout(formDraftTimer);
+  formDraftTimer = setTimeout(saveFormDraftNow, 250);
+}
+
+function restoreFlowDraft(saved) {
+  const f = (saved && saved.flow) || {};
+  if (!f.service) return false;
+  try {
+    flow.root = f.root || null;
+    flow.specialty = f.specialty || null;
+    flow.service = f.service;
+    flow.specLabel = f.specLabel || null;
+    flow.specOrig = f.specOrig || null;
+    flow.familyLabel = f.familyLabel || null;
+    flow.entryLabel = f.entryLabel || null;
+    flow.dishKind = f.dishKind || null;
+    // الفلو جوه شاشة العميل، فلازم الشاشة نفسها تكون ظاهرة قبل ما نفتحه
+    showView('customer-view');
+    document.body.classList.remove('on-home');
+    setBottomNav(true);
+    const home = document.getElementById('home-view');
+    if (home) home.classList.add('hidden');
+    const flowEl = document.getElementById('order-flow');
+    if (flowEl) flowEl.classList.remove('hidden');
+    openForm(f.service);
+    setTimeout(() => applyFormValues(saved.values || {}), 60);
+    setTimeout(() => applyFormValues(saved.values || {}), 800);
+    return true;
+  } catch (e) { return false; }
+}
+
+function restoreLastScreen() {
+  const saved = readLastScreen();
+  if (!saved) return false;
+  if (saved.screen === 'flow') return restoreFlowDraft(saved);
+  let state = String(saved.screen);
+  // شاشات التفاصيل بترجع لقايمتها، لأن بياناتها بتتحمّل بعد الفتح
+  if (state.indexOf('order:') === 0) state = 'orders:all';
+  else if (state.indexOf('techorder:') === 0) state = 'tech';
+  if (!state || state === 'home' || state === 'spec') return false;
+  try {
+    resetNav(state);
+    restoreNav(state);
+    return true;
+  } catch (e) { return false; }
+}
+
+document.addEventListener('click', (event) => {
+  if (event.target.closest && event.target.closest('#flow-form')) scheduleFormDraftSave();
+}, true);
+document.addEventListener('input', (event) => {
+  if (event.target.closest && event.target.closest('#flow-form')) scheduleFormDraftSave();
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveFormDraftNow();
+});
 
 function navBack() {
   if (isBackDead()) return;
@@ -4141,6 +4302,7 @@ async function sendSupport(event) {
 function startFlow(rootId) {
   flow.root = rootId || null; flow.specialty = null; flow.service = null; flow.specLabel = null; flow.specOrig = null; flow.familyLabel = null; flow.entryLabel = null; flow.dishKind = null;
   draftValues = {}; draftPhotos = []; draftCoords = null;
+  clearLastScreen();
   document.body.classList.remove('on-home');
   setBottomNav(true);
   $('#home-view').classList.add('hidden');
@@ -4150,6 +4312,8 @@ function startFlow(rootId) {
 
 function exitFlow() {
   $('#order-flow').classList.add('hidden');
+  // v589 — الفلو خلص/اتقفل، مفيش لوحة نرجع لها
+  clearLastScreen();
   showHomePart(profile ? 'spec' : 'home');
 }
 
@@ -8392,10 +8556,15 @@ async function boot() {
   // التطبيق بيفتح دايماً على الرئيسية — شاشة الفني بتيجي بالدوس على كارت الفني
   // لو الدخول أصله على شاشة الفني، منرسمش رئيسية العميل في النص (كان بيحصل رفة).
   if (!enteringTech) {
-    // v489 — التطبيق بيفتح على صفحة البداية (البانر) لكل الحسابات، حتى الفني.
-    // (رجوع عن v485 اللي كان بيفتح الفني على شاشاته على طول)
-    showView('customer-view');
-    showHomePart('home');
+    // v589 — بنفتح على آخر شاشة كان فيها؛ لو مفيش، على صفحة البداية زي الأول.
+    const restored = restoreLastScreen();
+    if (!restored) {
+      showView('customer-view');
+      showHomePart('home');
+    } else if (typeof hideSplash === 'function') {
+      // رجعنا لمكانه: مفيش داعي لشاشة الترحيب تاني
+      hideSplash();
+    }
     refreshHomeCards();
   }
   loadCatalog().catch(() => {});
