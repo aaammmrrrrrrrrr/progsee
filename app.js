@@ -2157,7 +2157,10 @@ function customerDisplay(order) {
 
 function customerWhoHtml(order) {
   const d = customerDisplay(order);
-  return `<span class="step-tech-name">${esc(d.name)}${avatarCoinHtml(d.avatarPath, 'is-sm', d.name, CUSTOMER_PERSON_ICON)}</span>`;
+  // v596 — تحت اسم العميل على طول: سطر المحافظة والحي الباهت (نفس شكل الكروت التانية)
+  const place = orderPlaceText(order);
+  const lines = `<span class="who-lines"><span class="who-txt">${esc(d.name)}</span>${place ? `<span class="tech-offer-place">${esc(place)}</span>` : ''}</span>`;
+  return `<span class="step-tech-name">${lines}${avatarCoinHtml(d.avatarPath, 'is-sm', d.name, CUSTOMER_PERSON_ICON)}</span>`;
 }
 
 // أيقونة شخص (رأس وكتفين) لمكان الصورة الفاضي في فورم تسجيل الفني
@@ -5688,8 +5691,10 @@ function techOfferCardHtml(order, mine) {
   // v572 — الصورة والاسم بيفتحوا صفحة العميل بالضغط، زي المربع اللي قبل إرسال العرض
   const cust = customerDisplay(order);
   const custId = order.customer_id ? String(order.customer_id) : '';
+  // v595 — محافظة وحي العميل تحت الاسم، بنفس شكل كارت «ابعت عرض»
+  const placeText = orderPlaceText(order);
   const custFace = `${avatarCoinHtml(cust.avatarPath, '', cust.name, CUSTOMER_PERSON_ICON)}
-          <span class="oc-who"><span class="oc-name">${esc(cust.name)}</span></span>`;
+          <span class="oc-who"><span class="oc-name">${esc(cust.name)}</span>${placeText ? `<span class="tech-offer-place">${esc(placeText)}</span>` : ''}</span>`;
   const whoBlock = custId
     ? `<button class="oc-who-btn" type="button" data-cust-profile="${esc(custId)}">${custFace}</button>`
     : `<span class="oc-who-btn is-static">${custFace}</span>`;
