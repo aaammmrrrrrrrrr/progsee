@@ -2565,6 +2565,10 @@ body.has-nav .wrap { padding-bottom: max(7.2rem, calc(env(safe-area-inset-bottom
   display: block;
 }
 #app-splash.is-gone { opacity: 0; pointer-events: none; }
+/* v590 — بعد أول تشغيل مفيش شاشة ترحيب خالص */
+html.no-splash #app-splash { display: none !important; }
+/* v590 — مفيش رفة للرئيسية قبل الرجوع لآخر شاشة */
+html.restoring #home-view { visibility: hidden !important; }
 
 /* ===== شاشات الترحيب ===== */
 .onb { position: fixed; inset: 0; z-index: 9998; background: #001964; display: flex; flex-direction: column; }
@@ -4787,6 +4791,9 @@ html.dark .new-dot {
 }
 .tech-offer-who.is-static { cursor: default; }
 .tech-offer-name { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .95rem; }
+/* v593 — محافظة وحي العميل: سطر باهت صغير تحت الاسم، من غير بوكسات */
+.tech-offer-lines { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .05rem; }
+.tech-offer-place { font-size: .78rem; font-weight: 400; color: var(--muted); }
 
 /* v573 — رقم التليفون: الرقم أزرق جوه صندوق صغير مدوّر، وجنبه أيقونة واتس */
 .phone-chip { display: inline-flex; align-items: center; gap: .4rem; vertical-align: middle; }

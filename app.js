@@ -827,6 +827,7 @@ function refreshHomeCards() {
 }
 
 function goHome() {
+  endRestoreGate();
   showView('customer-view');
   showHomePart('home');
   resetNav('home');
@@ -3777,6 +3778,11 @@ function initOnboarding() {
 }
 
 // شاشة البداية: تختفي لوحدها بعد ثانية
+// v590 — بنشيل حاجز الرسم اللي اتحط قبل أول رسم لما فيه شاشة محفوظة
+function endRestoreGate() {
+  try { document.documentElement.classList.remove('restoring'); } catch (e) { /* مش مشكلة */ }
+}
+
 function hideSplash() {
   const el = document.getElementById('app-splash');
   if (!el || el.dataset.done) return;
@@ -5553,7 +5559,7 @@ async function submitOrder(event) {
   await savePlaceToAccount({ govId, areaId, addressText }).catch(() => {});
   exitFlow();
   await loadCustomerOrders();
-  toast(failedPhotos ? 'الطلب اتعمل، بس صورة معرفتش تترفع.' : 'الطلب اتعمل، مستنيين فني.');
+  toast(failedPhotos ? 'الطلب اتعمل، بس صورة معرفتش تترفع.' : 'تم انشاء الطلب وبإنتظار الفني');
 }
 
 // ---------------------------------------------------------------
@@ -6254,6 +6260,24 @@ function ensureTechCustCard(order, customer) {
     });
 }
 
+// v593 — محافظة وحي الطلب في كارت العرض عند الفني: سطر واحد باهت تحت اسم العميل
+function orderPlaceText(order) {
+  if (!order) return '';
+  const gov = order.governorate_id == null ? null
+    : (catalog.governorates || []).find((g) => String(g.id) === String(order.governorate_id));
+  const area = order.area_id == null ? null
+    : (catalog.areas || []).find((a) => String(a.id) === String(order.area_id));
+  let govName = (gov && gov.name) || '';
+  let areaName = (area && area.name) || '';
+  // لو الطلب قديم ومفيهوش الأرقام، بناخدهم من نص العنوان نفسه
+  if (!govName || !areaName) {
+    const bits = String(addressParts(order.address).head || '').split(' - ').map((x) => x.trim()).filter(Boolean);
+    if (!govName && bits[0]) govName = bits[0];
+    if (!areaName && bits[1]) areaName = bits[1];
+  }
+  return [govName, areaName].filter(Boolean).join('، ');
+}
+
 // v523 — محتوى خانة واحدة بس، ولو مفيش محتوى رسالة فاضية بنفس أسلوب شاشة العميل
 function techDetailSectionHtml(order, customer, i) {
   if (i === 0) {
@@ -6276,9 +6300,12 @@ function techDetailSectionHtml(order, customer, i) {
       const custName = cust.name;
       const custId = order.customer_id ? String(order.customer_id) : '';
       const custFace = avatarCoinHtml(cust.avatarPath, 'is-sm', custName, CUSTOMER_PERSON_ICON);
+      // v593 — الاسم والسطر الباهت تحت بعض، والصورة على يمينهم
+      const placeText = orderPlaceText(order);
+      const nameHtml = `<span class="tech-offer-name">${custFace}<span class="tech-offer-lines"><span class="tech-offer-txt">${esc(custName)}</span>${placeText ? `<span class="tech-offer-place">${esc(placeText)}</span>` : ''}</span></span>`;
       const who = custId
-        ? `<button class="tech-offer-who" type="button" data-cust-profile="${esc(custId)}"><span class="tech-offer-name">${custFace}${esc(custName)}</span></button>`
-        : `<span class="tech-offer-who is-static"><span class="tech-offer-name">${custFace}${esc(custName)}</span></span>`;
+        ? `<button class="tech-offer-who" type="button" data-cust-profile="${esc(custId)}">${nameHtml}</button>`
+        : `<span class="tech-offer-who is-static">${nameHtml}</span>`;
       parts.push(`<div class="tech-offer-cta">
         ${who}
         <div class="card-actions"><button class="btn btn-primary btn-sm" data-offer-new="${esc(order.id)}" type="button">${mine ? 'ابعت عرض تاني' : 'ابعت عرض'}</button></div>
@@ -8457,6 +8484,7 @@ let enteringTech = false;
 
 function showFirstScreen() {
   if (enteringTech) return;
+  endRestoreGate();
   showView('customer-view');
   showHomePart('home');
   refreshHomeCards();
@@ -8558,6 +8586,7 @@ async function boot() {
   if (!enteringTech) {
     // v589 — بنفتح على آخر شاشة كان فيها؛ لو مفيش، على صفحة البداية زي الأول.
     const restored = restoreLastScreen();
+    endRestoreGate();
     if (!restored) {
       showView('customer-view');
       showHomePart('home');
