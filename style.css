@@ -6150,3 +6150,16 @@ html.dark .step-notif-dot {
   pointer-events: none;
 }
 html.dark .notif-dot { box-shadow: 0 0 0 2px rgba(0, 25, 70, .9); }
+
+/* v609 — نقطة الإشعار جنب كلمة «أنا عميل / أنا فني» */
+.mode-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e11d2f;
+  margin-inline-start: .45rem;
+  vertical-align: middle;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
+}
+html.dark .mode-dot { box-shadow: 0 0 0 2px rgba(0, 25, 70, .9); }

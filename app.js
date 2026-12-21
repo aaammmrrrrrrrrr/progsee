@@ -824,6 +824,8 @@ function refreshHomeCards() {
     const label = techCard.querySelector('strong');
     if (label) label.textContent = hasStoredSession('technician') ? 'أنا فني' : 'تسجيل الدخول ك.فني';
   }
+  // v609 — النص بيتكتب من الأول فبيمسح النقطة، فبنرسمها تاني بعد الكتابة
+  paintModeDots().catch(() => {});
 }
 
 function goHome() {
@@ -2741,15 +2743,17 @@ function notifStepIndex(row) {
     // «العميل رفض عرضك» مالوش خطوة: نقطته بتظهر جنب الإشعار نفسه في صفحة الإشعارات
     if (kind === 'offer_rejected' || kind === 'rejected' || title.indexOf('رفض') !== -1) return null;
     if (Object.prototype.hasOwnProperty.call(NOTIF_TECH_STEP_BY_KIND, kind)) return NOTIF_TECH_STEP_BY_KIND[kind];
+    // v611 — الترتيب مهم: «العميل اختار عرضك» فيها كلمة «عرض» فبتتفحص قبلها
+    if (title.indexOf('اختار') !== -1 || title.indexOf('بدأ') !== -1) return 2;
     if (title.indexOf('طلب جديد') !== -1) return 0;
     if (title.indexOf('عرض') !== -1) return 1;
-    if (title.indexOf('اختار') !== -1 || title.indexOf('بدأ') !== -1) return 2;
     if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
     return null;
   }
   if (Object.prototype.hasOwnProperty.call(NOTIF_STEP_BY_KIND, kind)) return NOTIF_STEP_BY_KIND[kind];
-  if (title.indexOf('عرض') !== -1) return 1;
+  // v611 — الإشعارات بقت بتتكتب بنوع 'order' (قيد في الداتابيز)، فالعنوان هو اللي بيفرق
   if (title.indexOf('بدأ') !== -1 || title.indexOf('قبل طلبك') !== -1) return 2;
+  if (title.indexOf('عرض') !== -1) return 1;
   if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
   return null;
 }
@@ -2768,6 +2772,28 @@ function computeNotifSteps() {
     map[oid] = step;
   });
   return map;
+}
+
+// آخر وقت فتحت فيه الطلب — بنخزنه من غير ما نعتمد على مفاتيح قديمة
+function offerSeenKey(id) { return `fixit.offer-seen.${id}`; }
+function readOfferSeen(id) {
+  try { return window.localStorage.getItem(offerSeenKey(id)) || ''; } catch (e) { return ''; }
+}
+function markOfferSeen(id) {
+  const at = (offerLatestCache || {})[id];
+  if (!id || !at) return;
+  try { window.localStorage.setItem(offerSeenKey(id), String(at)); } catch (e) { /* ignore */ }
+}
+
+function hasFreshOffer(id) {
+  if (!id) return false;
+  const order = (customerOrders || []).find((o) => String(o.id) === String(id));
+  if (!order || String(order.status) !== 'open') return false;
+  const latest = (offerLatestCache || {})[id];
+  if (!latest) return false;
+  const seen = readOfferSeen(id);
+  if (!seen) return true;
+  return new Date(latest) > new Date(seen);
 }
 
 function paintStepDotIn(card, want) {
@@ -2790,8 +2816,14 @@ function paintStepDotIn(card, want) {
 
 function paintNotifStepDots() {
   notifStepByOrder = computeNotifSteps();
+  paintModeDots().catch(() => {});
   document.querySelectorAll('[data-order-card]').forEach((card) => {
-    paintStepDotIn(card, notifStepByOrder[card.dataset.orderCard]);
+    const id = card.dataset.orderCard;
+    let want = notifStepByOrder[id];
+    // v610 — لو مفيش إشعار مسجّل (زي العروض القديمة قبل ما الـtrigger يتسطّب)،
+    // النقطة بتتحسب من العروض نفسها: طلب مفتوح عليه عرض أحدث من آخر مرة فتحت الطلب.
+    if (want === undefined && hasFreshOffer(id)) want = 1;
+    paintStepDotIn(card, want);
   });
   // v605 — نفس السلوك عند الفني على كروت طلباته (الطلبات الجديدة/عروضي/قيد وتم التنفيذ)
   document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
@@ -2802,13 +2834,51 @@ function paintNotifStepDots() {
   });
 }
 
+// v609 — نقطة الإشعار على زرار «أنا عميل / أنا فني» حسب الحساب اللي ليه إشعارات غير مقروءة
+function setLabelDot(card, on) {
+  if (!card) return;
+  const label = card.querySelector('strong') || card;
+  const old = label.querySelector('.mode-dot');
+  if (on && !old) {
+    const span = document.createElement('span');
+    span.className = 'mode-dot';
+    span.setAttribute('aria-label', 'إشعارات جديدة');
+    label.appendChild(span);
+  } else if (!on && old) {
+    old.remove();
+  }
+}
+
+async function paintModeDots() {
+  const sides = [['cust', clientCustomer, document.getElementById('btn-start-order')],
+    ['tech', clientTech, document.querySelector('[data-home="tech"]')]];
+  for (const [side, client, card] of sides) {
+    if (!card) continue;
+    let unread = 0;
+    if (client) {
+      try {
+        const { data: { session } } = await client.auth.getSession();
+        if (session && session.user) {
+          const { data } = await client.from('notifications').select('id,read_at');
+          unread = (data || []).filter((row) => !row.read_at).length;
+        }
+      } catch (error) { unread = 0; }
+    }
+    if (side === (currentMode() === 'technician' ? 'tech' : 'cust')) {
+      const fromCache = (notifications || []).filter((row) => !row.read_at).length;
+      unread = Math.max(unread, fromCache);
+    }
+    setLabelDot(card, unread > 0);
+  }
+}
+
 function paintOfferDots() {
   const any = newOfferOrderIds.size > 0;
   // v604 — نقطة الكارت اتشالت: بقى فيه نقطة على الخطوة نفسها (paintNotifStepDots).
   // «طلباتي» في الرئيسية، وخانة «بانتظار التنفيذ»، وزرار الرئيسية تحت
   setNewDot(document.querySelector('[data-dash-orders]'), any);
   setNewDot(document.querySelector('[data-cust-tab="open"]'), any);
-  setNewDot(document.querySelector('#bottom-nav [data-nav="home"]'), any);
+  // v609 — نقطة الهوم في الشريط اتشالت: بقت على زرار «أنا عميل / أنا فني»
 }
 
 // بيقرا العروض الحقيقية على طلبات العميل ويحدّث النقط في كل مكان.
@@ -7966,6 +8036,7 @@ function pushReadToServer(ids, stamp) {
 
 // فتح الطلب نفسه = الإشعارات بتاعته اتشافت
 function markOrderNotifsRead(orderId) {
+  markOfferSeen(orderId);
   const ids = unreadIdsForOrder(orderId);
   if (!ids.length) return;
   const stamp = new Date().toISOString();
