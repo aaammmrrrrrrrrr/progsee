@@ -1603,6 +1603,7 @@ function openOrderDetail(id, step) {
   }
   detailOrderId = id;
   showHomePart('order');
+  markOrderNotifsRead(id);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -6069,6 +6070,7 @@ function openTechOrderDetail(id, stepIndex) {
   if (!order) return;
   techDetailOrderId = id;
   techDetailOrderNo = techOrderNoFor(id);
+  markOrderNotifsRead(id);
   // v523 — الفتحة من نقطة = خانتها، والفتحة من الكارت = خانة الطلب الحالية
   techDetailStep = Number.isInteger(stepIndex) ? stepIndex : -1;
   const card = techOrdersCardEl();
@@ -7935,19 +7937,53 @@ async function markAllNotifsRead() {
 }
 
 // v282: الضغط على الإشعار يعلّمه مقروء ويفتح مكانه
-async function markNotifRead(id) {
-  const row = notifications.find((item) => item.id === id);
-  if (!row || row.read_at) return;
-  const stamp = new Date().toISOString();
-  row.read_at = stamp;
-  notifications = notifications.map((item) => (item.id === id ? { ...item, read_at: stamp } : item));
+// v608 — بنعلّم كل إشعارات نفس الطلب مقروءة، مش الإشعار اللي اتلمس بس،
+// عشان النقطة الحمرا تختفي من الخطوة على طول وماتفضلش معلّقة على إشعار قديم.
+function unreadIdsForOrder(orderId) {
+  if (!orderId) return [];
+  return (notifications || [])
+    .filter((n) => !n.read_at && n.order_id && String(n.order_id) === String(orderId))
+    .map((n) => n.id);
+}
+
+function applyLocalRead(ids, stamp) {
+  if (!ids || !ids.length) return;
+  notifications = notifications.map((n) => (ids.includes(n.id) ? { ...n, read_at: stamp } : n));
   renderNotifs();
   paintNotifStepDots();
+}
+
+function pushReadToServer(ids, stamp) {
+  if (!ids || !ids.length) return;
   const clients = [...new Set([clientCustomer, clientTech, supabase].filter(Boolean))];
-  for (const c of clients) {
-    const { error } = await c.from('notifications').update({ read_at: stamp }).eq('id', id);
-    if (!error) break;
-  }
+  (async () => {
+    for (const c of clients) {
+      const { error } = await c.from('notifications').update({ read_at: stamp }).in('id', ids);
+      if (!error) return;
+    }
+  })().catch(() => {});
+}
+
+// فتح الطلب نفسه = الإشعارات بتاعته اتشافت
+function markOrderNotifsRead(orderId) {
+  const ids = unreadIdsForOrder(orderId);
+  if (!ids.length) return;
+  const stamp = new Date().toISOString();
+  applyLocalRead(ids, stamp);
+  pushReadToServer(ids, stamp);
+}
+
+async function markNotifRead(id) {
+  const row = notifications.find((item) => item.id === id);
+  if (!row) return;
+  const stamp = new Date().toISOString();
+  const ids = [...new Set([id, ...unreadIdsForOrder(row.order_id)])]
+    .filter((nid) => {
+      const target = notifications.find((n) => n.id === nid);
+      return !target || !target.read_at;
+    });
+  applyLocalRead(ids, stamp);
+  pushReadToServer(ids, stamp);
 }
 
 function notifTabGuess(row) {
@@ -8709,6 +8745,9 @@ function openTechScreen() {
   loadCatalog().catch(() => {});
   Promise.all([loadOpenOrders(), loadMyJobs(), loadMyOffers()]).catch(() => {});
   askPushOnce().catch(() => {});
+  // v608 — الفني كمان بيحمّل إشعاراته أول ما يفتح شاشته (قبل كده كان مستني الـpoll)
+  loadNotifications().catch(() => {});
+  startNotifPolling();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -8756,6 +8795,8 @@ async function boot() {
   writeCachedProfile(data);
   // v602 — لو الإذن ممنوح بالفعل، بنأكد إن اشتراك الجهاز متسجل على الحساب ده من أول الدخول.
   syncPushOnBoot().catch(() => {});
+  // v608 — الإشعارات بتتحمّل من أول الدخول (مش لما يدخل وضع معين)، فالنقط بتتحسب من الداتابيز
+  loadNotifications().catch(() => {});
 
   // أي حساب لسه مكمّلش اسمه بيرجع لخطوة الاسم
   if (!String(profile.full_name || '').trim()) {
