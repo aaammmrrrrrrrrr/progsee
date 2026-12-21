@@ -4790,10 +4790,12 @@ html.dark .new-dot {
   cursor: pointer;
 }
 .tech-offer-who.is-static { cursor: default; }
-.tech-offer-name { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .95rem; }
+.tech-offer-name { display: inline-flex; align-items: center; gap: .7rem; font-weight: 700; font-size: .95rem; }
 /* v593 — محافظة وحي العميل: سطر باهت صغير تحت الاسم، من غير بوكسات */
-.tech-offer-lines { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .05rem; }
-.tech-offer-place { font-size: .78rem; font-weight: 400; color: var(--muted); }
+/* v594 — مسافة أوسع عن الصورة، والسطر أقرب للاسم، والمجموعة مرفوعة شوية */
+.tech-offer-lines { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .18rem; }
+.tech-offer-txt { line-height: 1.15; }
+.tech-offer-place { font-size: .78rem; font-weight: 400; color: var(--muted); line-height: 1.15; }
 
 /* v573 — رقم التليفون: الرقم أزرق جوه صندوق صغير مدوّر، وجنبه أيقونة واتس */
 .phone-chip { display: inline-flex; align-items: center; gap: .4rem; vertical-align: middle; }
