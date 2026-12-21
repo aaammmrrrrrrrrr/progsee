@@ -1661,19 +1661,18 @@ async function stepPanelRows(order, i) {
     return rows;
   }
   if (i === 1) {
-    let pendingRes = await supabase
+    const pendingQuery = (cols) => supabase
       .from('order_offers')
-      .select('id,price,note,technician_id,visit_date,updated_at')
+      .select(cols)
       .eq('order_id', order.id)
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
+    let pendingRes = await pendingQuery('id,price,note,technician_id,visit_date,updated_at,technician_name,technician_avatar_path');
+    if (pendingRes.error && isMissingOfferSnapshotColumn(pendingRes.error)) {
+      pendingRes = await pendingQuery('id,price,note,technician_id,visit_date,updated_at');
+    }
     if (pendingRes.error && isMissingVisitColumn(pendingRes.error)) {
-      pendingRes = await supabase
-        .from('order_offers')
-        .select('id,price,note,technician_id,updated_at')
-        .eq('order_id', order.id)
-        .eq('status', 'pending')
-        .order('created_at', { ascending: true });
+      pendingRes = await pendingQuery('id,price,note,technician_id,updated_at');
     }
     const { data, error } = pendingRes;
     // v429 — لو قراءة العروض نفسها فشلت، منقولش «مفيش عروض»؛ بنقول إن فيه مشكلة قراءة.
@@ -1692,74 +1691,78 @@ async function stepPanelRows(order, i) {
     });
     if (offers.length) {
       const techs = await loadOfferTechs(offers.map((o) => o.technician_id));
-      return [['', offerListHtml(offers.map((o) => {
+      const cards = offers.map((o) => {
         const t = techs[o.technician_id];
+        const view = offerTechView(t, o);
         return {
           id: o.id,
           techId: o.technician_id,
-          avatarPath: t ? t.avatar_path : '',
-          verified: !!(t && t.is_verified),
-          name: techCardName(t),
+          avatarPath: view.avatarPath,
+          verified: view.verified,
+          name: view.name,
           area: techAreaLabel(t),
           price: o.price,
           note: o.note,
           visit: visitLabel(o.visit_date),
         };
-      })), '', 'offers']];
+      });
+      await collectOfferAvatarUrls(cards);
+      return [['', offerListHtml(cards), '', 'offers']];
     }
     // بعد ما العميل يختار: الخانة تعرض العرض المختار بدل رسالة «لسه مفيش عروض».
-    let chosenRes = await supabase
+    const chosenQuery = (cols) => supabase
       .from('order_offers')
-      .select('id,price,note,technician_id,visit_date')
+      .select(cols)
       .eq('order_id', order.id)
       .eq('status', 'chosen')
       .order('created_at', { ascending: true })
       .limit(1);
+    let chosenRes = await chosenQuery('id,price,note,technician_id,visit_date,technician_name,technician_avatar_path');
+    if (chosenRes.error && isMissingOfferSnapshotColumn(chosenRes.error)) {
+      chosenRes = await chosenQuery('id,price,note,technician_id,visit_date');
+    }
     if (chosenRes.error && isMissingVisitColumn(chosenRes.error)) {
-      chosenRes = await supabase
-        .from('order_offers')
-        .select('id,price,note,technician_id')
-        .eq('order_id', order.id)
-        .eq('status', 'chosen')
-        .order('created_at', { ascending: true })
-        .limit(1);
+      chosenRes = await chosenQuery('id,price,note,technician_id');
     }
     const { data: chosen, error: chosenErr } = chosenRes;
     if (chosenErr || !chosen || !chosen.length) return [];
     const pick = chosen[0];
     // v495 — بنجيب كل عروض الطلب: المختار عادي والباقي مطموس، مش بيتشال من القايمة.
-    let allRes = await supabase
+    const allQuery = (cols) => supabase
       .from('order_offers')
-      .select('id,price,note,technician_id,visit_date,status')
+      .select(cols)
       .eq('order_id', order.id)
       .order('created_at', { ascending: true });
+    let allRes = await allQuery('id,price,note,technician_id,visit_date,status,technician_name,technician_avatar_path');
+    if (allRes.error && isMissingOfferSnapshotColumn(allRes.error)) {
+      allRes = await allQuery('id,price,note,technician_id,visit_date,status');
+    }
     if (allRes.error && isMissingVisitColumn(allRes.error)) {
-      allRes = await supabase
-        .from('order_offers')
-        .select('id,price,note,technician_id,status')
-        .eq('order_id', order.id)
-        .order('created_at', { ascending: true });
+      allRes = await allQuery('id,price,note,technician_id,status');
     }
     const allOffers = (allRes && !allRes.error && Array.isArray(allRes.data) && allRes.data.length)
       ? allRes.data
       : [pick];
     const techIds = allOffers.map((o) => o.technician_id);
     const techs = await loadOfferTechs(techIds);
-    return [['', offerListHtml(allOffers.map((o) => {
+    const cards = allOffers.map((o) => {
       const t = techs[o.technician_id];
+      const view = offerTechView(t, o);
       return {
         id: o.id,
         techId: o.technician_id,
-        avatarPath: t ? t.avatar_path : '',
-        verified: !!(t && t.is_verified),
-        name: techCardName(t),
+        avatarPath: view.avatarPath,
+        verified: view.verified,
+        name: view.name,
         area: techAreaLabel(t),
         price: o.price,
         note: o.note,
         visit: visitLabel(o.visit_date),
         chosen: String(o.id) === String(pick.id) || o.status === 'chosen',
       };
-    })), '', 'offers']];
+    });
+    await collectOfferAvatarUrls(cards);
+    return [['', offerListHtml(cards), '', 'offers']];
   }
   if (i === 2) {
     if (!order.technician_id) return [];
@@ -2604,6 +2607,34 @@ async function readPublicProfiles(ids) {
   }
   publicProfilesBroken = true;
   return [];
+}
+
+// v587 (فرع أ) — لقطة اسم الفني وصورته على العرض نفسه، عشان لو الحساب اتمسح
+// أو صف البروفايل مش راجع، الكارت يفضل بيعرض الاسم بدل «فني».
+function isMissingOfferSnapshotColumn(error) {
+  const msg = String((error && error.message) || '');
+  return /technician_name|technician_avatar_path/.test(msg);
+}
+
+// v587 — صور الفنيين اللي جاية من لقطة العرض محتاجة لينكات موقّعة زي أي صورة بروفايل
+async function collectOfferAvatarUrls(items) {
+  const paths = (items || [])
+    .map((i) => (i && i.avatarPath ? String(i.avatarPath) : ''))
+    .filter((p) => p && !/^(https?:|data:|blob:)/i.test(p));
+  if (!paths.length) return;
+  await collectAvatarUrls([...new Set(paths)].map((p) => ({ avatar_path: p }))).catch(() => {});
+}
+
+function offerTechView(t, offer) {
+  // v588 — اللقطة (اللي الـtrigger بيكتبها من profiles) هي المرجع الأول،
+  // وبعدها صف البروفايل/الـview. مفيش أي قيمة بتيجي من العميل نفسه.
+  const snapName = String((offer && offer.technician_name) || '').trim();
+  const liveName = t && typeof t.full_name === 'string' ? t.full_name.trim() : '';
+  return {
+    name: snapName || liveName || 'فني',
+    avatarPath: (offer && offer.technician_avatar_path) || (t && t.avatar_path) || '',
+    verified: !!(t && t.is_verified),
+  };
 }
 
 async function loadOfferTechs(ids) {
