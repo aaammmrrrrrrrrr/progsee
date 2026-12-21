@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=overlays-content">
+  <meta name="theme-color" content="#001964">
+  <title>فيكس إت — صيانة عندك</title>
+
+  <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
+  <link rel="manifest" href="manifest.json?v=607">
+  <link rel="icon" href="app-icon-192.png?v=607" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="app-icon-180.png?v=607">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="فيكس إت">
+
+
+  <link rel="stylesheet" href="style.css?v=607"><link rel="stylesheet" href="fonts.css">
+<style>
+  /* v278 — شاشة الافتتاح */
+  #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
+  #splash img{width:100%;height:100%;object-fit:cover;display:block}
+  #splash.is-gone{opacity:0;visibility:hidden;pointer-events:none}
+  /* v590 — بعد أول تشغيل مفيش شاشة افتتاح */
+  html.no-splash #splash{display:none!important}
+</style>
+<script>
+  // v590 — شاشة الافتتاح بتظهر أول تشغيل بس؛ بعد كده التطبيق بيفتح على آخر شاشة على طول
+  (function () {
+    try {
+      if (localStorage.getItem('fixit-splash-shown') === '1') {
+        document.documentElement.classList.add('no-splash');
+      } else {
+        localStorage.setItem('fixit-splash-shown', '1');
+      }
+    } catch (e) { /* التخزين مش متاح: الشاشة تظهر زي الأول */ }
+    // v590 — لو فيه شاشة محفوظة، منرسمش الرئيسية قبل ما نرجّعه (مفيش «رفة»)
+    try {
+      var gate = false;
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('fixit-last-screen:') !== 0) continue;
+        try {
+          var v = JSON.parse(localStorage.getItem(k) || '{}');
+          if (!v || !v.screen || v.screen === 'home' || v.screen === 'spec') continue;
+          if (v.at && Date.now() - Number(v.at) > 12 * 3600 * 1000) continue;
+          gate = true; break;
+        } catch (e2) { /* سطر بايظ: نتخطاه */ }
+      }
+      if (gate) {
+        document.documentElement.classList.add('restoring');
+        setTimeout(function () { document.documentElement.classList.remove('restoring'); }, 6000);
+      }
+    } catch (e3) { /* التخزين مش متاح */ }
+  })();
+</script>
+</head>
+<body>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=607" alt="فيكس إت"></div>
+<script>
+  (function () {
+    var done = false;
+    function hide() {
+      if (done) return;
+      done = true;
+      var s = document.getElementById('splash');
+      if (!s) return;
+      s.classList.add('is-gone');
+      setTimeout(function () { if (s && s.parentNode) s.parentNode.removeChild(s); }, 700);
+    }
+    setTimeout(hide, 1500);
+    window.addEventListener('load', function () { setTimeout(hide, 600); });
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(hide, 1500); });
+    setTimeout(hide, 4000);
+  })();
+</script>
+
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=607" alt=""></div>
+  <div id="onboarding" class="onb hidden" aria-hidden="true">
+    <img class="onb-bg" src="onb-1.jpg?v=607" alt="">
+    <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
+    <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
+    <div class="onb-track" id="onb-track">
+      <section class="onb-slide on">
+        <div class="onb-body">
+          <h2>أهلاً بيك في فيكس إت</h2>
+          <p>فني صيانة في تخصصك، من البيت، وبسعر واضح.</p>
+          <div class="onb-steps">
+            <div class="onb-step"><b>١</b><span>اختار التخصص اللي محتاجه</span></div>
+            <div class="onb-step"><b>٢</b><span>اكتب المشكلة وحدد الميعاد والمكان</span></div>
+            <div class="onb-step"><b>٣</b><span>الفني يوصلك وتابع الطلب لحد ما يخلص</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="onb-slide">
+        <div class="onb-body">
+          <h2>فنيين في كل التخصصات</h2>
+          <p>دش، شاشات، كاميرات، كهرباء، تكييف، سباكة وأكتر.</p>
+        </div>
+      </section>
+      <section class="onb-slide">
+        <div class="onb-body">
+          <h2>تابع طلبك خطوة بخطوة</h2>
+          <p>اعرف مين الفني اللي جاي وإمتى يوصل، وقيّم الشغل بعد ما يخلص.</p>
+        </div>
+      </section>
+    </div>
+    <div class="onb-foot">
+      <div class="onb-dots" id="onb-dots"><i class="on"></i><i></i><i></i></div>
+      <button id="onb-next" class="btn btn-primary onb-btn" type="button">التالي</button>
+    </div>
+  </div>
+
+
+<header id="topbar" class="topbar hidden">
+  <div class="topbar-inner">
+    <div class="topbar-user">
+      <img class="topbar-logo" src="app-icon-192.png?v=607" alt="فيكس إت" width="46" height="46">
+      <div id="user-name" class="topbar-name"></div>
+      <div id="user-role" class="topbar-role"></div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-bell" class="btn btn-ghost btn-sm bell" type="button" aria-label="الإشعارات">
+        <svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.5-1.4-1.6V10a5.6 5.6 0 0 0-4.35-5.47V4a1.25 1.25 0 0 0-2.5 0v.53A5.6 5.6 0 0 0 6.4 10v4.9L5 16.5V18h14v-1.5Z"/></svg>
+        <span id="bell-count" class="bell-count hidden">0</span>
+      </button>
+      <button id="btn-theme" class="btn btn-ghost btn-sm" type="button" aria-label="الوضع الليلي"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
+      <button id="btn-signout" class="btn btn-ghost btn-sm" type="button">خروج</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="home-hero" id="brand-hero">
+    <img class="hero-bg" src="hero-banner.webp" alt="">
+    <div class="hero-copy">
+      <h2>محتاج فني؟</h2>
+      <p>اطلبه من هنا<br>ومتتعبش نفسك.</p>
+    </div>
+  </div>
+
+
+  <section id="setup-view" class="hidden">
+    <div class="card">
+      <h1>الإعدادات لسه فاضية</h1>
+      <p>افتح ملف <code>config.js</code> وحط فيه رابط المشروع والمفتاح العام (anon) من Supabase، وبعدها اعمل تحديث للصفحة.</p>
+    </div>
+  </section>
+
+  <section id="auth-view" class="hidden">
+    <div class="auth-mode-bar">
+      <strong id="auth-title">دخول كعميل</strong>
+    </div>
+    <div id="pane-signin" class="card">
+      <form id="form-signin" novalidate>
+        <label>رقم التليفون
+          <input id="signin-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+        </label>
+        <label>كلمة السر
+          <input id="signin-password" type="password" autocomplete="current-password">
+        </label>
+        <p id="signin-error" class="error"></p>
+        <button id="signin-submit" class="btn btn-primary btn-auth" type="submit">تسجيل دخول</button>
+        <!-- v409 — الزرارين جوه الكارت، واللي تحت بيتثبت في مكانه بالـCSS، فمفيش زرار تالت بره الكارت -->
+        <button id="go-signup" class="btn btn-green btn-signup btn-auth auth-signup-bottom" type="button">إنشاء حساب</button>
+      </form>
+    </div>
+
+    <!-- v413 — صفحة «إنشاء حساب»: تلات خانات بس — الاسم، رقم التليفون، رقم سري جديد -->
+    <div id="pane-signup" class="card hidden">
+      <form id="form-signup" novalidate>
+        <label>ادخل اسمك
+          <input id="signup-name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العيلة">
+        </label>
+        <label>رقم التليفون
+          <input id="signup-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+        </label>
+        <label>رقم سري جديد
+          <input id="signup-password" type="password" autocomplete="new-password">
+        </label>
+
+        <p id="signup-error" class="error"></p>
+        <button id="signup-submit" class="btn btn-green btn-signup btn-auth" type="submit">إنشاء حساب</button>
+      </form>
+    </div>
+
+    <!-- v330 — صفحة «إنشاء حساب» للفني: كل البيانات في صفحة واحدة -->
+    <div id="pane-signup-tech" class="card hidden">
+      <form id="form-signup-tech" novalidate>
+        <p class="block-title">إنشاء حساب فني</p>
+
+        <label class="field"><span class="field-label">الاسم</span>
+          <input id="tsu-name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العيلة">
+        </label>
+
+        <label class="field"><span class="field-label">رقم التليفون</span>
+          <input id="tsu-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+        </label>
+
+        <label class="field"><span class="field-label">كلمة السر (6 حروف على الأقل)</span>
+          <input id="tsu-password" type="password" autocomplete="new-password">
+        </label>
+
+        <p class="field-label">تخصصك (اختار حاجة أو أكتر)</p>
+        <div id="tsu-specialties" class="chip-row dish-chips"></div>
+
+        <label class="field"><span class="field-label">المحافظة</span>
+          <select id="tsu-gov"><option value="">اختار المحافظة</option></select>
+        </label>
+        <label class="field"><span class="field-label">المنطقة</span>
+          <select id="tsu-area"><option value="">اختار المحافظة الأول</option></select>
+        </label>
+
+        <!-- v414 — صورة الفني رجعت في صفحة تسجيل الفني، والخطوة الزيادة اتشالت -->
+        <div class="field profile-photo-field">
+          <span class="field-label">صورة شخصية واضحة لوجهك</span>
+          <div class="profile-photo-box">
+            <span class="profile-photo-thumb" id="profile-photo-thumb"></span>
+            <span class="profile-photo-actions">
+              <button type="button" class="btn btn-quiet btn-sm" id="profile-photo-pick">اختار صورة</button>
+              <button type="button" class="mini-x hidden" id="profile-photo-clear" aria-label="شيل الصورة">✕</button>
+            </span>
+          </div>
+          <p id="profile-photo-error" class="error"></p>
+          <input type="file" accept="image/*" id="profile-photo-file" class="hidden">
+        </div>
+
+        <p id="tsu-error" class="error"></p>
+        <button id="tsu-submit" class="btn btn-green btn-signup btn-auth" type="submit">تم</button>
+      </form>
+    </div>
+
+    <div id="pane-profile" class="card hidden">
+      <form id="form-profile" novalidate>
+        <p id="profile-title" class="block-title">اكتب اسمك</p>
+
+        <label class="field"><span class="field-label">الاسم</span>
+          <input id="profile-name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العيلة">
+        </label>
+
+        <div id="profile-tech-box" class="hidden">
+          <p class="field-label">تخصصك (اختار حاجة أو أكتر)</p>
+          <div id="profile-specialties" class="chip-row dish-chips"></div>
+
+          <label class="field"><span class="field-label">المحافظة</span>
+            <select id="profile-gov"><option value="">اختار المحافظة</option></select>
+          </label>
+          <label class="field"><span class="field-label">المنطقة</span>
+            <select id="profile-area"><option value="">اختار المحافظة الأول</option></select>
+          </label>
+
+        </div>
+
+        <p id="profile-error" class="error"></p>
+        <button id="profile-submit" class="btn btn-green btn-auth" type="submit">تم</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="admin-auth-view" class="hidden">
+    <div class="card admin-auth-card">
+      <h2 class="admin-auth-title">دخول الإدارة</h2>
+      <p class="admin-auth-sub">بإيميل الإدارة وكلمة السر.</p>
+      <form id="form-admin-auth" novalidate>
+        <label>الإيميل
+          <input id="admin-auth-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" dir="ltr">
+        </label>
+        <label>كلمة السر
+          <input id="admin-auth-password" type="password" autocomplete="current-password" dir="ltr">
+        </label>
+        <p id="admin-auth-error" class="error"></p>
+        <button id="admin-auth-submit" class="btn btn-primary btn-auth" type="submit">دخول</button>
+      </form>
+      <button id="admin-auth-back" class="btn btn-quiet btn-auth" type="button">رجوع</button>
+    </div>
+  </section>
+
+  <section id="customer-view" class="hidden">
+
+    <div id="dash-view" class="hidden">
+      <button class="dash-row dash-big" data-dash-new type="button">
+        <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span class="dash-text"><strong>طلب جديد</strong><small>اختار التخصص وابعت طلبك</small></span>
+        <span class="home-chev">‹</span>
+      </button>
+
+      <button class="dash-row dash-big" data-dash-orders="" type="button">
+        <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
+        <span class="dash-text"><strong>طلباتي</strong><small>متابعة طلباتك اللي بانتظار التنفيذ واللي تم تنفيذها</small></span>
+        <span class="home-chev">‹</span>
+      </button>
+    </div>
+
+    <div id="spec-view" class="hidden">
+      <div id="spec-grid" class="spec-grid"></div>
+    </div>
+
+    <div id="home-view">
+      <div class="home-cards">
+        <button class="home-card is-primary" id="btn-start-order" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span>
+          <span class="home-text"><strong>تسجيل الدخول ك.عميل</strong><small>ادخل سجل طلبك وفني هيكلمك</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" data-home="tech" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5l-1.6 1.6-3.4-3.4 1.6-1.6a4 4 0 0 1-1.6-1.6Z"/><path d="M13.1 8.9 4.6 17.4a2 2 0 1 0 2.8 2.8l8.5-8.5"/></svg></span>
+          <span class="home-text"><strong>تسجيل الدخول ك.فنى</strong><small>ادخل وسجل بياناتك وحدد مهنتك</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" data-home="tips" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span>
+          <span class="home-text"><strong>نصائح مهمة للعميل والفني</strong><small>تعرف على أهم الإرشادات والنصائح</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" data-home="report" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.7 9.7 0 0 1-2.9-.5L3 21l1.6-4.6A8.3 8.3 0 0 1 3.5 11.5a8.4 8.4 0 0 1 8.6-8.4 8.4 8.4 0 0 1 8.9 8.4Z"/></svg></span>
+          <span class="home-text"><strong>الإبلاغ عن مشكلة</strong><small>ابعت للإدارة وهنرد عليك هنا</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+        <button class="home-card" id="btn-install-app" type="button">
+          <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg></span>
+          <span class="home-text"><strong>ثبّت تطبيق Fixit</strong><small>لتجربة أسرع ووصول للخدمات</small></span>
+          <span class="home-chev">‹</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="orders-view" class="hidden">
+      <!-- v537 — زي شاشة الفني: مفيش عنوان فوق، والشاشة بتبدأ بـ«الكل» والـ4 خانات -->
+      <div class="tech-orders-head"></div>
+      <div id="cust-orders-counts" class="tech-count-cells" dir="rtl" role="group" aria-label="عدد الطلبات في كل حالة"></div>
+
+      <div class="card cust-orders-card">
+        <div id="cust-orders-menu">
+          <button class="tech-order-row home-card" data-cust-tab="open" type="button">
+            <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>
+            <span class="tech-order-name">بانتظار التنفيذ</span>
+            <span id="cust-count-open" class="count-pill">0</span>
+            <span class="home-chev">‹</span>
+          </button>
+          <button class="tech-order-row home-card" data-cust-tab="active" type="button">
+            <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5a4.6 4.6 0 0 0-5.9 5.9L3.5 14.5l6 6 5.1-5.1a4.6 4.6 0 0 0 5.9-5.9l-2.9 2.9-2.6-2.6z"/></svg></span>
+            <span class="tech-order-name">قيد التنفيذ</span>
+            <span id="cust-count-active" class="count-pill">0</span>
+            <span class="home-chev">‹</span>
+          </button>
+          <button class="tech-order-row home-card" data-cust-tab="done" type="button">
+            <span class="home-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.2 2.4 2.4 4.8-5.2"/></svg></span>
+            <span class="tech-order-name">تم التنفيذ</span>
+            <span id="cust-count-done" class="count-pill">0</span>
+            <span class="home-chev">‹</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="customer-orders"></div>
+    </div>
+
+    <div id="order-detail-view" class="hidden">
+      <div id="order-detail-body"></div>
+    </div>
+
+    <div id="tech-profile-view" class="hidden">
+      <div class="flow-head">
+        <strong>بيانات الفني</strong>
+      </div>
+      <div id="tech-profile-body"></div>
+    </div>
+
+    <div id="cust-profile-view" class="hidden">
+      <div class="flow-head">
+        <strong>بيانات العميل</strong>
+      </div>
+      <div id="cust-profile-body"></div>
+    </div>
+
+    <div id="tips-view" class="hidden">
+      <div class="flow-head">
+        <strong>نصائح مهمة</strong>
+      </div>
+      <div class="card">
+        <h3>قبل ما تطلب</h3>
+        <ul class="tips-list">
+          <li>اكتب وصف واضح للعطل، وصوّر المشكلة لو تقدر — ده بيوفّر وقت كبير.</li>
+          <li>اتأكد إن العنوان مظبوط، وحدد الميعاد اللي يناسبك.</li>
+          <li>لو المشكلة كهربا أو غاز، اقفل المصدر الأول واستنى الفني.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>لما الفني يوصل</h3>
+        <ul class="tips-list">
+          <li>اتأكد من اسم الفني والطلب قبل ما يبدأ.</li>
+          <li>اتفق على السعر قبل الشغل، وأي قطع غيار تتقالك الأول.</li>
+          <li>لو حصلت مشكلة، بلّغنا من «الإبلاغ عن مشكلة» على طول.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>للفني</h3>
+        <ul class="tips-list">
+          <li>حدّث تخصصاتك عشان تشوف الطلبات اللي تناسبك بس.</li>
+          <li>اقبل الطلب وأنت قريب، والعميل بيشوف الميعاد اللي انت حددته.</li>
+          <li>صوّر الشغل قبل وبعد، ده بيحميك في أي خلاف.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="report-view" class="hidden">
+      <div class="flow-head">
+        <strong>الإبلاغ عن مشكلة</strong>
+      </div>
+      <div class="card">
+        <p class="muted">اكتب مشكلتك وهنرد عليك هنا في نفس الصفحة.</p>
+        <form id="form-support" novalidate>
+          <label>رسالتك
+            <textarea id="support-body" rows="4" maxlength="1000" placeholder="اكتب الرسالة اللي عايز توصلها للإدارة"></textarea>
+          </label>
+          <p id="support-error" class="error"></p>
+          <button id="support-submit" class="btn btn-primary" type="submit">ابعت</button>
+        </form>
+      </div>
+      <div id="support-thread"></div>
+    </div>
+
+    <div id="order-flow" class="hidden">
+      <div class="flow-head flow-head-col">
+        <strong id="flow-title"></strong>
+        <span id="flow-sub" class="flow-sub hidden"></span>
+      </div>
+      <div id="flow-body"></div>
+    </div>
+
+  
+    <div id="account-view" class="hidden">
+      <div class="flow-head">
+        <strong>حسابي</strong>
+      </div>
+      <div class="account-card">
+        <!-- v336 — الترتيب: الصورة (بالضغط عليها تفتح خانة «تغيير الصورة») → الاسم → رقم الفون → نوع الحساب → التقييم → المربعات -->
+        <div class="account-photo-wrap">
+          <button class="account-photo-tap" id="account-photo-tap" type="button" aria-label="تغيير الصورة">
+            <div class="account-avatar" id="account-avatar">؟</div>
+            <img id="account-photo-img" class="account-photo-img hidden" alt="">
+          </button>
+        </div>
+        <input type="file" accept="image/*" id="account-photo-file" class="hidden">
+        <div class="acct-photo-pop hidden" id="account-photo-pop">
+          <button class="acct-photo-action" id="account-photo-pick" type="button">تغيير الصورة</button>
+          <button class="acct-photo-cancel" id="account-photo-cancel" type="button">إلغاء</button>
+        </div>
+        <div class="account-rows acct-rows">
+          <div class="account-row"><span>الاسم</span><b id="account-name">—</b></div>
+          <div class="account-row"><span>رقم الفون</span><b id="account-phone">—</b></div>
+          <div class="account-row"><span>نوع الحساب</span><b id="account-kind">—</b></div>
+          <div class="account-row hidden" id="account-specialty-row"><span>التخصص</span><b id="account-specialty">—</b></div>
+        </div>
+        <div class="acct-stats hidden" id="acct-stats">
+          <div class="account-row acct-stat">
+            <span>التقييم</span>
+            <b class="acct-rating" id="acct-rating">—</b>
+          </div>
+          <div class="acct-tiles" role="list" aria-label="أعمالك حسب الحالة">
+            <div class="acct-tile" data-state="cancelled" role="listitem" aria-label="تم الإلغاء: 0">
+              <span class="acct-tile-num" id="acct-count-cancelled">0</span>
+              <span class="acct-tile-label">تم الإلغاء</span>
+            </div>
+            <div class="acct-tile" data-state="in_progress" role="listitem" aria-label="قيد التنفيذ: 0">
+              <span class="acct-tile-num" id="acct-count-in_progress">0</span>
+              <span class="acct-tile-label">قيد التنفيذ</span>
+            </div>
+            <div class="acct-tile" data-state="done" role="listitem" aria-label="تم التنفيذ: 0">
+              <span class="acct-tile-num" id="acct-count-done">0</span>
+              <span class="acct-tile-label">تم التنفيذ</span>
+            </div>
+          </div>
+        </div>
+        <div class="account-rows acct-rows">
+          <div class="account-row"><span>الوضع الليلي</span><button id="account-theme" class="btn btn-sm account-theme-btn" type="button">إيقاف</button></div>
+          <div class="account-row">
+            <button id="account-all-notifs" class="account-link" type="button">كل الإشعارات</button>
+            <button id="account-notifs" class="btn btn-sm account-theme-btn" type="button">تشغيل</button>
+          </div>
+          <!-- v336 — تغيير الرقم السري، فوق «تسجيل الخروج» -->
+          <div class="account-row">
+            <button id="account-pass-toggle" class="account-link" type="button">تغيير الرقم السري</button>
+          </div>
+        </div>
+        <div class="acct-pass hidden" id="account-pass-form">
+          <label class="acct-pass-field">الرقم السري القديم
+            <input id="account-pass-old" type="password" autocomplete="current-password">
+          </label>
+          <label class="acct-pass-field">الرقم السري الجديد
+            <input id="account-pass-new" type="password" autocomplete="new-password">
+          </label>
+          <p class="error" id="account-pass-error"></p>
+          <div class="acct-pass-actions">
+            <button class="btn btn-primary btn-sm" id="account-pass-save" type="button">حفظ</button>
+            <button class="btn btn-quiet btn-sm" id="account-pass-cancel" type="button">إلغاء</button>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary account-out" id="account-logout" type="button">تسجيل الخروج</button>
+    </div>
+
+    <div id="all-notifs-view" class="hidden">
+      <div class="flow-head">
+        <strong>كل الإشعارات</strong>
+      </div>
+      <div class="notif-box-bar">
+        <button id="notif-all-select" class="btn btn-quiet btn-sm" type="button">تحديد الكل</button>
+        <button id="notif-all-delete" class="btn btn-ghost btn-sm" type="button" disabled>حذف المحدد</button>
+      </div>
+      <div id="notif-all-list" class="notif-all-list"></div>
+    </div>
+</section>
+
+  <section id="technician-view" class="hidden">
+
+    <!-- v466 — سطر واحد لما عرض الفني ما يتقبلش -->
+    <button id="tech-offer-banner" class="hidden" type="button"></button>
+
+    <div class="card tech-orders-card">
+      <!-- v536 — عنوان «الطلبات» اتشال، الشاشة بتبدأ بـ«الكل» والخانات -->
+      <div class="tech-orders-head"></div>
+      <!-- v533 — 3 خانات: جديدة / جاري التنفيذ / تم الإصلاح، والضغط بيفلتر القايمة -->
+      <div id="tech-orders-counts" class="tech-count-cells" dir="rtl" role="group" aria-label="فلترة الطلبات حسب الحالة"></div>
+
+      <!-- v503 — شريط التابات اتشال من الشاشة بالكامل (بطلب من عمرو)، والشاشة بتعرض قايمة «طلبات» بس.
+           كود التابات وقوايمها زي ما هو في app.js، فلو رجع تاني يكفي إن الديف ده يرجع مكانه:
+           <div id="tech-orders-menu" class="tech-tabs"> ... 4 أزرار data-tech-tab ... </div> -->
+
+      <div id="tech-open-orders" class="hidden"></div>
+      <div id="tech-my-offers" class="hidden"></div>
+      <div id="tech-active-orders" class="hidden"></div>
+      <div id="tech-done-orders" class="hidden"></div>
+    </div>
+
+    <!-- v342 — صفحة «تفاصيل الطلب» للفني، بتفتح لوحدها زي باقي صفحات التطبيق -->
+    <div id="tech-order-detail-view" class="hidden">
+      <div class="flow-head">
+        <strong>تفاصيل الطلب</strong>
+      </div>
+      <div id="tech-order-detail-body"></div>
+    </div>
+  </section>
+
+  <section id="admin-view" class="hidden">
+
+    <div id="admin-home">
+    <div class="brand admin-brand">
+      <h1>Fixit</h1>
+      <p class="muted">مركز تحكم المدير</p>
+    </div>
+
+    <div class="card chart-card">
+      <div class="chart-legend">
+        <span class="lg lg-wait"><i></i> بانتظار التنفيذ <b id="lg-wait">0</b></span>
+        <span class="lg lg-active"><i></i> قيد التنفيذ <b id="lg-active">0</b></span>
+        <span class="lg lg-done"><i></i> تم التنفيذ <b id="lg-done">0</b></span>
+      </div>
+      <div id="admin-chart" class="chart-box"></div>
+      <div class="chart-tabs">
+        <button class="chart-tab active" data-range="day" type="button">يومي</button>
+        <button class="chart-tab" data-range="week" type="button">أسبوعي</button>
+        <button class="chart-tab" data-range="month" type="button">شهري</button>
+        <button class="chart-tab" data-range="year" type="button">سنوي</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="admin-title">غرفة تحكم Fixit الكاملة</h2>
+      <div id="admin-cards" class="admin-cards"></div>
+    </div>
+    </div>
+
+
+    <div id="admin-detail" class="hidden">
+      <div class="flow-head">
+        <strong id="admin-detail-title">تفاصيل</strong>
+      </div>
+      <div id="admin-detail-body"></div>
+    </div>
+
+    <div id="admin-settings" class="hidden">
+      <div class="flow-head">
+        <strong>الإعدادات</strong>
+      </div>
+
+      <div class="card">
+        <h2>النسخ الاحتياطي</h2>
+        <p class="muted">نسخة تلقائية كل ساعة، ونسخة يدوية وقت ما تحب. آخر ٣٠ يوم محفوظة.</p>
+        <div class="backup-times">
+          <div><span>آخر نسخة تلقائية</span><b id="backup-auto">—</b></div>
+          <div><span>آخر نسخة يدوية</span><b id="backup-manual">—</b></div>
+          <div><span>النسخ المحفوظة</span><b id="backup-count">—</b></div>
+        </div>
+        <div class="card-actions">
+          <button id="btn-backup-now" class="btn btn-primary" type="button">نسخة احتياطية الآن</button>
+          <button id="btn-backup-download" class="btn btn-quiet" type="button">نزّل آخر نسخة</button>
+        </div>
+        <p id="backup-error" class="error"></p>
+        <div id="backup-list" class="backup-list"></div>
+      </div>
+
+          <div id="admin-card" class="card">
+      <h2>إشعار لكل الناس</h2>
+      <p class="muted">الرسالة دي هتوصل جرس الإشعارات جوّه التطبيق، وهتتبعت كمان كإشعار على الموبايل لكل اللي فعّلوا الإشعارات.</p>
+      <form id="form-broadcast" novalidate>
+        <label>تبعت لمين؟
+          <select id="broadcast-audience">
+            <option value="all">الكل</option>
+            <option value="customer">العملاء بس</option>
+            <option value="technician">الفنيين بس</option>
+          </select>
+        </label>
+        <label>العنوان
+          <input id="broadcast-title" type="text" maxlength="80" placeholder="مثال: صيانة مجانية الأسبوع ده">
+        </label>
+        <label>الرسالة
+          <textarea id="broadcast-body" rows="3" maxlength="300" placeholder="اكتب الرسالة اللي عايز توصلهم"></textarea>
+        </label>
+        <p id="broadcast-error" class="error"></p>
+        <button id="broadcast-submit" class="btn btn-primary" type="submit">ابعت</button>
+      </form>
+    </div>
+    </div>
+
+    <div id="admin-orders" class="hidden">
+      <div class="flow-head">
+        <strong>الطلبات</strong>
+      </div>
+
+      <div class="card">
+        <input id="admin-orders-search" type="search" placeholder="ابحث باسم العميل أو رقم الطلب..." autocomplete="off">
+        <div class="chip-row" id="admin-orders-filters">
+          <button class="chip is-on" data-filter="all" type="button">الكل</button>
+          <button class="chip" data-filter="wait" type="button">بانتظار التنفيذ</button>
+          <button class="chip" data-filter="active" type="button">قيد التنفيذ</button>
+          <button class="chip" data-filter="done" type="button">تم التنفيذ</button>
+          <button class="chip" data-filter="cancelled" type="button">ملغية</button>
+        </div>
+      </div>
+
+      <div id="admin-orders-list"></div>
+    </div>
+
+    <div id="admin-areas" class="hidden">
+      <div class="flow-head">
+        <strong>المناطق</strong>
+      </div>
+
+      <div class="card">
+        <p class="muted">دي المناطق اللي بتظهر للعميل وهو بيسجل الطلب. اقفل أي منطقة مش شغال فيها.</p>
+        <label>المحافظة
+          <select id="admin-area-gov"></select>
+        </label>
+        <label>منطقة جديدة
+          <input id="admin-area-name" type="text" placeholder="اسم المنطقة" autocomplete="off">
+        </label>
+        <p id="admin-area-error" class="error"></p>
+        <button id="btn-admin-area-add" class="btn btn-primary" type="button">إضافة منطقة</button>
+      </div>
+
+      <div id="admin-area-list"></div>
+    </div>
+
+    <div id="admin-customers" class="hidden">
+      <div class="flow-head">
+        <strong>العملاء</strong>
+      </div>
+      <div class="card">
+        <input id="admin-cust-search" type="search" placeholder="ابحث بالاسم أو الهاتف..." autocomplete="off">
+      </div>
+      <div id="admin-cust-list"></div>
+    </div>
+
+    <div id="admin-banned" class="hidden">
+      <div class="flow-head">
+        <strong>المحظورين</strong>
+      </div>
+      <div class="card">
+        <p class="muted">الرقم اللي هنا مش هيقدر يعمل طلب من التطبيق.</p>
+        <label>رقم الموبايل
+          <input id="banned-phone" type="tel" placeholder="01012345678" autocomplete="off">
+        </label>
+        <label>السبب (اختياري)
+          <input id="banned-reason" type="text" placeholder="مثال: طلبات وهمية" autocomplete="off">
+        </label>
+        <p id="banned-error" class="error"></p>
+        <button id="btn-banned-add" class="btn btn-primary" type="button">حظر الرقم</button>
+      </div>
+      <div id="banned-list"></div>
+    </div>
+
+    <div id="admin-technicians" class="hidden">
+      <div class="flow-head">
+        <strong>الفنيين</strong>
+      </div>
+
+      <div class="card">
+        <input id="admin-tech-search" type="search" placeholder="ابحث باسم الفني أو رقم الهاتف..." autocomplete="off">
+        <div class="chip-row" id="admin-tech-sorts">
+          <button class="chip is-on" data-sort="orders" type="button">حسب الطلبات المنفذة</button>
+          <button class="chip" data-sort="rating" type="button">حسب التقييم</button>
+          <button class="chip" data-sort="name" type="button">حسب الاسم</button>
+        </div>
+      </div>
+
+      <div id="admin-tech-list"></div>
+    </div>
+
+    <div id="admin-messages" class="hidden">
+      <div class="flow-head">
+        <strong>رسائل العملاء</strong>
+      </div>
+      <div id="admin-messages-list"></div>
+    </div>
+
+  
+</section>
+
+</main>
+
+<div id="notif-drawer" class="drawer hidden">
+  <div class="drawer-backdrop" data-action="close-notifs"></div>
+  <aside class="drawer-panel" role="dialog" aria-label="الإشعارات">
+    <div class="drawer-head">
+      <strong>الإشعارات</strong>
+      <span id="notif-role-chip" class="role-chip hidden"></span>
+      <button class="btn btn-ghost btn-sm drawer-x" data-action="close-notifs" type="button" aria-label="إغلاق">✕</button>
+    </div>
+    <div id="notif-list" class="notif-list"></div>
+    <button id="notif-mark-read" class="btn btn-quiet btn-sm" type="button">علّم الكل مقروء</button>
+  </aside>
+</div>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite">
+  <span class="toast-logo"><img src="app-icon-192.png?v=607" alt=""></span>
+  <span id="toast-msg" class="toast-msg"></span>
+</div>
+
+<script src="supabase.js?v=607"></script>
+  <script type="module" src="app.js?v=607"></script>
+
+<nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
+  <button class="nav-btn" data-nav="back" type="button">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6 3 12l6 6"/><path d="M3 12h12a6 6 0 0 1 6 6v1"/></svg></span>
+    <span>رجوع</span>
+  </button>
+  <button class="nav-btn nav-home is-active" data-nav="home" type="button" aria-label="الرئيسية">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10.5 9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg></span>
+    <span>الرئيسية</span>
+  </button>
+  <button class="nav-btn" data-nav="account" type="button">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+    <span>حسابي</span>
+  </button>
+</nav>
+</body>
+</html>
