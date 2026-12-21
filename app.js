@@ -1277,6 +1277,23 @@ function countsFromStats(rows, techId) {
 async function loadMyRatings(orders) {
   const ids = orders.filter((o) => o.status === 'done').map((o) => o.id);
   if (!ids.length) return;
+  // v603 — القراءة المباشرة من order_ratings ممنوعة بصلاحيات الداتابيز (42501)،
+  // فالتقييم كان بيتحفظ فعلاً ومش بيتقرأ تاني: النقطة الحمرا وشيت التقييم بيرجعوا كل مرة.
+  // بنقرا من دالة order_ratings_pair (مفتوحة للطرفين)، والقراءة القديمة fallback بس.
+  try {
+    await loadRatingsPair(ids, { force: true });
+    const known = {};
+    ids.forEach((id) => {
+      const pair = ratingsPair[id];
+      if (pair && pair.tech_stars) known[id] = { order_id: id, stars: pair.tech_stars, note: pair.tech_note || '' };
+    });
+    if (Object.keys(known).length) {
+      myRatings = { ...myRatings, ...known };
+      return;
+    }
+  } catch (error) {
+    // نكمل بالقراءة القديمة تحت.
+  }
   let { data, error } = await supabase
     .from('order_ratings')
     .select('order_id,stars,note')
@@ -7317,7 +7334,9 @@ function urlBase64ToUint8Array(base64String) {
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return null;
   try {
-    swRegistration = await navigator.serviceWorker.register('sw.js');
+    // v602 — من غير كاش للسكربت: أي نسخة قديمة من sw.js (من غير استقبال push)
+    // بتتبدّل على طول، مش تفضل متخزنة على الجهاز.
+    swRegistration = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
     return swRegistration;
   } catch (error) {
     return null;
@@ -7352,13 +7371,20 @@ async function savePushSubscription(subscription, silent = false) {
   const json = subscription.toJSON ? subscription.toJSON() : subscription;
   const keys = json.keys || {};
   if (!json.endpoint || !keys.p256dh || !keys.auth) return false;
-  const { error } = await supabase.from('push_subscriptions').upsert({
+  const rowPayload = {
     user_id: profile.id,
     endpoint: json.endpoint,
     p256dh: keys.p256dh,
     auth: keys.auth,
     created_at: new Date().toISOString(),
-  }, { onConflict: 'user_id,endpoint' });
+  };
+  let { error } = await supabase.from('push_subscriptions').upsert(rowPayload, { onConflict: 'user_id,endpoint' });
+  if (error) {
+    // v602 — لو الـupsert اترفض (قيد مختلف على الجدول)، بنمسح صف الجهاز ونكتبه من جديد.
+    await supabase.from('push_subscriptions').delete().eq('user_id', profile.id).eq('endpoint', json.endpoint);
+    const retry = await supabase.from('push_subscriptions').insert(rowPayload);
+    error = retry.error;
+  }
   if (error) {
     if (!silent) toast(mapError(error), 'error');
     return false;
@@ -7414,11 +7440,11 @@ async function renderPushState() {
   toggle.dataset.on = on ? '1' : '0';
 }
 
-// أول ما التطبيق يفتح بيسأل على الإشعارات، والمستخدم يختار يقبل أو يرفض.
+// v602 — الإذن بيتطلب من لمسة المستخدم: كروم بيمنع طلب الإذن من غير لمسة،
+// وكان الاشتراك ما بيتسجلش خالص، فمفيش أي push بيوصل والتطبيق مقفول.
 let pushAsked = false;
 async function askPushOnce() {
   if (pushAsked) return;
-  pushAsked = true;
   if (!profile || !PUSH_SUPPORT.usable) return;
   if (!('Notification' in window)) return;
   if (Notification.permission !== 'default') {
@@ -7426,15 +7452,34 @@ async function askPushOnce() {
     renderPushState().catch(() => {});
     return;
   }
+  pushAsked = true;
   try {
     const permission = await Notification.requestPermission();
     if (permission === 'granted') {
       await subscribePush(true);
+    } else if (permission === 'default') {
+      // المتصفح ما عرضش الإذن (محتاج لمسة) — بنفكّ القفل ونحاول في اللمسة الجاية.
+      pushAsked = false;
     }
   } catch (error) {
     // المستخدم رفض أو المتصفح مش سامح — الزرار في حسابي بيفضل شغال.
   }
   renderPushState().catch(() => {});
+}
+
+// v602 — أول لمسة من المستخدم بتطلب إذن الإشعارات (كروم بيشترط لمسة حقيقية).
+let pushGestureBound = false;
+function bindPushGesture() {
+  if (pushGestureBound) return;
+  pushGestureBound = true;
+  const tryAsk = () => {
+    if (!profile) return;
+    if (typeof Notification === 'undefined') return;
+    if (Notification.permission !== 'default') return;
+    askPushOnce().catch(() => {});
+  };
+  document.addEventListener('click', tryAsk, true);
+  document.addEventListener('touchend', tryAsk, true);
 }
 
 async function subscribePush(silent = false) {
@@ -8582,6 +8627,8 @@ async function boot() {
 
   profile = data;
   writeCachedProfile(data);
+  // v602 — لو الإذن ممنوح بالفعل، بنأكد إن اشتراك الجهاز متسجل على الحساب ده من أول الدخول.
+  syncPushOnBoot().catch(() => {});
 
   // أي حساب لسه مكمّلش اسمه بيرجع لخطوة الاسم
   if (!String(profile.full_name || '').trim()) {
@@ -10778,6 +10825,7 @@ window.addEventListener('unhandledrejection', (e) => {
 //  تشغيل
 // ---------------------------------------------------------------
 function start() {
+  bindPushGesture();
   const notConfigured = !SUPABASE_URL
     || !SUPABASE_ANON_KEY
     || SUPABASE_URL.includes('YOUR-')
