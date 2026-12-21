@@ -2706,6 +2706,7 @@ function paintTechRatingDots() {
 function refreshRatingDots() {
   paintCustomerRatingDots();
   paintTechRatingDots();
+  paintNotifStepDots();
   // زرار «قيّم العميل» بيختفي بعد ما الفني يقيّم
   document.querySelectorAll('[data-tech-rate]').forEach((btn) => {
     if (!techRatedOrders.has(btn.dataset.techRate)) return;
@@ -2715,11 +2716,94 @@ function refreshRatingDots() {
   });
 }
 
+// v604 — النقطة الحمرا بقت على الخطوة اللي ليها إشعار جديد غير مقروء (مش على الكارت).
+// offer_new → «وصل عرض»، accepted/started → «جار التنفيذ»، order_done → «تم الإصلاح».
+const NOTIF_STEP_BY_KIND = {
+  offer_new: 1, new_offer: 1, offer: 1,
+  accepted: 2, offer_accepted: 2, offer_chosen: 2,
+  started: 2, in_progress: 2, progress: 2,
+  order_done: 3, done: 3, finished: 3,
+};
+
+// خطوات كارت الفني: طلب جديد / ابعت عرض / جاري التنفيذ / تم الإصلاح
+const NOTIF_TECH_STEP_BY_KIND = {
+  order_new: 0, new_order: 0, offer_new: 1,
+  offer_accepted: 2, offer_chosen: 2, accepted: 2,
+  started: 2, in_progress: 2, progress: 2,
+  order_done: 3, done: 3, finished: 3,
+};
+
+function notifStepIndex(row) {
+  const kind = String((row && row.kind) || '').toLowerCase();
+  const title = String((row && row.title) || '');
+  if (currentMode() === 'technician') {
+    // «العميل رفض عرضك» مالوش خطوة: نقطته بتظهر جنب الإشعار نفسه في صفحة الإشعارات
+    if (kind === 'offer_rejected' || kind === 'rejected' || title.indexOf('رفض') !== -1) return null;
+    if (Object.prototype.hasOwnProperty.call(NOTIF_TECH_STEP_BY_KIND, kind)) return NOTIF_TECH_STEP_BY_KIND[kind];
+    if (title.indexOf('طلب جديد') !== -1) return 0;
+    if (title.indexOf('عرض') !== -1) return 1;
+    if (title.indexOf('اختار') !== -1 || title.indexOf('بدأ') !== -1) return 2;
+    if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
+    return null;
+  }
+  if (Object.prototype.hasOwnProperty.call(NOTIF_STEP_BY_KIND, kind)) return NOTIF_STEP_BY_KIND[kind];
+  if (title.indexOf('عرض') !== -1) return 1;
+  if (title.indexOf('بدأ') !== -1 || title.indexOf('قبل طلبك') !== -1) return 2;
+  if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
+  return null;
+}
+
+let notifStepByOrder = {};
+
+// أحدث إشعار غير مقروء لكل طلب هو اللي بيحدد الخطوة (الإشعارات مرتبة تنازلياً).
+function computeNotifSteps() {
+  const map = {};
+  (notifications || []).forEach((row) => {
+    if (!row || row.read_at) return;
+    const oid = row.order_id ? String(row.order_id) : '';
+    if (!oid || oid in map) return;
+    const step = notifStepIndex(row);
+    if (step === null) return;
+    map[oid] = step;
+  });
+  return map;
+}
+
+function paintStepDotIn(card, want) {
+  if (!card) return;
+  card.querySelectorAll('.step').forEach((el, i) => {
+    const on = want !== undefined && Number(want) === i;
+    const circle = el.querySelector('.step-dot') || el;
+    circle.classList.toggle('has-notif-dot', on);
+    const dot = circle.querySelector(':scope > .step-notif-dot');
+    if (on && !dot) {
+      const span = document.createElement('span');
+      span.className = 'step-notif-dot';
+      span.setAttribute('aria-label', 'إشعار جديد');
+      circle.appendChild(span);
+    } else if (!on && dot) {
+      dot.remove();
+    }
+  });
+}
+
+function paintNotifStepDots() {
+  notifStepByOrder = computeNotifSteps();
+  document.querySelectorAll('[data-order-card]').forEach((card) => {
+    paintStepDotIn(card, notifStepByOrder[card.dataset.orderCard]);
+  });
+  // v605 — نفس السلوك عند الفني على كروت طلباته (الطلبات الجديدة/عروضي/قيد وتم التنفيذ)
+  document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
+    paintStepDotIn(card, notifStepByOrder[card.dataset.techJobOpen]);
+  });
+  document.querySelectorAll('[data-open-toggle]').forEach((card) => {
+    paintStepDotIn(card, notifStepByOrder[card.dataset.openToggle]);
+  });
+}
+
 function paintOfferDots() {
   const any = newOfferOrderIds.size > 0;
-  document.querySelectorAll('[data-order-card]').forEach((card) => {
-    setNewDot(card, newOfferOrderIds.has(card.dataset.orderCard));
-  });
+  // v604 — نقطة الكارت اتشالت: بقى فيه نقطة على الخطوة نفسها (paintNotifStepDots).
   // «طلباتي» في الرئيسية، وخانة «بانتظار التنفيذ»، وزرار الرئيسية تحت
   setNewDot(document.querySelector('[data-dash-orders]'), any);
   setNewDot(document.querySelector('[data-cust-tab="open"]'), any);
@@ -3259,7 +3343,10 @@ function paintCustomerOrders(data) {
   newOfferOrderIds = computeNewOffers(offerLatestCache);
   paintOfferDots();
   paintCustomerRatingDots();
+  paintNotifStepDots();
   startNewOfferWatch();
+  // الإشعارات بتتقرا بعد رسم القايمة كمان، عشان النقط تتحط على الخطوة الصح
+  loadNotifications().catch(() => {});
 }
 
 let custOrdersLoading = false;
@@ -6624,7 +6711,9 @@ function paintOpenOrders(data) {
     .filter((order) => techOffers[order.id] && techOffers[order.id].status === 'rejected')
     .map((order) => order.id));
   setNewDot(document.querySelector('[data-tech-tab="open"]'), rejectedIds.size > 0);
-  // v437 — ونقطة القبول/الرفض على كارت الطلب نفسه (وبتطفي أول ما يفتح الطلب)
+  // v605 — نقطة الإشعار على خطوة الطلب عند الفني كمان
+  paintNotifStepDots();
+  // v437 — ونقطة القبول/الرفض على كارت الطلب نفسه (وبتفتح أول ما يفتح الطلب)
   paintTechSignalDots();
   // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
   if (techDetailOrderId) renderTechOrderDetail();
@@ -6745,6 +6834,7 @@ function paintMyOffers(rows) {
     return;
   }
   box.innerHTML = list.map((row) => myOfferCard(row.order, row.state)).join('');
+  paintNotifStepDots();
   paintTechOfferBanner();
 }
 
@@ -7657,6 +7747,7 @@ function notifItemHtml(row) {
       <div class="notif-item-top">
         ${notifAudBadge(aud)}
         ${notifNoHtml(row)}
+        ${unread ? '<span class="notif-dot" aria-label="إشعار جديد"></span>' : ''}
         <strong>${notifTitleHtml(row)}</strong>
         <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
       </div>
@@ -7702,6 +7793,7 @@ function notifPickHtml(row) {
         <span class="notif-pick-top">
           ${notifAudBadge(aud)}
           ${notifNoHtml(row)}
+          ${unread ? '<span class="notif-dot" aria-label="إشعار جديد"></span>' : ''}
           <strong>${notifTitleHtml(row)}</strong>
           <span class="notif-when">${esc(fmtRelative(row.created_at))}</span>
         </span>
@@ -7800,6 +7892,7 @@ async function loadNotifications() {
   const primaryAud = currentMode() === 'technician' ? 'tech' : 'cust';
   const primary = await fetchNotifBucket(supabase, primaryAud);
   notifications = primary.rows;
+  paintNotifStepDots();
   notifError = !primary.ok;
   renderNotifs();
   renderAllNotifs();
@@ -7837,6 +7930,7 @@ async function markAllNotifsRead() {
   }
   notifications = notifications.map((row) => (row.read_at ? row : { ...row, read_at: stamp }));
   renderNotifs();
+  paintNotifStepDots();
   closeNotifs();
 }
 
@@ -7848,6 +7942,7 @@ async function markNotifRead(id) {
   row.read_at = stamp;
   notifications = notifications.map((item) => (item.id === id ? { ...item, read_at: stamp } : item));
   renderNotifs();
+  paintNotifStepDots();
   const clients = [...new Set([clientCustomer, clientTech, supabase].filter(Boolean))];
   for (const c of clients) {
     const { error } = await c.from('notifications').update({ read_at: stamp }).eq('id', id);
@@ -7896,12 +7991,37 @@ function openNotifTarget(row) {
     showView('technician-view');
     applyTechTab(tab);
     pushNav(`tech:${tab}`);
-    if (typeof loadOpenOrders === 'function') loadOpenOrders().catch(() => {});
-    if (typeof loadMyJobs === 'function') loadMyJobs().catch(() => {});
+    const techStep = notifStepIndex(row);
+    // v606 — بنستنى الطلب يبقى محمّل، وبعدها بنفتحه على الخطوة بتاعة الإشعار
+    const openTarget = (tries) => {
+      if (!row || !row.order_id) return;
+      const known = typeof techOrderById === 'function' && techOrderById(row.order_id);
+      if (!known && tries < 12) { setTimeout(() => openTarget(tries + 1), 250); return; }
+      if (typeof openTechOrderDetail === 'function') {
+        openTechOrderDetail(row.order_id, techStep === null ? undefined : techStep);
+      }
+    };
+    Promise.all([
+      typeof loadOpenOrders === 'function' ? loadOpenOrders().catch(() => {}) : null,
+      typeof loadMyJobs === 'function' ? loadMyJobs().catch(() => {}) : null,
+    ]).then(() => openTarget(0)).catch(() => openTarget(0));
     refineTechTab(row).catch(() => {});
   } else {
     showView('customer-view');
-    showHomePart('orders');
+    // v606 — الإشعار بيفتح الطلب على الخطوة اللي عليها النقطة
+    const custStep = notifStepIndex(row);
+    if (row && row.order_id) {
+      const stepArg = custStep === null ? undefined : custStep;
+      const tryOpen = (tries) => {
+        const known = (customerOrders || []).some((o) => String(o.id) === String(row.order_id));
+        if (!known && tries < 12) { setTimeout(() => tryOpen(tries + 1), 250); return; }
+        openOrderDetail(row.order_id, stepArg);
+      };
+      loadCustomerOrders().catch(() => {});
+      tryOpen(0);
+    } else {
+      showHomePart('orders');
+    }
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
