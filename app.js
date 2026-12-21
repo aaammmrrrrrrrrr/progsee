@@ -8011,14 +8011,21 @@ function openNotifTarget(row) {
     // v606 — الإشعار بيفتح الطلب على الخطوة اللي عليها النقطة
     const custStep = notifStepIndex(row);
     if (row && row.order_id) {
+      const targetId = String(row.order_id);
       const stepArg = custStep === null ? undefined : custStep;
-      const tryOpen = (tries) => {
-        const known = (customerOrders || []).some((o) => String(o.id) === String(row.order_id));
-        if (!known && tries < 12) { setTimeout(() => tryOpen(tries + 1), 250); return; }
-        openOrderDetail(row.order_id, stepArg);
+      const doOpen = () => openOrderDetail(row.order_id, stepArg);
+      // v607 — مش بنفتح غير بعد ما تحميل الطلبات يخلص، وإلا الريفريش بيرجّع القايمة
+      // فوق الفتحة والطلب ما بيفتحش (ده اللي كان بيحصل عند العميل).
+      const waitAndOpen = (tries) => {
+        const known = (customerOrders || []).some((o) => String(o.id) === targetId);
+        if (!known && tries < 16) { setTimeout(() => waitAndOpen(tries + 1), 250); return; }
+        doOpen();
+        // لو حصل ريفريش تاني بعد الفتحة ورجّع القايمة، بنفتح الطلب مرة كمان
+        setTimeout(() => {
+          if (String(detailOrderId) !== targetId) doOpen();
+        }, 800);
       };
-      loadCustomerOrders().catch(() => {});
-      tryOpen(0);
+      loadCustomerOrders().catch(() => {}).then(() => waitAndOpen(0));
     } else {
       showHomePart('orders');
     }
