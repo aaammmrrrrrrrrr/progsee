@@ -3178,10 +3178,10 @@ function readFormMemory() {
     const raw = localStorage.getItem(key);
     if (raw) return JSON.parse(raw);
     // ترحيل الذاكرة القديمة (المشتركة) لأول حساب يفتح، عشان مفيش حاجة تضيع
-    const legacy = localStorage.getItem(FORM_MEM_KEY);
-    if (legacy && key !== FORM_MEM_KEY) {
-      localStorage.setItem(key, legacy);
-      return JSON.parse(legacy);
+    // v586 — الذاكرة القديمة المشتركة (fixit-form-memory) بتتجاهل تمامًا وبتتمسح،
+    // عشان مكانش ينتقل عنوان حساب لحساب تاني على نفس الجهاز
+    if (key !== FORM_MEM_KEY) {
+      try { localStorage.removeItem(FORM_MEM_KEY); } catch (e) { /* ignore */ }
     }
     return null;
   } catch (e) { return null; }
@@ -3194,30 +3194,67 @@ function saveFormMemory(patch) {
   } catch (e) { /* التخزين مش متاح */ }
 }
 
-// v585 — بيانات المكان بتتحفظ على صف الحساب نفسه، مش على الجهاز بس
+// v586 — المحافظة والحي على profiles (بيانات عامة أصلاً زي منطقة العمل)،
+// وأماكن السكن واللوكيشن والتواجد في جدول خاص بالمالك profile_private — مش مقروء لأي حد تاني.
+let myPlace = null;
+let myPlaceLoaded = false;
+
+async function loadMyPlace() {
+  if (!profile || !profile.id) return null;
+  if (myPlaceLoaded) return myPlace;
+  const { data, error } = await supabase
+    .from('profile_private')
+    .select('address, lat, lng, available_from, available_to')
+    .eq('user_id', profile.id)
+    .maybeSingle();
+  if (!error) {
+    myPlace = data || {};
+  } else {
+    // الجدول لسه مش متشغّل: بنرجع لأعمدة profiles لو موجودة (نسخة v585)
+    myPlace = {
+      address: profile.address,
+      lat: profile.lat,
+      lng: profile.lng,
+      available_from: profile.available_from,
+      available_to: profile.available_to,
+    };
+  }
+  myPlaceLoaded = true;
+  return myPlace;
+}
+
+async function saveMyPlace(place) {
+  if (!profile || !profile.id) return;
+  const row = {
+    user_id: profile.id,
+    address: place.address || null,
+    lat: place.lat != null ? place.lat : null,
+    lng: place.lng != null ? place.lng : null,
+    available_from: place.available_from || null,
+    available_to: place.available_to || null,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from('profile_private').upsert(row, { onConflict: 'user_id' });
+  if (!error) { myPlace = row; myPlaceLoaded = true; }
+}
+
 async function savePlaceToAccount(place) {
   if (!profile || !profile.id) return;
   const fromEl = document.getElementById('order-from');
   const toEl = document.getElementById('order-to');
-  const full = {
-    governorate_id: place.govId ? Number(place.govId) : null,
-    area_id: place.areaId ? Number(place.areaId) : null,
+  const govId = place.govId ? Number(place.govId) : null;
+  const areaId = place.areaId ? Number(place.areaId) : null;
+  // المحافظة/الحي: نفس الأعمدة الموجودة على profiles
+  const { error } = await supabase.from('profiles').update({ governorate_id: govId, area_id: areaId }).eq('id', profile.id);
+  if (!error) Object.assign(profile, { governorate_id: govId, area_id: areaId });
+  // الباقي: جدول خاص بالمالك
+  await saveMyPlace({
     address: place.addressText || null,
     lat: draftCoords ? draftCoords.lat : null,
     lng: draftCoords ? draftCoords.lng : null,
     available_from: fromEl && fromEl.dataset ? (fromEl.dataset.value || null) : null,
     available_to: toEl && toEl.dataset ? (toEl.dataset.value || null) : null,
-  };
-  // لو الأعمدة الجديدة لسه مش متضافة في الداتابيز: بنحفظ اللي موجود منها بالتدريج
-  const attempts = [
-    full,
-    { governorate_id: full.governorate_id, area_id: full.area_id, address: full.address },
-    { governorate_id: full.governorate_id, area_id: full.area_id },
-  ];
-  for (const patch of attempts) {
-    const { error } = await supabase.from('profiles').update(patch).eq('id', profile.id);
-    if (!error) { Object.assign(profile, patch); return; }
-  }
+  }).catch(() => {});
 }
 
 let draftValues = {};
@@ -5001,11 +5038,13 @@ function wireFlowForm() {
     }
   }
 
-  // v585 — اللي الحساب نفسه حافظه بيكمّل أي خانة لسه فاضية (المحافظة/الحي/الشارع/اللوكيشن/التواجد)
-  if (profile) {
+  // v585/v586 — اللي الحساب نفسه حافظه بيكمّل أي خانة لسه فاضية (المحافظة/الحي/الشارع/اللوكيشن/التواجد)
+  const applyAccountPlace = () => {
+    if (!profile) return;
     const accGov = profile.governorate_id != null ? String(profile.governorate_id) : '';
     const accArea = profile.area_id != null ? String(profile.area_id) : '';
-    const accAddr = String(profile.address || '').trim();
+    const place = myPlace || {};
+    const accAddr = String(place.address || '').trim();
     const memGov = mem && mem.gov ? String(mem.gov) : '';
     // المحافظة/الحي: ذاكرة الحساب على الجهاز الأول، ولو مفيش نستخدم اللي متحفظ على الحساب نفسه
     if (accGov && !memGov) {
@@ -5017,19 +5056,27 @@ function wireFlowForm() {
     }
     const addrEl = $('#order-address');
     if (accAddr && addrEl && !addrEl.value) addrEl.value = accAddr;
-    if (!draftCoords && profile.lat != null && profile.lng != null) {
-      draftCoords = { lat: Number(profile.lat), lng: Number(profile.lng) };
+    if (!draftCoords && place.lat != null && place.lng != null) {
+      draftCoords = { lat: Number(place.lat), lng: Number(place.lng) };
       paintGeo();
     }
     // التواجد: القيم الافتراضية (8 و2) مش بتعتبر محفوظة، فالحساب بيكتب فوقها
-    if (profile.available_from && !(mem && mem.from)) {
-      fromBtn.dataset.value = profile.available_from;
-      setTimeLabel(fromBtn, hourLabel(Number(String(profile.available_from).slice(0, 2))));
+    if (place.available_from && !(mem && mem.from)) {
+      fromBtn.dataset.value = place.available_from;
+      setTimeLabel(fromBtn, hourLabel(Number(String(place.available_from).slice(0, 2))));
     }
-    if (profile.available_to && !(mem && mem.to)) {
-      toBtn.dataset.value = profile.available_to;
-      setTimeLabel(toBtn, hourLabel(Number(String(profile.available_to).slice(0, 2))));
+    if (place.available_to && !(mem && mem.to)) {
+      toBtn.dataset.value = place.available_to;
+      setTimeLabel(toBtn, hourLabel(Number(String(place.available_to).slice(0, 2))));
     }
+  };
+  applyAccountPlace();
+  // بيانات المكان الخاصة بتيجي من الداتابيز بعد الرسم، فبنكمّلها أول ما توصل
+  if (!myPlaceLoaded) {
+    loadMyPlace().then(() => {
+      const form = document.getElementById('flow-form');
+      if (form && document.getElementById('order-address')) applyAccountPlace();
+    }).catch(() => {});
   }
 
   // حفظ اللي بيكتبه عشان يفضل موجود
