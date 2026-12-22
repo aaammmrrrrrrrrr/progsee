@@ -3141,11 +3141,48 @@ async function paintModeDots() {
   }
 }
 
+// v623 — نقطة «طلباتي» في الرئيسية: بتظهر لو فيه إشعار غير مقروء على طلباته أو عرض جديد،
+// وبتتشال أول ما يفتح «طلباتي»، وماترجش بعد الريفريش لحد ما يجي جديد.
+function ordersDashSeenKey() {
+  return `fixit-orders-dash-seen:${(profile && profile.id) || 'guest'}`;
+}
+function readOrdersDashSeen() {
+  try { return window.localStorage.getItem(ordersDashSeenKey()) || ''; } catch (e) { return ''; }
+}
+function markOrdersDashSeen(stamp) {
+  try { window.localStorage.setItem(ordersDashSeenKey(), String(stamp || new Date().toISOString())); } catch (e) { /* ignore */ }
+}
+
+// أحدث حاجة لسه متشافتش عند العميل: إشعار غير مقروء على طلب، أو عرض جديد
+function unseenOrdersStamp() {
+  let best = 0;
+  (notifications || []).forEach((row) => {
+    if (!row || row.read_at || !row.order_id) return;
+    if (notifAudience(row) !== 'cust') return;
+    const t = new Date(row.created_at || 0).getTime();
+    if (Number.isFinite(t) && t > best) best = t;
+  });
+  newOfferOrderIds.forEach((id) => {
+    const t = new Date((offerLatestCache || {})[id] || 0).getTime();
+    if (Number.isFinite(t) && t > best) best = t;
+  });
+  return best;
+}
+
+function paintOrdersDashDot() {
+  const el = document.querySelector('[data-dash-orders]');
+  if (!el) return;
+  const best = unseenOrdersStamp();
+  const seen = readOrdersDashSeen();
+  const seenT = seen ? new Date(seen).getTime() : 0;
+  setNewDot(el, best > 0 && (!seenT || best > seenT));
+}
+
 function paintOfferDots() {
   const any = newOfferOrderIds.size > 0;
   // v604 — نقطة الكارت اتشالت: بقى فيه نقطة على الخطوة نفسها (paintNotifStepDots).
-  // «طلباتي» في الرئيسية، وخانة «بانتظار التنفيذ»، وزرار الرئيسية تحت
-  setNewDot(document.querySelector('[data-dash-orders]'), any);
+  // v623 — «طلباتي» في الرئيسية بقت من الإشعارات غير المقروءة كمان، مش من العروض بس
+  paintOrdersDashDot();
   setNewDot(document.querySelector('[data-cust-tab="open"]'), any);
   // v609 — نقطة الهوم في الشريط اتشالت: بقت على زرار «أنا عميل / أنا فني»
 }
@@ -8280,6 +8317,7 @@ async function loadNotifications() {
   const primary = await fetchNotifBucket(supabase, primaryAud);
   notifications = primary.rows;
   paintNotifStepDots();
+  paintOfferDots();
   notifError = !primary.ok;
   renderNotifs();
   renderAllNotifs();
@@ -9500,6 +9538,9 @@ function wireEvents() {
     row.addEventListener('click', () => {
       ordersFilter = row.dataset.dashOrders || 'all';
       customerOrdersPage = 1;
+      // v623 — فتح «طلباتي» = النقطة اتشافت، وماترجش بعد الريفريش
+      markOrdersDashSeen();
+      paintOrdersDashDot();
       showHomePart('orders');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
