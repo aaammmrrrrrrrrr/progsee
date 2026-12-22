@@ -2760,8 +2760,9 @@ function notifStepIndex(row) {
   const kind = String((row && row.kind) || '').toLowerCase();
   const title = String((row && row.title) || '');
   if (currentMode() === 'technician') {
-    // «العميل رفض عرضك» مالوش خطوة: نقطته بتظهر جنب الإشعار نفسه في صفحة الإشعارات
-    if (kind === 'offer_rejected' || kind === 'rejected' || title.indexOf('رفض') !== -1) return null;
+    // v619 — «العميل رفض عرضك» بقت نقطة على خطوة «ابعت عرض» زي أي إشعار تاني
+    if (kind === 'offer_rejected' || kind === 'rejected') return 1;
+    if (title.indexOf('رفض') !== -1) return 1;
     if (Object.prototype.hasOwnProperty.call(NOTIF_TECH_STEP_BY_KIND, kind)) return NOTIF_TECH_STEP_BY_KIND[kind];
     // v611 — الترتيب مهم: «العميل اختار عرضك» فيها كلمة «عرض» فبتتفحص قبلها
     if (title.indexOf('اختار') !== -1 || title.indexOf('بدأ') !== -1) return 2;
@@ -2786,17 +2787,25 @@ let notifStepByOrder = {};
 const pendingReadOrders = new Set();
 let lastHomePart = '';
 
-function queueReadOnLeave(orderId) {  const id = String(orderId || '');
+function queueReadOnLeave(orderId) {
+  const id = String(orderId || '');
   if (!id) return;
-  if (!unreadIdsForOrder(id).length) return;
-  pendingReadOrders.add(id);
+  const nid = notifIdByOrder[id];
+  if (!nid) return;
+  pendingReadOrders.add(nid);
 }
 
 function flushPendingReads() {
   if (!pendingReadOrders.size) return;
-  const ids = [...pendingReadOrders];
+  const ids = [...pendingReadOrders].filter((nid) => {
+    const row = (notifications || []).find((n) => n.id === nid);
+    return !!row && !row.read_at;
+  });
   pendingReadOrders.clear();
-  ids.forEach((id) => { if (unreadIdsForOrder(id).length) markOrderNotifsRead(id); });
+  if (!ids.length) return;
+  const stamp = new Date().toISOString();
+  applyLocalRead(ids, stamp);
+  pushReadToServer(ids, stamp);
 }
 
 // v617 — الشاشات اللي بترسم كروت طلبات. النقل بينها مش «خروج» من الشاشة.
@@ -2813,8 +2822,13 @@ window.addEventListener('pagehide', () => flushPendingReads());
 let offerCauseVisit = { id: '', on: false };
 
 // أحدث إشعار غير مقروء لكل طلب هو اللي بيحدد الخطوة (الإشعارات مرتبة تنازلياً).
+// v619 — بنسجّل كمان الإشعار اللي النقطة طلعت منه، عشان عند الخروج يتعلّم هو بس مقروء،
+// وأي إشعار تاني على نفس الطلب (مالوش نقطة) يفضل غير مقروء ويبان في الجرس بنقطته.
+let notifIdByOrder = {};
+
 function computeNotifSteps() {
   const map = {};
+  notifIdByOrder = {};
   (notifications || []).forEach((row) => {
     if (!row || row.read_at) return;
     const oid = row.order_id ? String(row.order_id) : '';
@@ -2822,6 +2836,7 @@ function computeNotifSteps() {
     const step = notifStepIndex(row);
     if (step === null) return;
     map[oid] = step;
+    notifIdByOrder[oid] = row.id;
   });
   return map;
 }
