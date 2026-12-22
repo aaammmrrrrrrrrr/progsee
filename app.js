@@ -2826,11 +2826,17 @@ function paintNotifStepDots() {
     paintStepDotIn(card, want);
   });
   // v605 — نفس السلوك عند الفني على كروت طلباته (الطلبات الجديدة/عروضي/قيد وتم التنفيذ)
+  const techWant = (id) => {
+    if (notifStepByOrder[id] !== undefined) return notifStepByOrder[id];
+    // v612 — لو العرض اتقبل ومفيش إشعار مسجّل، النقطة على «جاري التنفيذ»
+    const sig = typeof techOrderSignal === 'function' ? techOrderSignal(techOrderById(id)) : '';
+    return sig && sig.indexOf('acc:') === 0 ? 2 : undefined;
+  };
   document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
-    paintStepDotIn(card, notifStepByOrder[card.dataset.techJobOpen]);
+    paintStepDotIn(card, techWant(card.dataset.techJobOpen));
   });
   document.querySelectorAll('[data-open-toggle]').forEach((card) => {
-    paintStepDotIn(card, notifStepByOrder[card.dataset.openToggle]);
+    paintStepDotIn(card, techWant(card.dataset.openToggle));
   });
 }
 
@@ -6785,8 +6791,8 @@ function paintOpenOrders(data) {
   setNewDot(document.querySelector('[data-tech-tab="open"]'), rejectedIds.size > 0);
   // v605 — نقطة الإشعار على خطوة الطلب عند الفني كمان
   paintNotifStepDots();
-  // v437 — ونقطة القبول/الرفض على كارت الطلب نفسه (وبتفتح أول ما يفتح الطلب)
-  paintTechSignalDots();
+  // v612 — نقطة القبول/الرفض على الكارت اتشالت: الإشعار هو اللي بيرسم النقطة
+  // (مقبول → على «جاري التنفيذ»، مرفوض → جنب الإشعار في قائمة الإشعارات).
   // لو صفحة التفاصيل مفتوحة، بنحدّثها بالبيانات الجديدة
   if (techDetailOrderId) renderTechOrderDetail();
 }
@@ -8023,13 +8029,22 @@ function applyLocalRead(ids, stamp) {
   paintNotifStepDots();
 }
 
+// v612 — التحديث بيتبعت من عميل الحساب اللي انت داخل بيه الأول، وبنشوف الصفوف
+// اللي اتحدّثت فعلاً (مش بس «مفيش خطأ»)، عشان مايحصلش «نجاح وهمي» على حساب تاني.
 function pushReadToServer(ids, stamp) {
   if (!ids || !ids.length) return;
-  const clients = [...new Set([clientCustomer, clientTech, supabase].filter(Boolean))];
+  const clients = [...new Set([supabase, clientCustomer, clientTech].filter(Boolean))];
   (async () => {
     for (const c of clients) {
-      const { error } = await c.from('notifications').update({ read_at: stamp }).in('id', ids);
-      if (!error) return;
+      try {
+        const { data, error } = await c
+          .from('notifications')
+          .update({ read_at: stamp })
+          .in('id', ids)
+          .select('id');
+        if (!error && Array.isArray(data) && data.length) return;
+        if (!error && !Array.isArray(data)) return;   // عميل بسيط بيرجع بدون صفوف
+      } catch (e) { /* جرّب العميل اللي بعده */ }
     }
   })().catch(() => {});
 }
