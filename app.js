@@ -396,6 +396,8 @@ function restoreNav(state) {
       showView('customer-view');
       showHomePart('custprofile');
     } else if (name.indexOf('order:') === 0) {
+      // v616 — رجوع بالتاريخ لنفس الطلب: زيارة جديدة، فالنقطة بتتحسب من جديد
+      offerCauseVisit = { id: '', on: false };
       detailOrderId = name.slice(6);
       showView('customer-view');
       showHomePart('order');
@@ -1604,6 +1606,9 @@ function openOrderDetail(id, step) {
     detailOpenStep = freshOffer ? 1 : 0;
   }
   detailOrderId = id;
+  // v616 — نقطة كارت العرض بتتحسب هنا قبل ما إشعارات الطلب تتعلّم مقروءة،
+  // عشان تظهر في الزيارة دي وتختفي في الزيارة اللي بعدها.
+  offerCauseVisit = { id: String(id), on: offerCauseUnread(id) };
   showHomePart('order');
   markOrderNotifsRead(id);
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1775,7 +1780,11 @@ async function techDetailRows(techId, options) {
     const fetched = await loadOfferTechs([techId]);
     t = { ...(fetched[techId] || {}), ...(t || {}) };
   }
-  if (!t) return [];
+  // v616 — قبل كده كان بيرجع صف واحد باسم «فني» وباقي الصفحة فاضية
+  const hasData = !!t && (String(t.full_name || '').trim() !== ''
+    || t.governorate_id != null || t.area_id != null
+    || (Array.isArray(t.specialties) && t.specialties.length > 0) || !!t.phone);
+  if (!hasData) return [];
   // Only registered service-area IDs from the approved technician data for this order.
   // Do not fall back to a profile address, order address, or location coordinates.
   const area = t.area_id == null ? null : catalog.areas.find((item) => String(item.id) === String(t.area_id));
@@ -2763,6 +2772,11 @@ let notifStepByOrder = {};
 // v614 — أي نقطة ظهرت على الشاشة بقت «متشافه»: بنعلّم إشعارها مقروء في الداتابيز،
 // وبنفضل نرسم النقطة في الجلسة الحالية بس (بعد الخروج والدخول مش بترجع).
 const sessionSeenDots = new Map();
+// v616 — نقطة كارت العرض: بتتحسب مرة واحدة عند دخول الطلب، وبتفضل في الزيارة دي بس.
+// الخروج والرجوع بيعيدوا الحساب من حالة القراءة، فمش بترجع تاني.
+let offerCauseVisit = { id: '', on: false };
+// v616 — نقطة سبب الإشعار عند الفني: تفضل مرسومة في الجلسة وبتختفي بعد الريفريش
+const causeDotSeenTech = new Set();
 
 // أحدث إشعار غير مقروء لكل طلب هو اللي بيحدد الخطوة (الإشعارات مرتبة تنازلياً).
 function computeNotifSteps() {
@@ -2849,33 +2863,62 @@ const offerDecisionTest = (n) => {
   return t.indexOf('اختار') !== -1 || t.indexOf('رفض') !== -1 || t.indexOf('قبل') !== -1;
 };
 
+// v616 — هل كارت العرض لسه محتاج نقطة؟ (طلب مفتوح + عرض، والإشعار لسه متقرأش
+// أو العرض نفسه لسه ما اتشافش). بعد أول رسم كل ده بيتعلّم مقروء ومش بيرجع.
+function offerCauseUnread(id) {
+  if (!id) return false;
+  const order = (customerOrders || []).find((o) => String(o.id) === String(id));
+  if (!order || String(order.status) !== 'open') return false;
+  if (!(offerLatestCache || {})[id]) return false;
+  if (hasUnreadNotif(id, offerNotifTest)) return true;
+  return hasFreshOffer(id) || newOfferOrderIds.has(String(id)) || computeNewOffers(offerLatestCache).has(String(id));
+}
+
 function paintCauseDots() {
-  // العميل: النقطة على كارت العرض اللي مستني قراره (طلب مفتوح + عرض مستني)
+  // العميل: النقطة على كارت العرض — سببها إشعار عرض مش متقرأ، مش مجرد وجود عرض مستني
   const panel = document.querySelector('#step-panel .step-offer-list');
   if (panel) {
     const cards = [...panel.querySelectorAll('.step-offer')];
     const target = cards.find((cd) => !cd.classList.contains('is-chosen') && !cd.classList.contains('is-faded')) || cards[0];
     const price = target ? target.querySelector('.oc-price') : null;
-    const order = (customerOrders || []).find((o) => String(o.id) === String(detailOrderId));
-    const waiting = !!order && String(order.status) === 'open' && !!(offerLatestCache || {})[detailOrderId];
-    setCauseDot(price, waiting);
-    if (waiting && unreadIdsForOrder(detailOrderId).length) markOrderNotifsRead(detailOrderId);
+    const id = String(detailOrderId || '');
+    // v616 — الحساب مرة واحدة في الزيارة؛ بعد ما الإشعار يتعلّم مقروء النقطة مش بترجع
+    if (offerCauseVisit.id !== id) {
+      offerCauseVisit = { id, on: offerCauseUnread(id) };
+      if (offerCauseVisit.on) markOrderNotifsRead(id);
+    }
+    setCauseDot(price, offerCauseVisit.on);
   }
-  // الفني: النقطة على كارت عرضه لما العميل يقبله أو يرفضه (سبب الإشعار)
+  // الفني: النقطة على كارت عرضه لما العميل يقبله أو يرفضه — برضه من الإشعار غير المقروء
   const techState = (id) => {
     const mine = techMyOffers[id] || techOffers[id];
     const st = mine ? String(mine.status || '') : '';
     return st === 'chosen' || st === 'rejected';
   };
+  const techCause = (id) => {
+    const key = String(id || '');
+    if (!key) return false;
+    if (causeDotSeenTech.has(key)) return true;
+    return techState(key) && hasUnreadNotif(key, offerDecisionTest);
+  };
+  const paintTechCause = (id, price) => {
+    const key = String(id || '');
+    const on = techCause(key);
+    setCauseDot(price, on);
+    if (on && key && !causeDotSeenTech.has(key)) {
+      causeDotSeenTech.add(key);
+      markOrderNotifsRead(key);
+    }
+  };
   document.querySelectorAll('[data-open-toggle]').forEach((card) => {
     const price = card.querySelector('.oc-price');
     if (!price) return;
-    setCauseDot(price, techState(card.dataset.openToggle));
+    paintTechCause(card.dataset.openToggle, price);
   });
   // وكمان جوه تفاصيل الطلب عند الفني (نفس كارت العرض)
   if (typeof techDetailOrderId !== 'undefined' && techDetailOrderId) {
     document.querySelectorAll('#tech-order-detail-view .oc-price').forEach((price) => {
-      setCauseDot(price, techState(techDetailOrderId));
+      paintTechCause(techDetailOrderId, price);
     });
   }
 }
@@ -3039,7 +3082,10 @@ let publicProfilesBroken = false;
 async function readPublicProfiles(ids) {
   const unique = [...new Set((ids || []).filter(Boolean))];
   if (!unique.length || publicProfilesBroken) return [];
-  const tries = ['id, full_name, avatar_path, role', 'id, full_name, avatar_path', 'id, full_name'];
+  // v616 — الـview العامة بقت مصدر المحافظة والحي والتخصص كمان (لو الأعمدة موجودة)
+  const tries = ['id, full_name, avatar_path, role, is_verified, governorate_id, area_id, specialties',
+    'id, full_name, avatar_path, role, governorate_id, area_id',
+    'id, full_name, avatar_path, role', 'id, full_name, avatar_path', 'id, full_name'];
   for (const cols of tries) {
     const { data, error } = await supabase.from('public_profiles').select(cols).in('id', unique);
     if (!error) return data || [];
@@ -3143,11 +3189,17 @@ async function loadOfferTechs(ids) {
     (viewRows || []).forEach((row) => {
       if (!row || !row.id) return;
       const prev = out[row.id] || {};
+      // v616 — المحافظة والحي والتخصص كانت ناقصة هنا، عشان كده كارت العرض مكنش
+      // بيعرض «المحافظة، الحي» تحت اسم الفني وصفحة بياناته كانت فاضية.
       out[row.id] = Object.assign({}, prev, {
         id: row.id,
         full_name: row.full_name || prev.full_name || '',
         avatar_path: row.avatar_path === undefined ? prev.avatar_path : row.avatar_path,
         role: row.role || prev.role,
+        is_verified: row.is_verified === undefined ? prev.is_verified : row.is_verified,
+        governorate_id: row.governorate_id === undefined ? prev.governorate_id : row.governorate_id,
+        area_id: row.area_id === undefined ? prev.area_id : row.area_id,
+        specialties: Array.isArray(row.specialties) ? row.specialties : prev.specialties,
       });
       techProfileCache.set(String(row.id), out[row.id]);
     });
@@ -4111,6 +4163,8 @@ function hideCustomerOrderScreens() {
 }
 
 function showHomePart(part) {
+  // v616 — الخروج من الطلب بيقفل زيارة كارت العرض: الرجوع تاني بيحسب النقطة من جديد
+  if (part !== 'order') offerCauseVisit = { id: '', on: false };
   // v485 — وضع الفني: أي محاولة لفتح «طلب جديد/طلباتي» بترجع للرئيسية
   if (isTechMode() && (part === 'dash' || part === 'orders')) part = 'home';
   hideCustomerOrderScreens();
