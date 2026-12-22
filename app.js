@@ -349,6 +349,9 @@ function showTechMenu() {
 }
 
 function applyTechTab(key) {
+  // v617 — تبديل التاب = خروج من الشاشة اللي عليها النقط
+  if (lastTechTab && lastTechTab !== key) flushPendingReads();
+  lastTechTab = key;
   hideTechOrderDetail();
   const menu = document.getElementById('tech-orders-menu');
   if (menu) menu.classList.remove('hidden');
@@ -572,6 +575,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function navBack() {
+  // v617 — الرجوع = خروج من الشاشة الحالية
+  flushPendingReads();
   if (isBackDead()) return;
   // v468 — مفيش رجوع من طلب «تم التنفيذ» قبل تقييم العميل
   if (techMustRateOrderId()) { toast('لازم تقيّم العميل الأول.'); return; }
@@ -632,6 +637,8 @@ let sessionMode = null;
 try { sessionMode = localStorage.getItem('fixit-mode'); } catch (e) { sessionMode = null; }
 
 function setSessionMode(mode) {
+  // v617 — تبديل الحساب (عميل/فني) = خروج من الشاشة
+  flushPendingReads();
   sessionMode = mode === 'technician' ? 'technician' : 'customer';
   try { localStorage.setItem('fixit-mode', sessionMode); } catch (e) { /* مش مشكلة */ }
   useModeClient(sessionMode);
@@ -1609,6 +1616,8 @@ function openOrderDetail(id, step) {
   // v616 — نقطة كارت العرض بتتحسب هنا قبل ما إشعارات الطلب تتعلّم مقروءة،
   // عشان تظهر في الزيارة دي وتختفي في الزيارة اللي بعدها.
   offerCauseVisit = { id: String(id), on: offerCauseUnread(id) };
+  // v617 — فتح الطلب = خروج من اللستة، فنقط اللستة بتتعلّم مقروءة هنا
+  flushPendingReads();
   showHomePart('order');
   markOrderNotifsRead(id);
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2771,12 +2780,36 @@ function notifStepIndex(row) {
 let notifStepByOrder = {};
 // v614 — أي نقطة ظهرت على الشاشة بقت «متشافه»: بنعلّم إشعارها مقروء في الداتابيز،
 // وبنفضل نرسم النقطة في الجلسة الحالية بس (بعد الخروج والدخول مش بترجع).
-const sessionSeenDots = new Map();
+// v617 — النقط بتترسم وتفضل ظاهرة طول ما هو على الشاشة، والقراءة بتتأجل لحد ما يسيبها.
+// أي طلب ظهرت نقطته بيتسجل هنا، ولما يخرج من الشاشة (أو يفتح الطلب) بيتعلّم مقروء في الداتابيز.
+const pendingReadOrders = new Set();
+let lastHomePart = '';
+
+function queueReadOnLeave(orderId) {  const id = String(orderId || '');
+  if (!id) return;
+  if (!unreadIdsForOrder(id).length) return;
+  pendingReadOrders.add(id);
+}
+
+function flushPendingReads() {
+  if (!pendingReadOrders.size) return;
+  const ids = [...pendingReadOrders];
+  pendingReadOrders.clear();
+  ids.forEach((id) => { if (unreadIdsForOrder(id).length) markOrderNotifsRead(id); });
+}
+
+// v617 — الشاشات اللي بترسم كروت طلبات. النقل بينها مش «خروج» من الشاشة.
+const CARD_SCREENS = new Set(['home', 'dash', 'orders', 'order']);
+let lastTechTab = '';
+function leavingCardScreen(part) {
+  return !!lastHomePart && CARD_SCREENS.has(lastHomePart) && !CARD_SCREENS.has(part);
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushPendingReads(); });
+window.addEventListener('pagehide', () => flushPendingReads());
 // v616 — نقطة كارت العرض: بتتحسب مرة واحدة عند دخول الطلب، وبتفضل في الزيارة دي بس.
 // الخروج والرجوع بيعيدوا الحساب من حالة القراءة، فمش بترجع تاني.
 let offerCauseVisit = { id: '', on: false };
-// v616 — نقطة سبب الإشعار عند الفني: تفضل مرسومة في الجلسة وبتختفي بعد الريفريش
-const causeDotSeenTech = new Set();
 
 // أحدث إشعار غير مقروء لكل طلب هو اللي بيحدد الخطوة (الإشعارات مرتبة تنازلياً).
 function computeNotifSteps() {
@@ -2885,7 +2918,8 @@ function paintCauseDots() {
     // v616 — الحساب مرة واحدة في الزيارة؛ بعد ما الإشعار يتعلّم مقروء النقطة مش بترجع
     if (offerCauseVisit.id !== id) {
       offerCauseVisit = { id, on: offerCauseUnread(id) };
-      if (offerCauseVisit.on) markOrderNotifsRead(id);
+      // v617 — مش بنعلّم مقروء وهى بتترسم: بنسجّلها وبتتعلّم لما يسيب الشاشة
+      if (offerCauseVisit.on) queueReadOnLeave(id);
     }
     setCauseDot(price, offerCauseVisit.on);
   }
@@ -2898,17 +2932,14 @@ function paintCauseDots() {
   const techCause = (id) => {
     const key = String(id || '');
     if (!key) return false;
-    if (causeDotSeenTech.has(key)) return true;
     return techState(key) && hasUnreadNotif(key, offerDecisionTest);
   };
   const paintTechCause = (id, price) => {
     const key = String(id || '');
     const on = techCause(key);
     setCauseDot(price, on);
-    if (on && key && !causeDotSeenTech.has(key)) {
-      causeDotSeenTech.add(key);
-      markOrderNotifsRead(key);
-    }
+    // v617 — زي نقطة الخطوة: تفضل ظاهرة وبتتعلّم مقروءة لما يسيب الشاشة
+    if (on) queueReadOnLeave(key);
   };
   document.querySelectorAll('[data-open-toggle]').forEach((card) => {
     const price = card.querySelector('.oc-price');
@@ -2926,19 +2957,14 @@ function paintCauseDots() {
 function paintNotifStepDots() {
   notifStepByOrder = computeNotifSteps();
   paintModeDots().catch(() => {});
-  const seenNow = [];
   document.querySelectorAll('[data-order-card]').forEach((card) => {
     const id = card.dataset.orderCard;
     let want = notifStepByOrder[id];
     // v610 — لو مفيش إشعار مسجّل (زي العروض القديمة قبل ما الـtrigger يتسطّب)،
     // النقطة بتتحسب من العروض نفسها: طلب مفتوح عليه عرض أحدث من آخر مرة فتحت الطلب.
     if (want === undefined && hasFreshOffer(id)) want = 1;
-    // v614 — نقطة اتشافت في الجلسة دي بتفضل مرسومة لحد ما تخرج وتدخل تاني
-    if (want === undefined && sessionSeenDots.has(id)) want = sessionSeenDots.get(id);
-    if (want !== undefined) {
-      sessionSeenDots.set(id, want);
-      if (notifStepByOrder[id] !== undefined) seenNow.push(id);
-    }
+    // v617 — النقطة بتفضل مرسومة، والقراءة بتتأجل لحد ما يسيب الشاشة
+    if (want !== undefined && notifStepByOrder[id] !== undefined) queueReadOnLeave(id);
     paintStepDotIn(card, want);
   });
   // v605 — نفس السلوك عند الفني على كروت طلباته (الطلبات الجديدة/عروضي/قيد وتم التنفيذ)
@@ -2950,29 +2976,17 @@ function paintNotifStepDots() {
   };
   document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
     const id = card.dataset.techJobOpen;
-    let want = techWant(id);
-    if (want === undefined && sessionSeenDots.has(id)) want = sessionSeenDots.get(id);
-    if (want !== undefined) {
-      sessionSeenDots.set(id, want);
-      if (notifStepByOrder[id] !== undefined) seenNow.push(id);
-    }
+    const want = techWant(id);
+    if (want !== undefined && notifStepByOrder[id] !== undefined) queueReadOnLeave(id);
     paintStepDotIn(card, want);
   });
   document.querySelectorAll('[data-open-toggle]').forEach((card) => {
     const id = card.dataset.openToggle;
-    let want = techWant(id);
-    if (want === undefined && sessionSeenDots.has(id)) want = sessionSeenDots.get(id);
-    if (want !== undefined) {
-      sessionSeenDots.set(id, want);
-      if (notifStepByOrder[id] !== undefined) seenNow.push(id);
-    }
+    const want = techWant(id);
+    if (want !== undefined && notifStepByOrder[id] !== undefined) queueReadOnLeave(id);
     paintStepDotIn(card, want);
   });
   paintCauseDots();
-  // v614 — أي نقطة ظهرت على الشاشة = اتشافت: إشعارات الطلب ده بتتعلّم مقروءة في الداتابيز
-  [...new Set(seenNow)].forEach((id) => {
-    if (unreadIdsForOrder(id).length) markOrderNotifsRead(id);
-  });
 }
 
 // v609 — نقطة الإشعار على زرار «أنا عميل / أنا فني» حسب الحساب اللي ليه إشعارات غير مقروءة
@@ -4163,6 +4177,10 @@ function hideCustomerOrderScreens() {
 }
 
 function showHomePart(part) {
+  // v617 — النقط بتتعلّم مقروءة لما يسيب الشاشة اللي عليها. الشاشات اللي فيها كروت طلبات
+  // (الرئيسية/طلباتي/تفاصيل الطلب) مش بتفلش لما يتنقل بينها، عشان النقطة تفضل ظاهرة.
+  if (leavingCardScreen(part)) flushPendingReads();
+  lastHomePart = part;
   // v616 — الخروج من الطلب بيقفل زيارة كارت العرض: الرجوع تاني بيحسب النقطة من جديد
   if (part !== 'order') offerCauseVisit = { id: '', on: false };
   // v485 — وضع الفني: أي محاولة لفتح «طلب جديد/طلباتي» بترجع للرئيسية
@@ -6290,6 +6308,8 @@ function techOrderNoFor(id) {
 function openTechOrderDetail(id, stepIndex) {
   const order = techOrderById(id);
   if (!order) return;
+  // v617 — فتح الطلب = خروج من اللستة، فنقط اللستة بتتعلّم مقروءة هنا
+  flushPendingReads();
   techDetailOrderId = id;
   techDetailOrderNo = techOrderNoFor(id);
   markOrderNotifsRead(id);
