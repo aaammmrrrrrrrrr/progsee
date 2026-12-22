@@ -3458,6 +3458,7 @@ function onOfferClick(event) {
     const form = offerFormFor(id);
     if (form) {
       form.classList.remove('hidden');
+      offerFormOpenOrderId = String(id);
       newBtn.classList.add('hidden');
       const cta = newBtn.closest('.tech-offer-cta');
       if (cta) cta.classList.add('is-open');
@@ -3471,6 +3472,7 @@ function onOfferClick(event) {
     const id = closeBtn.dataset.offerClose;
     const form = offerFormFor(id);
     if (form) form.classList.add('hidden');
+    offerFormOpenOrderId = '';
     const trigger = document.querySelector(`[data-offer-new="${id}"], [data-offer-edit="${id}"]`);
     if (trigger) {
       trigger.classList.remove('hidden');
@@ -6297,6 +6299,7 @@ function hideTechOrderDetail() {
   techDetailOrderId = '';
   techDetailOrderNo = '';
   techDetailStep = -1;
+  offerFormOpenOrderId = '';
 }
 
 // «تفاصيل» بتفتح صفحة لوحدها (زي باقي صفحات التطبيق) و«رجوع» بيرجع للقايمة
@@ -6326,6 +6329,7 @@ function openTechOrderDetail(id, stepIndex) {
   if (!order) return;
   // v617 — فتح الطلب = خروج من اللستة، فنقط اللستة بتتعلّم مقروءة هنا
   flushPendingReads();
+  offerFormOpenOrderId = '';
   techDetailOrderId = id;
   techDetailOrderNo = techOrderNoFor(id);
   markOrderNotifsRead(id);
@@ -6361,6 +6365,9 @@ function openTechOrderDetail(id, stepIndex) {
 }
 
 function renderTechOrderDetail() {
+  // v620 — لو فورم «ابعت عرض» مفتوح، ممنوع إعادة رسم الصفحة: الرسم بيعيد بناء الفورم،
+  // فالإنبت بيتشال والكيبورد يتقفل والصفحة ترجع لأولها وهو بيكتب السعر.
+  if (offerFormOpenOrderId && String(offerFormOpenOrderId) === String(techDetailOrderId)) return;
   const box = document.getElementById('tech-order-detail-body');
   const order = techOrderById(techDetailOrderId);
   if (!box) return;
@@ -6565,8 +6572,10 @@ function techOrderRows(order, customer) {
 // زراير الشغل حسب حالة الطلب
 function techActionButtons(order) {
   const buttons = [];
+  // v621 — «بدأت الشغل» اتشالت خالص: الفني مبقاش بيسجّل بداية الشغل.
+  // على الطلب المقبول بقى فيه زرار واحد للتنفيذ: «خلصت شغل».
   if (order.status === 'accepted') {
-    buttons.push(`<button class="btn btn-primary btn-sm" data-action="start" data-id="${esc(order.id)}" type="button">بدأت الشغل</button>`);
+    buttons.push(`<button class="btn btn-primary btn-sm" data-action="finish" data-id="${esc(order.id)}" type="button">خلصت شغل</button>`);
   }
   if (order.status === 'in_progress') {
     buttons.push(`<button class="btn btn-primary btn-sm" data-action="finish" data-id="${esc(order.id)}" type="button">خلصت</button>`);
@@ -7219,6 +7228,9 @@ function offerFormFor(orderId) {
   return document.querySelector(`[data-offer-form="${orderId}"]`);
 }
 
+// v620 — الطلب اللي فورم عرضه مفتوح دلوقتي (بيتجاهل أي إعادة رسم لحد ما يتقفل أو يتبعت)
+let offerFormOpenOrderId = '';
+
 // قفل إرسال العرض: طلب واحد = عملية واحدة، والدوسة التانية أثناء الإرسال مبتعملش حاجة.
 const pendingOffers = new Set();
 
@@ -7319,7 +7331,7 @@ async function saveOffer(orderId, button) {
       offerRow.state = offerStateFor(offerRow.offer, offerRow.order);
       if (!document.getElementById('tech-my-offers').classList.contains('hidden')) paintMyOffers(myOffersCache);
     }
-    if (techDetailOrderId === orderId) renderTechOrderDetail();
+    if (techDetailOrderId === orderId) { offerFormOpenOrderId = ''; renderTechOrderDetail(); }
     toast(wasRejected ? 'العرض الجديد اتبعت للعميل.' : (wasPending ? 'العرض اتعدل.' : 'العرض اتبعت للعميل.'));
     // القايمة بتتحدث في الخلفية، مش في وش المستخدم.
     loadOpenOrders().catch(() => {});
@@ -7492,12 +7504,11 @@ async function saveSpecialties(event) {
 // ---------------------------------------------------------------
 const ACTION_SUCCESS = {
   accept: 'تمام، الطلب بقى باسمك. العميل شايفك دلوقتي.',
-  start: 'الطلب بقى جاري الشغل.',
   finish: 'تمام، الطلب اتقفل كمكتمل.',
   cancel: 'الطلب اتلغى.',
 };
 
-const ACTION_STATUS = { accept: 'accepted', start: 'in_progress', finish: 'done', cancel: 'cancelled' };
+const ACTION_STATUS = { accept: 'accepted', finish: 'done', cancel: 'cancelled' };
 
 // بنعدّل الطلب محليًا ونعيد رسم الكارت فورًا، والسيرفر بيتزامن في الخلفية.
 function applyOrderLocally(id, status, extra) {
@@ -7579,6 +7590,19 @@ async function runAction(action, id, button) {
     showHomePart('orders');
     refreshCurrentView();
     return;
+  }
+  // v621 — «خلصت شغل» على طلب لسه مقبول: السيرفر بيرفض finish قبل in_progress (BAD_STATUS)،
+  // فبنعدّي خطوة البدء جوه نفس الدوسة، من غير أي واجهة ولا رسالة ولا إشعار.
+  if (action === 'finish') {
+    const known = techOrderById(id) || (customerOrders || []).find((o) => String(o.id) === String(id)) || {};
+    if (String(known.status) === 'accepted') {
+      const { error: startError } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'start' });
+      if (startError) {
+        toast(mapError(startError), 'error');
+        button.disabled = false;
+        return;
+      }
+    }
   }
   const { error } = action === 'apologize'
     ? await supabase.rpc('tech_apologize', { p_order_id: id })
@@ -9844,7 +9868,7 @@ document.addEventListener('keydown', (event) => {
       refreshCurrentView();
       return;
     }
-    if (['accept', 'start', 'finish', 'cancel', 'apologize'].includes(action)) {
+    if (['accept', 'finish', 'cancel', 'apologize'].includes(action)) {
       runAction(action, button.dataset.id, button);
     }
   });
