@@ -6163,3 +6163,24 @@ html.dark .notif-dot { box-shadow: 0 0 0 2px rgba(0, 25, 70, .9); }
   box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
 }
 html.dark .mode-dot { box-shadow: 0 0 0 2px rgba(0, 25, 70, .9); }
+
+/* v613 — نقطة حمرا على سبب الإشعار (شيب سعر العرض) */
+.oc-price.has-cause-dot { position: relative; }
+.oc-cause-dot {
+  position: absolute;
+  top: -.25rem;
+  right: -.25rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e11d2f;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, .9),
+    0 2px 6px rgba(225, 29, 47, .55);
+  pointer-events: none;
+}
+html.dark .oc-cause-dot {
+  box-shadow:
+    0 0 0 2px rgba(0, 25, 70, .92),
+    0 2px 8px rgba(255, 80, 90, .65);
+}

@@ -2463,6 +2463,8 @@ async function toggleStepPanel(i) {
   const html = await stepPanelHtml(order, i);
   clearTimeout(loadingTimer);
   if (request === stepPanelRequest && panel.isConnected) panel.innerHTML = html;
+  // v613 — نقطة سبب الإشعار على كارت العرض
+  paintCauseDots();
   // خانة «تم الإصلاح» بتفتح شيت التقييم العادي لنفس الطلب (لو لسه ما اتقيّمش).
   if (i === 3 && order.status === 'done' && order.technician_id
     && !myRatings[order.id] && !customerLocalRatedHas(order.id)) {
@@ -2814,6 +2816,67 @@ function paintStepDotIn(card, want) {
   });
 }
 
+// v613 — نقطة على «سبب الإشعار» نفسه (شيب السعر في كارت العرض)، زيادة على نقطة الخطوة
+function hasUnreadNotif(orderId, test) {
+  if (!orderId) return false;
+  return (notifications || []).some((n) => !n.read_at
+    && n.order_id && String(n.order_id) === String(orderId)
+    && (!test || test(n)));
+}
+
+function setCauseDot(el, on) {
+  if (!el) return;
+  el.classList.toggle('has-cause-dot', on);
+  const dot = el.querySelector(':scope > .oc-cause-dot');
+  if (on && !dot) {
+    const span = document.createElement('span');
+    span.className = 'oc-cause-dot';
+    span.setAttribute('aria-label', 'سبب الإشعار');
+    el.appendChild(span);
+  } else if (!on && dot) {
+    dot.remove();
+  }
+}
+
+const offerNotifTest = (n) => {
+  const t = String((n && n.title) || '');
+  return t.indexOf('عرض') !== -1;
+};
+const offerDecisionTest = (n) => {
+  const t = String((n && n.title) || '');
+  return t.indexOf('اختار') !== -1 || t.indexOf('رفض') !== -1 || t.indexOf('قبل') !== -1;
+};
+
+function paintCauseDots() {
+  // العميل: النقطة على كارت العرض اللي مستني قراره (طلب مفتوح + عرض مستني)
+  const panel = document.querySelector('#step-panel .step-offer-list');
+  if (panel) {
+    const cards = [...panel.querySelectorAll('.step-offer')];
+    const target = cards.find((cd) => !cd.classList.contains('is-chosen') && !cd.classList.contains('is-faded')) || cards[0];
+    const price = target ? target.querySelector('.oc-price') : null;
+    const order = (customerOrders || []).find((o) => String(o.id) === String(detailOrderId));
+    const waiting = !!order && String(order.status) === 'open' && !!(offerLatestCache || {})[detailOrderId];
+    setCauseDot(price, waiting);
+  }
+  // الفني: النقطة على كارت عرضه لما العميل يقبله أو يرفضه (سبب الإشعار)
+  const techState = (id) => {
+    const mine = techMyOffers[id] || techOffers[id];
+    const st = mine ? String(mine.status || '') : '';
+    return st === 'chosen' || st === 'rejected';
+  };
+  document.querySelectorAll('[data-open-toggle]').forEach((card) => {
+    const price = card.querySelector('.oc-price');
+    if (!price) return;
+    setCauseDot(price, techState(card.dataset.openToggle));
+  });
+  // وكمان جوه تفاصيل الطلب عند الفني (نفس كارت العرض)
+  if (typeof techDetailOrderId !== 'undefined' && techDetailOrderId) {
+    document.querySelectorAll('#tech-order-detail-view .oc-price').forEach((price) => {
+      setCauseDot(price, techState(techDetailOrderId));
+    });
+  }
+}
+
 function paintNotifStepDots() {
   notifStepByOrder = computeNotifSteps();
   paintModeDots().catch(() => {});
@@ -2838,6 +2901,7 @@ function paintNotifStepDots() {
   document.querySelectorAll('[data-open-toggle]').forEach((card) => {
     paintStepDotIn(card, techWant(card.dataset.openToggle));
   });
+  paintCauseDots();
 }
 
 // v609 — نقطة الإشعار على زرار «أنا عميل / أنا فني» حسب الحساب اللي ليه إشعارات غير مقروءة
