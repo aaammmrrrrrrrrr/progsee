@@ -2765,7 +2765,8 @@ function notifStepIndex(row) {
     if (title.indexOf('رفض') !== -1) return 1;
     if (Object.prototype.hasOwnProperty.call(NOTIF_TECH_STEP_BY_KIND, kind)) return NOTIF_TECH_STEP_BY_KIND[kind];
     // v611 — الترتيب مهم: «العميل اختار عرضك» فيها كلمة «عرض» فبتتفحص قبلها
-    if (title.indexOf('اختار') !== -1 || title.indexOf('بدأ') !== -1) return 2;
+    // v622 — «بدأ» اتشالت: خطوة «بدأت الشغل» مبقتش موجودة، وأي صف قديم منها مابيدّيش نقطة
+    if (title.indexOf('اختار') !== -1) return 2;
     if (title.indexOf('طلب جديد') !== -1) return 1;
     if (title.indexOf('عرض') !== -1) return 1;
     if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
@@ -2773,7 +2774,8 @@ function notifStepIndex(row) {
   }
   if (Object.prototype.hasOwnProperty.call(NOTIF_STEP_BY_KIND, kind)) return NOTIF_STEP_BY_KIND[kind];
   // v611 — الإشعارات بقت بتتكتب بنوع 'order' (قيد في الداتابيز)، فالعنوان هو اللي بيفرق
-  if (title.indexOf('بدأ') !== -1 || title.indexOf('قبل طلبك') !== -1) return 2;
+  // v622 — «بدأ الشغل» مابقتش خطوة خالص، فصفوفها القديمة مابتدّيش نقطة على أي خطوة
+  if (title.indexOf('قبل طلبك') !== -1) return 2;
   if (title.indexOf('عرض') !== -1) return 1;
   if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
   return null;
@@ -2784,28 +2786,101 @@ let notifStepByOrder = {};
 // وبنفضل نرسم النقطة في الجلسة الحالية بس (بعد الخروج والدخول مش بترجع).
 // v617 — النقط بتترسم وتفضل ظاهرة طول ما هو على الشاشة، والقراءة بتتأجل لحد ما يسيبها.
 // أي طلب ظهرت نقطته بيتسجل هنا، ولما يخرج من الشاشة (أو يفتح الطلب) بيتعلّم مقروء في الداتابيز.
-const pendingReadOrders = new Set();
+// v622 — بقى Map بعدد المحاولات: الصف مايتشالش من الطابور غير لما السيرفر يأكد التحديث،
+// عشان النقطة ماترجعش بعد الريفريش لما التحديث يضيع.
+const pendingReadOrders = new Map();
+// v622 — إشارات القبول اللي اترسمت نقطتها: بتتعلّم «متشافه» لما يسيب الشاشة
+const pendingSignalSeen = new Map();
+// v622 — طلبات ظهرت نقطة «عرض جديد» عليها: بتتعلّم متشافه لما يسيب الشاشة
+const pendingOfferSeen = new Set();
+// v622 — آخر وقت ظهرت فيه نقطة على كل طلب (عشان إشعار أقدم مايرجّعهاش)
+const pendingDotSeen = new Map();
+
+function dotSeenKey() {
+  return `fixit-dot-seen:${(profile && profile.id) || 'guest'}`;
+}
+function readDotSeen() {
+  try {
+    const raw = window.localStorage.getItem(dotSeenKey());
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) { return {}; }
+}
+function writeDotSeen(map) {
+  try { window.localStorage.setItem(dotSeenKey(), JSON.stringify(map || {})); } catch (e) { /* ignore */ }
+}
+function flushPendingDotSeen() {
+  if (!pendingDotSeen.size) return;
+  const seen = readDotSeen();
+  pendingDotSeen.forEach((stamp, id) => {
+    if (!seen[id] || new Date(stamp) > new Date(seen[id])) seen[id] = stamp;
+  });
+  pendingDotSeen.clear();
+  writeDotSeen(seen);
+}
 let lastHomePart = '';
 
 function queueReadOnLeave(orderId) {
   const id = String(orderId || '');
   if (!id) return;
   const nid = notifIdByOrder[id];
-  if (!nid) return;
-  pendingReadOrders.add(nid);
+  if (nid) {
+    if (!pendingReadOrders.has(nid)) pendingReadOrders.set(nid, 0);
+    // v622 — بنسجّل آخر إشعار رسم نقطة على الطلب ده. أي إشعار أقدم منه (لسه غير مقروء)
+    // مابيرسمش نقطة تاني، عشان النقطة ماترجعش بعد الريفريش من صف تاني على نفس الطلب.
+    const row = (notifications || []).find((n) => n.id === nid);
+    if (row && row.created_at) pendingDotSeen.set(id, String(row.created_at));
+  }
+  // v622 — نقطة «عرض جديد» اللي بتيجي من العروض نفسها كمان بتتعلّم متشافه عند الخروج
+  if (currentMode() === 'customer') pendingOfferSeen.add(id);
+}
+
+function flushPendingOfferSeen() {
+  if (!pendingOfferSeen.size) return;
+  const seen = readSeenOffers();
+  pendingOfferSeen.forEach((id) => {
+    seen[id] = (offerLatestCache || {})[id] || new Date().toISOString();
+    newOfferOrderIds.delete(String(id));
+  });
+  pendingOfferSeen.clear();
+  writeSeenOffers(seen);
+  paintOfferDots();
+}
+
+function flushPendingSignalSeen() {
+  if (!pendingSignalSeen.size) return;
+  const seen = readOrderSeen();
+  pendingSignalSeen.forEach((sig, id) => { seen[id] = sig; });
+  pendingSignalSeen.clear();
+  writeOrderSeen(seen);
+}
+
+// v622 — تحديث القراءة على السيرفر مع إعادة محاولة (٣ مرات) لو ماوصلش
+function pushReadWithRetry(ids, stamp) {
+  if (!ids || !ids.length) return;
+  pushReadToServer(ids, stamp).then((ok) => {
+    if (ok) return;
+    ids.forEach((id) => {
+      const tries = (pendingReadOrders.get(id) || 0) + 1;
+      if (tries <= 3) pendingReadOrders.set(id, tries);
+    });
+  }).catch(() => {});
 }
 
 function flushPendingReads() {
+  flushPendingSignalSeen();
+  flushPendingOfferSeen();
+  flushPendingDotSeen();
   if (!pendingReadOrders.size) return;
-  const ids = [...pendingReadOrders].filter((nid) => {
+  const ids = [...pendingReadOrders.keys()].filter((nid) => {
     const row = (notifications || []).find((n) => n.id === nid);
-    return !!row && !row.read_at;
+    return !!row;
   });
   pendingReadOrders.clear();
   if (!ids.length) return;
   const stamp = new Date().toISOString();
   applyLocalRead(ids, stamp);
-  pushReadToServer(ids, stamp);
+  pushReadWithRetry(ids, stamp);
 }
 
 // v617 — الشاشات اللي بترسم كروت طلبات. النقل بينها مش «خروج» من الشاشة.
@@ -2829,10 +2904,13 @@ let notifIdByOrder = {};
 function computeNotifSteps() {
   const map = {};
   notifIdByOrder = {};
+  // v622 — أي إشعار أقدم من آخر نقطة ظهرت على الطلب مابيرسمش نقطة تاني
+  const dotSeen = readDotSeen();
   (notifications || []).forEach((row) => {
     if (!row || row.read_at) return;
     const oid = row.order_id ? String(row.order_id) : '';
     if (!oid || oid in map) return;
+    if (dotSeen[oid] && row.created_at && new Date(row.created_at) <= new Date(dotSeen[oid])) return;
     const step = notifStepIndex(row);
     if (step === null) return;
     map[oid] = step;
@@ -2970,6 +3048,14 @@ function paintCauseDots() {
   }
 }
 
+// v622 — ممنوع نقطة على خطوة قديمة لطلب خلص (زي «جاري التنفيذ» على طلب تم إصلاحه)
+function stepDotAllowed(order, step) {
+  if (step === undefined || step === null) return true;
+  if (!order) return true;
+  if (String(order.status) === 'done' && Number(step) < 3) return false;
+  return true;
+}
+
 function paintNotifStepDots() {
   notifStepByOrder = computeNotifSteps();
   paintModeDots().catch(() => {});
@@ -2979,16 +3065,28 @@ function paintNotifStepDots() {
     // v610 — لو مفيش إشعار مسجّل (زي العروض القديمة قبل ما الـtrigger يتسطّب)،
     // النقطة بتتحسب من العروض نفسها: طلب مفتوح عليه عرض أحدث من آخر مرة فتحت الطلب.
     if (want === undefined && hasFreshOffer(id)) want = 1;
+    // v622 — لو الطلب خلص، النقطة مبتظهرش على خطوة قديمة
+    if (!stepDotAllowed((customerOrders || []).find((o) => String(o.id) === String(id)), want)) want = undefined;
     // v617 — النقطة بتفضل مرسومة، والقراءة بتتأجل لحد ما يسيب الشاشة
     if (want !== undefined && notifStepByOrder[id] !== undefined) queueReadOnLeave(id);
     paintStepDotIn(card, want);
   });
   // v605 — نفس السلوك عند الفني على كروت طلباته (الطلبات الجديدة/عروضي/قيد وتم التنفيذ)
   const techWant = (id) => {
-    if (notifStepByOrder[id] !== undefined) return notifStepByOrder[id];
+    const order = techOrderById(id);
+    if (notifStepByOrder[id] !== undefined) {
+      // v622 — لو الطلب خلص، مفيش نقطة على خطوة قديمة
+      return stepDotAllowed(order, notifStepByOrder[id]) ? notifStepByOrder[id] : undefined;
+    }
     // v612 — لو العرض اتقبل ومفيش إشعار مسجّل، النقطة على «جاري التنفيذ»
-    const sig = typeof techOrderSignal === 'function' ? techOrderSignal(techOrderById(id)) : '';
-    return sig && sig.indexOf('acc:') === 0 ? 2 : undefined;
+    // v622 — للطلب اللي لسه «مقبول» بس (الطلب الخلص مكانش بيطفيها أبدًا)،
+    // وبعد ما تتشاف مرة واحدة مابترجعش.
+    const sig = typeof techOrderSignal === 'function' ? techOrderSignal(order) : '';
+    if (!sig || sig.indexOf('acc:') !== 0) return undefined;
+    if (!order || String(order.status) !== 'accepted') return undefined;
+    if (readOrderSeen()[String(id)] === sig) return undefined;
+    pendingSignalSeen.set(String(id), sig);
+    return 2;
   };
   document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
     const id = card.dataset.techJobOpen;
@@ -7212,16 +7310,10 @@ function techOrderSignal(order) {
   return '';
 }
 
-// نقطة حمرا بنفس شكل .rate-dot على كروت الفني اللي عليها إشارة لسه ما اتشافتش
+// v622 — نقطة ركن الكارت (القبول/الرفض) اتشالت: النقطة مكانها الخطوة نفسها، مش ركن الكارت.
 function paintTechSignalDots() {
-  const seen = readOrderSeen();
-  const paint = (card, id) => {
-    const sig = techOrderSignal(techOrderById(id));
-    if (!sig) return;
-    setRatingDot(card, seen[id] !== sig);
-  };
-  document.querySelectorAll('[data-open-toggle]').forEach((card) => paint(card, card.dataset.openToggle));
-  document.querySelectorAll('[data-tech-job-open]').forEach((card) => paint(card, card.dataset.techJobOpen));
+  document.querySelectorAll('[data-open-toggle]').forEach((card) => setRatingDot(card, false));
+  document.querySelectorAll('[data-tech-job-open]').forEach((card) => setRatingDot(card, false));
 }
 
 function offerFormFor(orderId) {
@@ -8155,6 +8247,10 @@ const NOTIF_COLS = 'id,title,body,kind,order_id,read_at,created_at';
 
 let notifError = false;
 
+// v622 — أي صف قديم من نوع «الفني بدأ الشغل» بيتجاهل تمامًا: الخطوة دي مش موجودة،
+// فمش هيعد في الجرس ولا في العدّاد ولا هيرسم نقطة على أي خطوة.
+const STALE_START_NOTIF_TITLE = 'الفني بدأ الشغل';
+
 async function fetchNotifBucket(client, audience) {
   if (!client) return { rows: [], ok: false };
   try {
@@ -8164,7 +8260,12 @@ async function fetchNotifBucket(client, audience) {
       .order('created_at', { ascending: false })
       .limit(50);
     if (error) return { rows: [], ok: false };
-    return { rows: (data || []).map((row) => ({ ...row, audience })), ok: true };
+    return {
+      rows: (data || [])
+        .filter((row) => notifShortTitle(row && row.title) !== STALE_START_NOTIF_TITLE)
+        .map((row) => ({ ...row, audience })),
+      ok: true,
+    };
   } catch (e) {
     return { rows: [], ok: false };
   }
@@ -8173,6 +8274,8 @@ async function fetchNotifBucket(client, audience) {
 // v545: الجرس بيعرض إشعارات الحساب اللي داخل بيه بس — الفني لوحده والعميل لوحده
 async function loadNotifications() {
   if (!profile) return;
+  // v622 — فرصة تانية لأي قراءة ماوصلتش للسيرفر قبل كده
+  flushPendingReads();
   const primaryAud = currentMode() === 'technician' ? 'tech' : 'cust';
   const primary = await fetchNotifBucket(supabase, primaryAud);
   notifications = primary.rows;
@@ -8238,9 +8341,9 @@ function applyLocalRead(ids, stamp) {
 // v612 — التحديث بيتبعت من عميل الحساب اللي انت داخل بيه الأول، وبنشوف الصفوف
 // اللي اتحدّثت فعلاً (مش بس «مفيش خطأ»)، عشان مايحصلش «نجاح وهمي» على حساب تاني.
 function pushReadToServer(ids, stamp) {
-  if (!ids || !ids.length) return;
+  if (!ids || !ids.length) return Promise.resolve(false);
   const clients = [...new Set([supabase, clientCustomer, clientTech].filter(Boolean))];
-  (async () => {
+  return (async () => {
     for (const c of clients) {
       try {
         const { data, error } = await c
@@ -8248,11 +8351,12 @@ function pushReadToServer(ids, stamp) {
           .update({ read_at: stamp })
           .in('id', ids)
           .select('id');
-        if (!error && Array.isArray(data) && data.length) return;
-        if (!error && !Array.isArray(data)) return;   // عميل بسيط بيرجع بدون صفوف
+        if (!error && Array.isArray(data) && data.length) return true;
+        if (!error && !Array.isArray(data)) return true;   // عميل بسيط بيرجع بدون صفوف
       } catch (e) { /* جرّب العميل اللي بعده */ }
     }
-  })().catch(() => {});
+    return false;
+  })().catch(() => false);
 }
 
 // فتح الطلب نفسه = الإشعارات بتاعته اتشافت
@@ -8262,7 +8366,7 @@ function markOrderNotifsRead(orderId) {
   if (!ids.length) return;
   const stamp = new Date().toISOString();
   applyLocalRead(ids, stamp);
-  pushReadToServer(ids, stamp);
+  pushReadWithRetry(ids, stamp);
 }
 
 async function markNotifRead(id) {
@@ -8275,7 +8379,7 @@ async function markNotifRead(id) {
       return !target || !target.read_at;
     });
   applyLocalRead(ids, stamp);
-  pushReadToServer(ids, stamp);
+  pushReadWithRetry(ids, stamp);
 }
 
 function notifTabGuess(row) {
