@@ -2749,7 +2749,8 @@ const NOTIF_STEP_BY_KIND = {
 
 // خطوات كارت الفني: طلب جديد / ابعت عرض / جاري التنفيذ / تم الإصلاح
 const NOTIF_TECH_STEP_BY_KIND = {
-  order_new: 0, new_order: 0, offer_new: 1,
+  // v618 — «طلب جديد» عند الفني = الخطوة اللي المفروض يعملها (يبعت عرض)، مش خطوة الاستلام
+  order_new: 1, new_order: 1, offer_new: 1,
   offer_accepted: 2, offer_chosen: 2, accepted: 2,
   started: 2, in_progress: 2, progress: 2,
   order_done: 3, done: 3, finished: 3,
@@ -2764,7 +2765,7 @@ function notifStepIndex(row) {
     if (Object.prototype.hasOwnProperty.call(NOTIF_TECH_STEP_BY_KIND, kind)) return NOTIF_TECH_STEP_BY_KIND[kind];
     // v611 — الترتيب مهم: «العميل اختار عرضك» فيها كلمة «عرض» فبتتفحص قبلها
     if (title.indexOf('اختار') !== -1 || title.indexOf('بدأ') !== -1) return 2;
-    if (title.indexOf('طلب جديد') !== -1) return 0;
+    if (title.indexOf('طلب جديد') !== -1) return 1;
     if (title.indexOf('عرض') !== -1) return 1;
     if (title.indexOf('خلص') !== -1 || title.indexOf('تم الإصلاح') !== -1) return 3;
     return null;
