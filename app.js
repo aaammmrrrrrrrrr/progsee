@@ -2690,21 +2690,20 @@ function setRatingDot(el, on) {
 }
 
 function paintCustomerRatingDots() {
+  // v615 — نقطة ركن الكارت (جنب رقم الطلب) اتشالت خلاص. التذكير بالتقييم بيفتح شيت
+  // التقييم نفسه لما تفتح خانة «تم الإصلاح»، ومفيش نقطة على الكارت غير نقطة الخطوة.
   document.querySelectorAll('[data-order-card]').forEach((card) => {
-    const order = (customerOrders || []).find((o) => o.id === card.dataset.orderCard);
-    const needs = !!order && order.status === 'done' && !!order.technician_id
-      && !myRatings[order.id] && !customerLocalRatedHas(order.id);
-    setRatingDot(card, needs);
+    setRatingDot(card, false);
   });
 }
 
 function paintTechRatingDots() {
-  // v436 — كارت «تم التنفيذ» بقى مقفول وبـdata-tech-job-open، فالنقطة الحمرا «محتاج تقييم» رجعت عليه
+  // v615 — زي العميل: مفيش نقطة على ركن كارت الفني
   document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
-    const order = (techDoneOrdersCache || []).find((o) => o.id === card.dataset.techJobOpen);
-    // v437 — كروت «قيد التنفيذ» ليها نقطة القبول/الرفض، فمش بنلمسها من هنا
-    if (!order) return;
-    setRatingDot(card, order.status === 'done' && !techRatedOrders.has(order.id));
+    setRatingDot(card, false);
+  });
+  document.querySelectorAll('[data-open-toggle]').forEach((card) => {
+    setRatingDot(card, false);
   });
 }
 
@@ -2761,6 +2760,9 @@ function notifStepIndex(row) {
 }
 
 let notifStepByOrder = {};
+// v614 — أي نقطة ظهرت على الشاشة بقت «متشافه»: بنعلّم إشعارها مقروء في الداتابيز،
+// وبنفضل نرسم النقطة في الجلسة الحالية بس (بعد الخروج والدخول مش بترجع).
+const sessionSeenDots = new Map();
 
 // أحدث إشعار غير مقروء لكل طلب هو اللي بيحدد الخطوة (الإشعارات مرتبة تنازلياً).
 function computeNotifSteps() {
@@ -2857,6 +2859,7 @@ function paintCauseDots() {
     const order = (customerOrders || []).find((o) => String(o.id) === String(detailOrderId));
     const waiting = !!order && String(order.status) === 'open' && !!(offerLatestCache || {})[detailOrderId];
     setCauseDot(price, waiting);
+    if (waiting && unreadIdsForOrder(detailOrderId).length) markOrderNotifsRead(detailOrderId);
   }
   // الفني: النقطة على كارت عرضه لما العميل يقبله أو يرفضه (سبب الإشعار)
   const techState = (id) => {
@@ -2880,12 +2883,19 @@ function paintCauseDots() {
 function paintNotifStepDots() {
   notifStepByOrder = computeNotifSteps();
   paintModeDots().catch(() => {});
+  const seenNow = [];
   document.querySelectorAll('[data-order-card]').forEach((card) => {
     const id = card.dataset.orderCard;
     let want = notifStepByOrder[id];
     // v610 — لو مفيش إشعار مسجّل (زي العروض القديمة قبل ما الـtrigger يتسطّب)،
     // النقطة بتتحسب من العروض نفسها: طلب مفتوح عليه عرض أحدث من آخر مرة فتحت الطلب.
     if (want === undefined && hasFreshOffer(id)) want = 1;
+    // v614 — نقطة اتشافت في الجلسة دي بتفضل مرسومة لحد ما تخرج وتدخل تاني
+    if (want === undefined && sessionSeenDots.has(id)) want = sessionSeenDots.get(id);
+    if (want !== undefined) {
+      sessionSeenDots.set(id, want);
+      if (notifStepByOrder[id] !== undefined) seenNow.push(id);
+    }
     paintStepDotIn(card, want);
   });
   // v605 — نفس السلوك عند الفني على كروت طلباته (الطلبات الجديدة/عروضي/قيد وتم التنفيذ)
@@ -2896,12 +2906,30 @@ function paintNotifStepDots() {
     return sig && sig.indexOf('acc:') === 0 ? 2 : undefined;
   };
   document.querySelectorAll('[data-tech-job-open]').forEach((card) => {
-    paintStepDotIn(card, techWant(card.dataset.techJobOpen));
+    const id = card.dataset.techJobOpen;
+    let want = techWant(id);
+    if (want === undefined && sessionSeenDots.has(id)) want = sessionSeenDots.get(id);
+    if (want !== undefined) {
+      sessionSeenDots.set(id, want);
+      if (notifStepByOrder[id] !== undefined) seenNow.push(id);
+    }
+    paintStepDotIn(card, want);
   });
   document.querySelectorAll('[data-open-toggle]').forEach((card) => {
-    paintStepDotIn(card, techWant(card.dataset.openToggle));
+    const id = card.dataset.openToggle;
+    let want = techWant(id);
+    if (want === undefined && sessionSeenDots.has(id)) want = sessionSeenDots.get(id);
+    if (want !== undefined) {
+      sessionSeenDots.set(id, want);
+      if (notifStepByOrder[id] !== undefined) seenNow.push(id);
+    }
+    paintStepDotIn(card, want);
   });
   paintCauseDots();
+  // v614 — أي نقطة ظهرت على الشاشة = اتشافت: إشعارات الطلب ده بتتعلّم مقروءة في الداتابيز
+  [...new Set(seenNow)].forEach((id) => {
+    if (unreadIdsForOrder(id).length) markOrderNotifsRead(id);
+  });
 }
 
 // v609 — نقطة الإشعار على زرار «أنا عميل / أنا فني» حسب الحساب اللي ليه إشعارات غير مقروءة
