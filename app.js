@@ -1660,10 +1660,24 @@ function orderNumberValue(order, fallback) {
   return Number.isFinite(num) ? num : fallback;
 }
 
+// v636 — صف الطلب ممكن يفضل «مفتوح» في الداتابيز بعد ما العميل يختار عرض (صف قديم/متأخر).
+// العرض اللي حالته «مختار» هو الدليل الحقيقي إن العميل اختار، فالطلب بيتقرا مقبول في
+// الشريط والكارت والعدادات، ومش بنستنى صف الطلب يتحدّث.
+const chosenOfferTech = {};
+let chosenOfferOrderIds = new Set();
+
+function orderHasChosenOffer(order) {
+  if (!order) return false;
+  const id = String(order.id || '');
+  if (!id) return false;
+  return chosenOfferOrderIds.has(id);
+}
+
 function orderStep(order, offerCount) {
   const s = String(order.status || '');
   if (s === 'done') return 3;
   if (s === 'accepted' || s === 'in_progress') return 2;
+  if (s === 'open' && orderHasChosenOffer(order)) return 2;
   if (offerCount > 0) return 1;
   return 0;
 }
@@ -2558,7 +2572,7 @@ function customerOrderDetailRows(order) {
 
 // كارت بيانات الطلب بقى هو محتوى خانة «تم الطلب» بدل ما يبقى تحت الخانات على الطول.
 function orderFieldsCardHtml(order) {
-  const canCancel = order.status === 'open';
+  const canCancel = order.status === 'open' && !orderHasChosenOffer(order);
   return `<div id="order-details-box">
     <article class="card">
       ${Object.keys(order.answers || {}).length ? '' : `<p class="desc">${esc(order.description)}</p>`}
@@ -2593,7 +2607,7 @@ function renderOrderDetail() {
   }
   const names = customerOrderNames || {};
   const technician = order.technician_id ? names[order.technician_id] : null;
-  const canCancel = order.status === 'open';
+  const canCancel = order.status === 'open' && !orderHasChosenOffer(order);
   const byAge = (customerOrders || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
   const idx = byAge.findIndex((o) => o.id === order.id);
   const no = idx >= 0 ? `(${orderNumberValue(order, idx + 1)})` : '';
@@ -2621,6 +2635,27 @@ function renderOrderDetail() {
 
 let offerCountsCache = {};
 let offerLatestCache = {};
+
+// v636 — عروض الطلبات اللي العميل اختارها (status = chosen) لكل طلبات القايمة في قراءة واحدة.
+// لو القراءة فشلت منلغيش اللي معروف: العرض المختار عمره ما بيرجع pending.
+async function loadChosenOfferOrders(orderIds) {
+  const ids = (orderIds || []).filter(Boolean);
+  if (!ids.length) { chosenOfferOrderIds = new Set(); return chosenOfferOrderIds; }
+  const { data, error } = await supabase
+    .from('order_offers')
+    .select('order_id, technician_id')
+    .in('order_id', ids)
+    .eq('status', 'chosen');
+  if (error) return chosenOfferOrderIds;
+  const out = new Set();
+  (data || []).forEach((row) => {
+    if (!row || !row.order_id) return;
+    out.add(String(row.order_id));
+    if (row.technician_id) chosenOfferTech[String(row.order_id)] = row.technician_id;
+  });
+  chosenOfferOrderIds = out;
+  return out;
+}
 
 async function loadOfferCounts(orderIds) {
   if (!orderIds || !orderIds.length) return {};
@@ -3819,6 +3854,13 @@ async function loadCustomerOrdersInner() {
   updateDashCounts(customerOrders);
   // الأربع طلبات اللي كانوا ورا بعض بقوا متوازيين (طلب واحد زمن بدل أربعة).
   const ids = data.map((o) => o.id);
+  // v636 — قبل أي رسم: مين الطلبات اللي فيها عرض مختار، ونكمّل رقم الفني لو صف الطلب ناقصه
+  await loadChosenOfferOrders(ids);
+  data.forEach((o) => {
+    if (o && o.status === 'open' && orderHasChosenOffer(o) && !o.technician_id) {
+      o.technician_id = chosenOfferTech[String(o.id)] || null;
+    }
+  });
   await Promise.all([
     collectPhotoUrls(data),
     loadMyRatings(data),
@@ -3870,8 +3912,9 @@ function orderStatusKey(order) {
 // العدادات والقايمة بيقروا من نفس الدالة دي، فمستحيل يختلفوا.
 function matchesOrdersFilter(order, filter) {
   const s = orderStatusKey(order);
-  if (filter === 'open') return s === 'open';
-  if (filter === 'active') return s === 'accepted' || s === 'in_progress';
+  // v636 — الطلب اللي عرضه مختار بيتحسب «قيد التنفيذ» حتى لو صفه لسه open
+  if (filter === 'open') return s === 'open' && !orderHasChosenOffer(order);
+  if (filter === 'active') return s === 'accepted' || s === 'in_progress' || (s === 'open' && orderHasChosenOffer(order));
   if (filter === 'done') return s === 'done';
   return true;
 }
