@@ -1670,11 +1670,11 @@ let chosenOfferOrderIds = new Set();
 const acceptedOrderIds = new Set();
 
 // v637 — تغيير الحالة على الشاشة فورًا، والنداء للسيرفر بعدها
-function markOrderAccepted(orderId) {
+function markOrderAccepted(orderId, extra) {
   const id = String(orderId || '');
   if (!id) return;
   acceptedOrderIds.add(id);
-  customerOrders = (customerOrders || []).map((o) => (String(o.id) === id ? Object.assign({}, o, { status: 'accepted' }) : o));
+  customerOrders = (customerOrders || []).map((o) => (String(o.id) === id ? Object.assign({}, o, { status: 'accepted' }, extra || {}) : o));
   paintCustomerOrders(customerOrders);
   if (String(detailOrderId) === id) renderOrderDetail();
 }
@@ -3568,19 +3568,26 @@ async function chooseOffer(offerId, button) {
   const orderId = String(detailOrderId || '');
   const prevRow = (customerOrders || []).find((o) => String(o.id) === orderId);
   const prevStatus = prevRow ? prevRow.status : 'open';
+  // v639 — الفني اللي اتختار من كارت العرض، عشان خانة «جار التنفيذ» تفتح ببياناته فورًا
+  const card = button && button.closest ? button.closest('.step-offer') : null;
+  const whoBtn = card ? card.querySelector('[data-tech-open]') : null;
+  const techId = (whoBtn && whoBtn.dataset.techOpen) || chosenOfferTech[orderId] || '';
   // v637 — الشريط والكارت بيتغيّروا في نفس لحظة الدوسة، والنداء للسيرفر بعدها.
   // لو السيرفر رفض، بنرجّع الحالة زي ما كانت ونطلّع الرسالة فوق.
-  if (orderId) markOrderAccepted(orderId);
+  if (orderId) markOrderAccepted(orderId, techId ? { technician_id: techId } : null);
+  // v639 — نفس الشاشة: الخانة المفتوحة بتبقى «جار التنفيذ» وببيانات الفني بدل العروض
+  if (orderId) toggleStepPanel(2);
   if (button) button.disabled = true;
   const { error } = await supabase.rpc('choose_offer', { p_offer_id: offerId });
   if (error) {
     if (orderId) unmarkOrderAccepted(orderId, prevStatus);
+    if (orderId) toggleStepPanel(1);
     if (button) button.disabled = false;
     toast(mapError(error), 'error');
     return;
   }
   toast('تمام، الفني ده هو اللي هيشتغل على طلبك.');
-  if (orderId) applyOrderLocally(orderId, 'accepted');
+  if (orderId) applyOrderLocally(orderId, 'accepted', techId ? { technician_id: techId } : null);
   loadCustomerOrders().catch(() => {});
 }
 
