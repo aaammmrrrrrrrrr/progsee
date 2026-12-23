@@ -1586,7 +1586,8 @@ async function submitRatingSheet() {
 // v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
 // وزرار «تفاصيل» بيفتح صفحة تفاصيل الطلب.
 function customerCard(order, names, orderNo, offerCount) {
-  const noLabel = orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب';
+  // v628 — الطلب اللي لسه ما اترفعش مبقاش له رقم على السيرفر
+  const noLabel = order._queued ? 'رقم الطلب' : (orderNo ? `رقم الطلب (${esc(String(orderNo))})` : 'رقم الطلب');
   const cancelled = order.status === 'cancelled';
   // الكارت كله بيتضغط ويفتح التفاصيل: التخصص على اليمين ورقم الطلب على الشمال، ومفيش زرار «تفاصيل».
   return `
@@ -1595,6 +1596,7 @@ function customerCard(order, names, orderNo, offerCount) {
       <strong class="order-row-title">${esc(orderTitle(order))}</strong>
       <span class="order-row-no">${noLabel}</span>
     </div>
+    ${order._queued ? `<div class="order-queued-note">${esc(order._queuedMsg || 'هيترفع لما النت يرجع')}</div>` : ''}
     ${cancelled ? `<div class="order-head-cancel">${statusBadge(order.status)}</div>` : stepsHtml(order, offerCount, 'list')}
   </article>`;
 }
@@ -3752,6 +3754,9 @@ async function loadCustomerOrdersInner() {
   // القايمة المحفوظة بتترسم فورًا، والتحديث بيحصل بعدها من غير ما الشاشة تستنى.
   if (customerOrders.length) paintCustomerOrders(customerOrders);
   else box.innerHTML = '<p class="muted">بيتحمّل...</p>';
+  // v628 — الطلبات اللي لسه ما اترفعتش بتظهر فوق على طول
+  paintQueuedOrders();
+  flushSyncQueue();
   // v482 — محتاجين customer_name و lat/lng و time_from/time_to كمان عشان سطور
   // «اسم العميل» و«اللوكيشن» و«الوقت» في تفاصيل الطلب
   // v524 — بنجيب كمان أعمدة الوقت اللي بتغذّي «سجل الطلب» (اللي موجود منها بس)
@@ -3779,6 +3784,8 @@ async function loadCustomerOrdersInner() {
     return;
   }
   customerOrders = data;
+  // v628 — الطلبات اللي لسه ما اترفعتش بتفضل فوق بعد ما بيانات السيرفر توصل
+  paintQueuedOrders();
   updateDashCounts(customerOrders);
   // الأربع طلبات اللي كانوا ورا بعض بقوا متوازيين (طلب واحد زمن بدل أربعة).
   const ids = data.map((o) => o.id);
@@ -3792,9 +3799,12 @@ async function loadCustomerOrdersInner() {
   if (!data.length) {
     box.innerHTML = '';
     updateDashCounts(data);
+    paintQueuedOrders();
     return;
   }
   paintCustomerOrders(data);
+  // v628 — الطلبات اللي لسه ما اترفعتش بتتضاف بعد رسم بيانات السيرفر
+  paintQueuedOrders();
   // التقييم مبقاش يفتح لوحده خالص: مكانه جوه خانة «تم الإصلاح» بس.
 }
 
@@ -5976,6 +5986,266 @@ function collectAnswers() {
   return { answers, photos, firstError };
 }
 
+// v627 — ضغط صورة المشكلة على الجهاز قبل الرفع:
+// أطول ضلع 1600 بكسل، JPEG بجودة 0.78. لو الناتج مش أصغر من الأصل، بنرفع الأصل زي ما هو.
+const PHOTO_MAX_EDGE = 1600;
+const PHOTO_JPEG_QUALITY = 0.78;
+
+function loadImageForCompress(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image_load_failed')); };
+    img.src = url;
+  });
+}
+
+function canvasJpegBlob(canvas) {
+  return new Promise((resolve) => {
+    try {
+      if (canvas.toBlob) canvas.toBlob((blob) => resolve(blob || null), 'image/jpeg', PHOTO_JPEG_QUALITY);
+      else resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function compressOrderPhoto(file) {
+  try {
+    if (!file || !/^image\//i.test(String(file.type || ''))) return file;
+    const img = await loadImageForCompress(file);
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return file;
+    const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(w, h));
+    const tw = Math.max(1, Math.round(w * scale));
+    const th = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, tw, th);
+    ctx.drawImage(img, 0, 0, tw, th);
+    const blob = await canvasJpegBlob(canvas);
+    if (!blob || blob.size >= file.size) return file;
+    const base = String(file.name || 'photo').replace(/\.[^.]+$/, '') || 'photo';
+    try {
+      return new File([blob], `${base}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+    } catch (e) { return file; }
+  } catch (e) { return file; }
+}
+
+// v628 — طابور المزامنة: أي أمر بيتم على الجهاز فورًا، وبيترفع لوحده لما النت يرجع.
+// البيانات في localStorage، وصور الطلب (المضغوطة) في IndexedDB.
+const SYNC_QUEUE_KEY = 'fixit-sync-queue';
+let syncQueue = readSyncQueue();
+let syncBusy = false;
+
+function readSyncQueue() {
+  try {
+    const raw = window.localStorage.getItem(SYNC_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) { return []; }
+}
+function writeSyncQueue() {
+  try { window.localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) { /* ignore */ }
+}
+function newSyncId() {
+  try { return 'q' + crypto.randomUUID(); } catch (e) { return 'q' + Date.now() + Math.random().toString(16).slice(2); }
+}
+function isOfflineError(error) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const msg = String((error && (error.message || error.details || error.error_description)) || '');
+  return /failed to fetch|networkerror|network error|load failed|fetch|offline|timeout|timed out/i.test(msg);
+}
+
+function syncDb() {
+  return new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open('fixit-sync', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs');
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (e) { reject(e); }
+  });
+}
+async function syncPutBlobs(id, blobs) {
+  try {
+    const db = await syncDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('blobs', 'readwrite');
+      tx.objectStore('blobs').put(blobs || [], id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) { /* ignore */ }
+}
+async function syncGetBlobs(id) {
+  try {
+    const db = await syncDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('blobs', 'readonly');
+      const req = tx.objectStore('blobs').get(id);
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch (e) { return []; }
+}
+async function syncDelBlobs(id) {
+  try {
+    const db = await syncDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('blobs', 'readwrite');
+      tx.objectStore('blobs').delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) { /* ignore */ }
+}
+
+function enqueueSyncItem(kind, payload, blobs, extra) {
+  const item = Object.assign({
+    id: newSyncId(),
+    kind,
+    payload,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    photoCount: (blobs || []).length,
+    error: '',
+  }, extra || {});
+  syncQueue.push(item);
+  writeSyncQueue();
+  if (blobs && blobs.length) syncPutBlobs(item.id, blobs);
+  return item;
+}
+
+// ---------- عرض الطلبات اللي لسه ما اترفعتش ----------
+function queuedOrderRecord(item) {
+  const p = item.payload || {};
+  return {
+    id: item.id,
+    _queued: true,
+    _queuedMsg: item.status === 'failed' ? (item.error || 'السيرفر رفض الطلب') : 'هيترفع لما النت يرجع',
+    order_no: null,
+    status: 'open',
+    category: p.category,
+    service_root: p.service_root,
+    service_name: p.service_name,
+    description: p.description,
+    address: p.address,
+    answers: p.answers || {},
+    customer_name: p.customer_name,
+    customer_id: p.customer_id,
+    created_at: item.createdAt,
+    updated_at: item.createdAt,
+    order_photos: [],
+    order_events: [],
+  };
+}
+
+function paintQueuedOrders() {
+  const queued = syncQueue.filter((item) => item.kind === 'order');
+  if (!queued.length) return;
+  const ids = new Set(queued.map((item) => String(item.id)));
+  customerOrders = customerOrders.filter((o) => !(o._queued && !ids.has(String(o.id))));
+  queued.forEach((item) => {
+    const rec = queuedOrderRecord(item);
+    const at = customerOrders.findIndex((o) => String(o.id) === String(item.id));
+    if (at >= 0) customerOrders[at] = Object.assign({}, customerOrders[at], rec);
+    else customerOrders.unshift(rec);
+  });
+  if (profile && currentMode() === 'customer') paintCustomerOrders(customerOrders);
+}
+
+// ---------- المزامنة ----------
+async function flushOrderItem(item) {
+  const payload = item.payload || {};
+  let orderId = item.orderId || '';
+  if (item.status === 'sent' && orderId) {
+    // اتكتب على السيرفر قبل كده: بنتأكد إنه موجود بدل ما نكتبه تاني
+    const check = await supabase.from('orders').select('id').eq('id', orderId).limit(1);
+    if (check.error && isOfflineError(check.error)) return false;
+    if (!check.error && (!check.data || !check.data.length)) { orderId = ''; item.orderId = ''; item.status = 'pending'; }
+  }
+  if (!orderId) {
+    const { data, error } = await supabase.from('orders').insert(payload).select('id').single();
+    if (error) {
+      if (isOfflineError(error)) return false;
+      item.status = 'failed';
+      item.error = mapError(error);
+      writeSyncQueue();
+      paintQueuedOrders();
+      return true;
+    }
+    orderId = data && data.id;
+    item.orderId = orderId;
+    item.status = 'sent';
+    writeSyncQueue();
+  }
+  const blobs = await syncGetBlobs(item.id);
+  let failed = 0;
+  for (const blob of blobs) {
+    const ext = 'jpg';
+    const path = `${orderId}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from(PHOTO_BUCKET)
+      .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+    if (upErr) { failed += 1; continue; }
+    const { error: rowErr } = await supabase.from('order_photos').insert({ order_id: orderId, path });
+    if (rowErr) failed += 1;
+  }
+  if (failed) { item.error = 'في صورة معرفتش تترفع'; writeSyncQueue(); }
+  syncQueue = syncQueue.filter((it) => it.id !== item.id);
+  writeSyncQueue();
+  syncDelBlobs(item.id);
+  return true;
+}
+
+async function flushOfferItem(item) {
+  const payload = item.payload || {};
+  const { error } = await supabase.from('order_offers').upsert(payload, { onConflict: 'order_id,technician_id' });
+  if (error) {
+    if (isOfflineError(error)) return false;
+    item.status = 'failed';
+    item.error = mapError(error);
+    writeSyncQueue();
+    return true;
+  }
+  syncQueue = syncQueue.filter((it) => it.id !== item.id);
+  writeSyncQueue();
+  return true;
+}
+
+async function flushSyncQueue() {
+  if (syncBusy) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (!syncQueue.length) return;
+  syncBusy = true;
+  try {
+    for (const item of [...syncQueue]) {
+      let ok = true;
+      if (item.kind === 'order' || item.kind === 'photos') ok = await flushOrderItem(item);
+      else if (item.kind === 'offer') ok = await flushOfferItem(item);
+      else { syncQueue = syncQueue.filter((it) => it.id !== item.id); writeSyncQueue(); }
+      if (!ok) break;
+    }
+  } catch (e) { /* نحاول تاني بعدين */ }
+  finally {
+    syncBusy = false;
+    paintQueuedOrders();
+    if (profile && currentMode() === 'customer') loadCustomerOrders().catch(() => {});
+  }
+}
+
+window.addEventListener('online', () => { flushSyncQueue(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushSyncQueue(); });
+setInterval(() => { flushSyncQueue(); }, 20000);
+
 async function submitOrder(event) {
   event.preventDefault();
   const errorBox = $('#order-error');
@@ -6017,9 +6287,7 @@ async function submitOrder(event) {
   submit.disabled = true;
   submit.textContent = 'بيبعت...';
 
-  const { data: order, error } = await supabase
-    .from('orders')
-    .insert({
+  const orderPayload = ({
       customer_id: profile.id,
       // v519 — الحالة بتتكتب صريحة «open»، مش معتمدة على default العمود في الداتابيز،
       // عشان الطلب يظهر للفني فورًا من غير حذف وإعادة إنشاء.
@@ -6038,27 +6306,60 @@ async function submitOrder(event) {
       time_from: ($('#order-from').dataset.value || null),
       time_to: ($('#order-to').dataset.value || null),
       customer_name: answers.customer_name || null,
-    })
-    .select('id')
-    .single();
+  });
 
-  if (error) {
-    submit.disabled = false;
-    submit.textContent = 'اتمام الطلب';
-    setErr(errorBox, mapError(error));
+  // v627 — بنضغط الصور على الجهاز الأول (وبعدها ترفع أو تتحفظ في الطابور)
+  const photoFiles = [];
+  for (const originalPhoto of photos) {
+    photoFiles.push(await compressOrderPhoto(originalPhoto));
+  }
+
+  let order = null;
+  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+    const { data, error } = await supabase.from('orders').insert(orderPayload).select('id').single();
+    if (error) {
+      if (!isOfflineError(error)) {
+        submit.disabled = false;
+        submit.textContent = 'اتمام الطلب';
+        setErr(errorBox, mapError(error));
+        return;
+      }
+    } else {
+      order = data;
+    }
+  }
+
+  // v628 — مفيش نت (أو الطلب ماعرفش يوصل): بنسجّله على الجهاز وبيترفع لوحده بعدين
+  if (!order) {
+    const item = enqueueSyncItem('order', orderPayload, photoFiles);
+    customerOrders.unshift(queuedOrderRecord(item));
+    paintCustomerOrders(customerOrders);
+    await savePlaceToAccount({ govId, areaId, addressText }).catch(() => {});
+    exitFlow();
+    toast('الطلب اتسجل على الجهاز وهيترفع لما النت يرجع.');
+    setTimeout(() => flushSyncQueue(), 1200);
     return;
   }
 
   let failedPhotos = 0;
-  for (const file of photos) {
+  const retryBlobs = [];
+  for (const file of photoFiles) {
     const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = `${order.id}/${crypto.randomUUID()}.${extension}`;
     const { error: uploadError } = await supabase.storage
       .from(PHOTO_BUCKET)
       .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
-    if (uploadError) { failedPhotos += 1; continue; }
+    if (uploadError) {
+      failedPhotos += 1;
+      if (isOfflineError(uploadError)) retryBlobs.push(file);
+      continue;
+    }
     const { error: rowError } = await supabase.from('order_photos').insert({ order_id: order.id, path });
     if (rowError) failedPhotos += 1;
+  }
+  // صور ماعرفتش ترفع بسبب النت: بتتحفظ في الطابور وبتترفع لوحدها
+  if (retryBlobs.length) {
+    enqueueSyncItem('photos', { order_id: order.id }, retryBlobs, { orderId: order.id, status: 'sent' });
   }
 
   // v585 — نفس بيانات المكان بتتحفظ على الحساب عشان تبقى مكتوبة في الطلب الجاي وعلى أي جهاز
@@ -7413,6 +7714,17 @@ async function saveOffer(orderId, button) {
     visit_date: sentVisit,
     updated_at: new Date().toISOString(),
   };
+  // v628 — مفيش نت: العرض بيتسجل على الجهاز فورًا وبيترفع لوحده بعدين
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const item = enqueueSyncItem('offer', payload, []);
+    techOffers[orderId] = Object.assign({ id: item.id, _queued: true }, payload);
+    pendingOffers.delete(orderId);
+    if (button) { button.disabled = false; button.removeAttribute('aria-busy'); button.textContent = label; }
+    offerFormOpenOrderId = '';
+    toast('عرضك اتسجل على الجهاز وهيترفع لما النت يرجع.');
+    refreshCurrentView();
+    return;
+  }
   try {
     // v428 — بنطلب الصف اللي اتكتب فعلًا، عشان لو الصلاحيات منعت الكتابة منقولش «اتبعت» وهو ماتسجلش.
     let { data: savedRows, error } = await supabase.from('order_offers')

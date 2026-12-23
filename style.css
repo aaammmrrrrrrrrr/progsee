@@ -6192,3 +6192,21 @@ html.dark .oc-cause-dot {
     0 0 0 2px rgba(0, 25, 70, .92),
     0 2px 8px rgba(255, 80, 90, .65);
 }
+
+/* v628 — علامة صغيرة على الطلب اللي لسه ما اترفعش */
+.order-queued-note {
+  margin-top: 6px;
+  font-size: .78rem;
+  font-weight: 700;
+  color: #b45309;
+  background: rgba(245, 158, 11, .12);
+  border: 1px solid rgba(245, 158, 11, .35);
+  border-radius: 10px;
+  padding: 4px 10px;
+  display: inline-block;
+}
+html.dark .order-queued-note {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, .16);
+  border-color: rgba(251, 191, 36, .45);
+}
