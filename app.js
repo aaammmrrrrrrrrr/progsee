@@ -3518,6 +3518,13 @@ async function chooseOffer(offerId, button) {
   // الطلب اللي فاتحينه بيتعدّل محليًا فورًا، والقايمة بتتحدث في الخلفية.
   if (detailOrderId) applyOrderLocally(detailOrderId, 'accepted');
   renderOrderDetail();
+  // v634 — بعد ما الاختيار ينجح، بننقل على «جاري التنفيذ» في طلباتي (نفس اللي بيحصل
+  // لما يدوس على خانة «جاري التنفيذ»). لو الاختيار فشل بنرجع من فوق ومفيش تنقل.
+  ordersFilter = 'active';
+  customerOrdersPage = 1;
+  showHomePart('orders');
+  paintCustomerOrders(customerOrders);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
   loadCustomerOrders().catch(() => {});
 }
 
