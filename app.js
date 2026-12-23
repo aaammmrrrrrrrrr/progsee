@@ -943,12 +943,36 @@ function waNumber(phone) {
   return digits;
 }
 
-function phoneChipHtml(phone) {
+// v632 — رسالة تعريفية جاهزة على واتساب: بيانات الطلب كل سطر لوحده.
+// المستخدم هو اللي بيدوس إرسال، مفيش أي إرسال تلقائي.
+function waIntroText(order, name, orderNo) {
+  if (!order) return '';
+  const who = String(name || '').trim();
+  const no = orderNo === null || orderNo === undefined || orderNo === '' ? '' : String(orderNo);
+  // مسار الخدمة: النوع + التخصص (صيانة شبكة هوائي). لو الكتالوج لسه ما اتحمّلش،
+  // بناخد النوع من الطلب نفسه بدل ما يطلع التخصص لوحده.
+  const spec = order.service_name || categoryLabel(order.category) || '';
+  const root = String(order.service_root || '').trim();
+  const built = orderTitle(order) || '';
+  const title = (built && (!root || built.indexOf(root) === 0)) ? built : ([root, spec].filter(Boolean).join(' ') || built || 'طلب صيانة');
+  const status = STATUS_LABELS[order.status] || '';
+  const addr = addressParts(order.address);
+  const lines = [who ? `أهلاً ${who}، أنا بخصوص طلب رقم ${no}.` : `أهلاً، أنا بخصوص طلب رقم ${no}.`, ''];
+  lines.push(`نوع الطلب: ${title}`);
+  if (status) lines.push(`الحالة: ${status}`);
+  if (addr.head) lines.push(`المكان: ${addr.head}`);
+  if (addr.rest) lines.push(`العنوان: ${addr.rest}`);
+  return lines.join('\n').trim();
+}
+
+function phoneChipHtml(phone, waText) {
   const num = String(phone || '').trim();
   if (!num) return '';
   const wa = waNumber(num);
+  // v632 — لو فيه نص جاهز، بيتبعت في اللينك URL-encoded ويظهر في الشات مكتوب
+  const q = waText ? `?text=${encodeURIComponent(String(waText))}` : '';
   const waLink = wa
-    ? `<a class="phone-wa" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" aria-label="واتساب ${esc(num)}">${WA_ICON}</a>`
+    ? `<a class="phone-wa" href="https://wa.me/${esc(wa)}${esc(q)}" target="_blank" rel="noopener" aria-label="واتساب ${esc(num)}">${WA_ICON}</a>`
     : '';
   return `<span class="phone-chip"><a class="phone-num" href="tel:${esc(num)}" dir="ltr">${esc(num)}</a>${waLink}</span>`;
 }
@@ -2510,7 +2534,7 @@ function customerOrderDetailRows(order) {
   const custName = order.customer_name || (profile && profile.full_name) || 'عميل';
   const custPhone = (profile && profile.phone) || '';
   rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone) : '—']);
+  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone, waIntroText(order, custName, no)) : '—']);
   // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
   orderedAnswerEntries(order.answers)
     .filter(([k, v]) => v && k !== 'photo' && !isContactAnswer(k))
@@ -2527,7 +2551,7 @@ function customerOrderDetailRows(order) {
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
   if (technician) {
-    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — ${phoneChipHtml(technician.phone)}` : ''}`]);
+    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — ${phoneChipHtml(technician.phone, waIntroText(order, technician.full_name, no))}` : ''}`]);
   }
   return rows;
 }
@@ -6990,7 +7014,7 @@ function techOrderRows(order, customer) {
   const orderNo = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
   rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
   rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone) : '—']);
+  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone, waIntroText(order, custName, orderNo)) : '—']);
   const answers = order.answers || {};
   orderedAnswerEntries(answers).forEach(([key, value]) => {
     if (!value || key === 'photo' || isContactAnswer(key)) return;
