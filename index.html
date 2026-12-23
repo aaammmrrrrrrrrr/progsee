@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=overlays-content">
   <meta name="theme-color" content="#001964">
-  <title>فيكس إت — صيانة عندك</title>
+  <title>4or You</title>
 
   <!-- ===== PWA: تثبيت التطبيق على الشاشة الرئيسية ===== -->
-  <link rel="manifest" href="manifest.json?v=628">
-  <link rel="icon" href="app-icon-192.png?v=628" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="app-icon-180.png?v=628">
+  <link rel="manifest" href="manifest.json?v=630">
+  <link rel="icon" href="app-icon-192.png?v=630" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="app-icon-180.png?v=630">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="فيكس إت">
 
 
-  <link rel="stylesheet" href="style.css?v=628"><link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css?v=630"><link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" id="fixit-css" href="fixit.css?v=630" disabled>
 <style>
   /* v278 — شاشة الافتتاح */
   #splash{position:fixed;inset:0;z-index:9999;background:#0a1b46;display:grid;place-items:center;transition:opacity .5s ease,visibility .5s ease}
@@ -57,7 +58,7 @@
 </script>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img src="splash.jpg?v=628" alt="فيكس إت"></div>
+<div id="splash" aria-hidden="true"><img src="splash.jpg?v=630" alt="فيكس إت"></div>
 <script>
   (function () {
     var done = false;
@@ -76,9 +77,9 @@
   })();
 </script>
 
-  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=628" alt=""></div>
+  <div id="app-splash" aria-hidden="true"><img src="splash.jpg?v=630" alt=""></div>
   <div id="onboarding" class="onb hidden" aria-hidden="true">
-    <img class="onb-bg" src="onb-1.jpg?v=628" alt="">
+    <img class="onb-bg" src="onb-1.jpg?v=630" alt="">
     <button id="onb-skip" class="onb-skip" type="button">تخطي الكل</button>
     <button id="onb-prev" class="onb-prev hidden" type="button" aria-label="السابق">‹</button>
     <div class="onb-track" id="onb-track">
@@ -113,10 +114,24 @@
   </div>
 
 
+<!-- v630 — شريط المنصة 4or You (نفس شكل شريط فيكس إت) -->
+<header id="platform-topbar" class="topbar hidden">
+  <div class="topbar-inner">
+    <div class="topbar-user">
+      <img class="topbar-logo" src="app-icon-192.png?v=630" alt="4or You" width="46" height="46">
+      <div class="topbar-name">4or You</div>
+      <div class="topbar-role">برامجك في مكان واحد</div>
+    </div>
+    <div class="topbar-actions">
+      <button id="platform-theme" class="btn btn-ghost btn-sm" type="button" aria-label="الوضع الليلي"></button>
+    </div>
+  </div>
+</header>
+
 <header id="topbar" class="topbar hidden">
   <div class="topbar-inner">
     <div class="topbar-user">
-      <img class="topbar-logo" src="app-icon-192.png?v=628" alt="فيكس إت" width="46" height="46">
+      <img class="topbar-logo" src="app-icon-192.png?v=630" alt="فيكس إت" width="46" height="46">
       <div id="user-name" class="topbar-name"></div>
       <div id="user-role" class="topbar-role"></div>
     </div>
@@ -132,6 +147,33 @@
 </header>
 
 <main class="wrap">
+
+  <!-- v630 — رئيسية المنصة: كروت بس، من غير بانر -->
+  <section id="platform-view" class="hidden">
+    <div class="pf-head">
+      <img class="pf-logo" src="app-icon-192.png?v=630" alt="4or You">
+      <h1 class="pf-title">4or You</h1>
+      <p class="pf-tag">كل برامجك في مكان واحد</p>
+    </div>
+    <div class="pf-grid">
+      <button class="pf-card" type="button" data-app="fixit">
+        <span class="pf-ico"><img src="app-icon-192.png?v=630" alt=""></span>
+        <span class="pf-body">
+          <span class="pf-name">فيكس إت</span>
+          <span class="pf-sub">صيانة عندك — فني في تخصصك</span>
+        </span>
+      </button>
+      <button class="pf-card" type="button" data-app="aqarak">
+        <span class="pf-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10.5 9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg></span>
+        <span class="pf-body">
+          <span class="pf-name">عقارك</span>
+          <span class="pf-sub">عقارات — قريب</span>
+        </span>
+        <span class="pf-soon">قريب</span>
+      </button>
+    </div>
+  </section>
+
 
   <div class="home-hero" id="brand-hero">
     <img class="hero-bg" src="hero-banner.webp" alt="">
@@ -736,12 +778,12 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite">
-  <span class="toast-logo"><img src="app-icon-192.png?v=628" alt=""></span>
+  <span class="toast-logo"><img src="app-icon-192.png?v=630" alt=""></span>
   <span id="toast-msg" class="toast-msg"></span>
 </div>
 
-<script src="supabase.js?v=628"></script>
-  <script type="module" src="app.js?v=628"></script>
+<script src="supabase.js?v=630"></script>
+  <script type="module" src="app.js?v=630"></script>
 
 <nav id="bottom-nav" class="bottom-nav hidden" aria-label="تنقل">
   <button class="nav-btn" data-nav="back" type="button">
@@ -755,6 +797,14 @@
   <button class="nav-btn" data-nav="account" type="button">
     <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
     <span>حسابي</span>
+  </button>
+</nav>
+
+<!-- v630 — شريط المنصة السفلي (نفس المويجة) -->
+<nav id="platform-nav" class="bottom-nav hidden" aria-label="تنقل">
+  <button class="nav-btn nav-home is-active" data-nav="home" type="button" aria-label="الرئيسية">
+    <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10.5 9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg></span>
+    <span>الرئيسية</span>
   </button>
 </nav>
 </body>
