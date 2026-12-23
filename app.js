@@ -945,23 +945,51 @@ function waNumber(phone) {
 
 // v632 — رسالة تعريفية جاهزة على واتساب: بيانات الطلب كل سطر لوحده.
 // المستخدم هو اللي بيدوس إرسال، مفيش أي إرسال تلقائي.
-function waIntroText(order, name, orderNo) {
+// v642 — نوع الطلب بالعربي: اسم النوع من الكتالوج، ولو الكتالوج لسه ما اتحمّلش
+// بنستخدم الاسم العربي الثابت بدل الـslug الإنجليزي (maintenance).
+const ROOT_LABELS = { maintenance: 'صيانة', installation: 'تركيب' };
+
+function orderTypeText(order) {
+  if (!order) return '';
+  const spec = String(order.service_name || '').trim() || categoryLabel(order.category) || '';
+  const rootId = String(order.service_root || '').trim();
+  let rootName = '';
+  if (rootId) {
+    const fromCatalog = (catalog.categories || []).find((c) => String(c.id) === rootId);
+    rootName = String((fromCatalog && fromCatalog.name) || '').trim() || ROOT_LABELS[rootId] || '';
+  }
+  const parts = [rootName, spec].filter(Boolean);
+  if (!parts.length) return '';
+  if (parts.length === 2 && normAr(spec).startsWith(normAr(rootName))) return spec;
+  return parts.join(' ');
+}
+
+// v642 — رسالة واتساب جاهزة فيها تفاصيل الطلب كلها، بيان في كل سطر.
+// النص بيتشفّر بالكامل بـencodeURIComponent وقت بناء اللينك (مفيش # ولا سطر خام).
+function waIntroText(order, name, orderNo, price) {
   if (!order) return '';
   const who = String(name || '').trim();
   const no = orderNo === null || orderNo === undefined || orderNo === '' ? '' : String(orderNo);
-  // مسار الخدمة: النوع + التخصص (صيانة شبكة هوائي). لو الكتالوج لسه ما اتحمّلش،
-  // بناخد النوع من الطلب نفسه بدل ما يطلع التخصص لوحده.
-  const spec = order.service_name || categoryLabel(order.category) || '';
-  const root = String(order.service_root || '').trim();
-  const built = orderTitle(order) || '';
-  const title = (built && (!root || built.indexOf(root) === 0)) ? built : ([root, spec].filter(Boolean).join(' ') || built || 'طلب صيانة');
-  const status = STATUS_LABELS[order.status] || '';
+  const hello = `أهلاً بيك${who ? ` يا ${who}` : ''}، `;
+  const lines = [no ? `${hello}بخصوص طلب رقم (${no}) على تطبيق Fixit` : `${hello}بخصوص طلبك على تطبيق Fixit`];
+  const type = orderTypeText(order);
+  if (type) lines.push(`الخدمة: ${type}`);
   const addr = addressParts(order.address);
-  const lines = [who ? `أهلاً ${who}، أنا بخصوص طلب رقم ${no}.` : `أهلاً، أنا بخصوص طلب رقم ${no}.`, ''];
-  lines.push(`نوع الطلب: ${title}`);
-  if (status) lines.push(`الحالة: ${status}`);
-  if (addr.head) lines.push(`المكان: ${addr.head}`);
-  if (addr.rest) lines.push(`العنوان: ${addr.rest}`);
+  const area = [addr.head, addr.rest].filter(Boolean).join(' — ');
+  if (area) lines.push(`المنطقة: ${area}`);
+  const from = String(order.time_from || '').trim();
+  const to = String(order.time_to || '').trim();
+  let when = '';
+  if (from && to) when = `من ${timeText(from)} إلى ${timeText(to)}`;
+  else if (from) when = `من ${timeText(from)}`;
+  else if (to) when = `إلى ${timeText(to)}`;
+  else if (order.preferred_at) when = fmtDate(order.preferred_at);
+  if (when && when.indexOf('null') === -1) lines.push(`الموعد: ${when}`);
+  const priceNum = Number(price);
+  if (Number.isFinite(priceNum) && priceNum > 0) lines.push(`السعر المتفق عليه: ${fmtPrice(priceNum)} ج.م`);
+  const answers = order.answers || {};
+  const note = String(answers.details || answers.note || '').trim();
+  if (note && note !== 'null') lines.push(`ملاحظة العميل: ${note}`);
   return lines.join('\n').trim();
 }
 
@@ -1674,6 +1702,8 @@ function orderNumberValue(order, fallback) {
 // العرض اللي حالته «مختار» هو الدليل الحقيقي إن العميل اختار، فالطلب بيتقرا مقبول في
 // الشريط والكارت والعدادات، ومش بنستنى صف الطلب يتحدّث.
 const chosenOfferTech = {};
+// v642 — سعر العرض المختار لكل طلب، عشان رسالة الواتساب فيها «السعر المتفق عليه»
+const chosenOfferPrice = {};
 let chosenOfferOrderIds = new Set();
 // v637 — الطلبات اللي العميل دوس عليها «قبول» على الجهاز ده. مفيش حاجة بتمسحها،
 // فالشريط بيمشي على «جار التنفيذ» في نفس لحظة الدوسة حتى لو القايمة لسه ما وصلتش.
@@ -1888,7 +1918,7 @@ async function techDetailRows(techId, options) {
     if (t.phone && !opts.hidePhone) {
       rows.push(['رقم الفون', opts.callablePhone === false
         ? `<span class="step-tech-phone-off">${esc(t.phone)}</span>`
-        : phoneChipHtml(t.phone)]);
+        : phoneChipHtml(t.phone, opts.order ? waIntroText(opts.order, techCardName(t), opts.orderNo, opts.price) : '')]);
     }
     rows.push(['نوع الحساب', 'فني']);
     if (specs.length) rows.push(['التخصص', esc(specs.join(' · '))]);
@@ -2039,7 +2069,14 @@ async function stepPanelRows(order, i) {
   }
   if (i === 2) {
     if (!order.technician_id) return [];
-    return techDetailRows(order.technician_id, { callablePhone: true, linkName: true, cardStyle: true });
+    // v642 — رقم الطلب والسعر المتفق عليه بيدخلوا في رسالة الواتساب الجاهزة
+    const byAge = (customerOrders || []).slice().sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+    const idx = byAge.findIndex((o) => o.id === order.id);
+    const no = idx >= 0 ? orderNumberValue(order, idx + 1) : (order.order_no || '');
+    return techDetailRows(order.technician_id, {
+      callablePhone: true, linkName: true, cardStyle: true,
+      order, orderNo: no, price: chosenOfferPrice[String(order.id)],
+    });
   }
   // الترتيب: المبلغ المتفق عليه، الملاحظة، سجل الطلب، وبعدين التقييمين.
   if (order.status !== 'done') return [];
@@ -2581,7 +2618,7 @@ function customerOrderDetailRows(order) {
   const custName = order.customer_name || (profile && profile.full_name) || 'عميل';
   const custPhone = (profile && profile.phone) || '';
   rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone, waIntroText(order, custName, no)) : '—']);
+  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone, waIntroText(order, custName, no, chosenOfferPrice[String(order.id)])) : '—']);
   // v483 — «تفاصيل» آخر خانة في مجموعة الخانات (فوق اللوكيشن)
   orderedAnswerEntries(order.answers)
     .filter(([k, v]) => v && k !== 'photo' && !isContactAnswer(k))
@@ -2598,7 +2635,7 @@ function customerOrderDetailRows(order) {
   }
   rows.push(['اتعمل', esc(fmtRelative(order.created_at))]);
   if (technician) {
-    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — ${phoneChipHtml(technician.phone, waIntroText(order, technician.full_name, no))}` : ''}`]);
+    rows.push(['الفني', `<button class="step-tech-open" type="button" data-tech-open="${esc(order.technician_id)}">${esc(technician.full_name)}${verifiedBadgeHtml(technician.is_verified)}</button>${technician.phone ? ` — ${phoneChipHtml(technician.phone, waIntroText(order, technician.full_name, no, chosenOfferPrice[String(order.id)]))}` : ''}`]);
   }
   return rows;
 }
@@ -2676,7 +2713,7 @@ async function loadChosenOfferOrders(orderIds) {
   if (!ids.length) { chosenOfferOrderIds = new Set(); return chosenOfferOrderIds; }
   const { data, error } = await supabase
     .from('order_offers')
-    .select('order_id, technician_id')
+    .select('order_id, technician_id, price')
     .in('order_id', ids)
     .eq('status', 'chosen');
   if (error) return chosenOfferOrderIds;
@@ -2685,6 +2722,7 @@ async function loadChosenOfferOrders(orderIds) {
     if (!row || !row.order_id) return;
     out.add(String(row.order_id));
     if (row.technician_id) chosenOfferTech[String(row.order_id)] = row.technician_id;
+    if (row.price !== undefined && row.price !== null) chosenOfferPrice[String(row.order_id)] = row.price;
   });
   chosenOfferOrderIds = out;
   return out;
@@ -3582,6 +3620,10 @@ async function chooseOffer(offerId, button) {
   const card = button && button.closest ? button.closest('.step-offer') : null;
   const whoBtn = card ? card.querySelector('[data-tech-open]') : null;
   const techId = (whoBtn && whoBtn.dataset.techOpen) || chosenOfferTech[orderId] || '';
+  // v642 — سعر العرض اللي اتضغط، عشان الرسالة تبقى فيها السعر المتفق عليه فورًا
+  const priceEl = card ? card.querySelector('.oc-price') : null;
+  const priceNum = priceEl ? Number(String(priceEl.textContent || '').replace(/[^0-9.]/g, '')) : NaN;
+  if (orderId && Number.isFinite(priceNum)) chosenOfferPrice[orderId] = priceNum;
   // v637 — الشريط والكارت بيتغيّروا في نفس لحظة الدوسة، والنداء للسيرفر بعدها.
   // لو السيرفر رفض، بنرجّع الحالة زي ما كانت ونطلّع الرسالة فوق.
   if (orderId) markOrderAccepted(orderId, techId ? { technician_id: techId } : null);
@@ -7073,7 +7115,7 @@ function techOrderRows(order, customer) {
   const orderNo = techDetailOrderNo || (order.order_no ? String(order.order_no) : '');
   rows.push(['رقم الطلب', orderNo ? `(${esc(orderNo)})` : '—']);
   rows.push(['اسم العميل', esc(custName)]);
-  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone, waIntroText(order, custName, orderNo)) : '—']);
+  rows.push(['رقم الموبايل', custPhone ? phoneChipHtml(custPhone, waIntroText(order, custName, orderNo, (techOffers[order.id] || {}).price)) : '—']);
   const answers = order.answers || {};
   orderedAnswerEntries(answers).forEach(([key, value]) => {
     if (!value || key === 'photo' || isContactAnswer(key)) return;
