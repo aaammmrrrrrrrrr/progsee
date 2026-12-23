@@ -2837,6 +2837,16 @@ function setRatingDot(el, on) {
   }
 }
 
+// v644 — العميل لسه ما قيّمش طلب خلص؟ (نفس شرط شيت التقييم في خانة «تم الإصلاح»)
+function customerRatingPending(order) {
+  if (!order) return false;
+  if (String(order.status) !== 'done') return false;
+  const id = String(order.id);
+  if (myRatings[id]) return false;
+  if (customerLocalRatedHas(id)) return false;
+  return true;
+}
+
 function paintCustomerRatingDots() {
   // v615 — نقطة ركن الكارت (جنب رقم الطلب) اتشالت خلاص. التذكير بالتقييم بيفتح شيت
   // التقييم نفسه لما تفتح خانة «تم الإصلاح»، ومفيش نقطة على الكارت غير نقطة الخطوة.
@@ -3195,8 +3205,11 @@ function paintNotifStepDots() {
     // v610 — لو مفيش إشعار مسجّل (زي العروض القديمة قبل ما الـtrigger يتسطّب)،
     // النقطة بتتحسب من العروض نفسها: طلب مفتوح عليه عرض أحدث من آخر مرة فتحت الطلب.
     if (want === undefined && hasFreshOffer(id)) want = 1;
+    const orderRow = (customerOrders || []).find((o) => String(o.id) === String(id));
+    // v644 — طلب خلص والعميل لسه ما قيّمش: النقطة على خطوة «تم الإصلاح»
+    if (want === undefined && customerRatingPending(orderRow)) want = 3;
     // v622 — لو الطلب خلص، النقطة مبتظهرش على خطوة قديمة
-    if (!stepDotAllowed((customerOrders || []).find((o) => String(o.id) === String(id)), want)) want = undefined;
+    if (!stepDotAllowed(orderRow, want)) want = undefined;
     // v617 — النقطة بتفضل مرسومة، والقراءة بتتأجل لحد ما يسيب الشاشة
     if (want !== undefined && notifStepByOrder[id] !== undefined) queueReadOnLeave(id);
     paintStepDotIn(card, want);
