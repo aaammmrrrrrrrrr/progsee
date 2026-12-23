@@ -1665,11 +1665,34 @@ function orderNumberValue(order, fallback) {
 // الشريط والكارت والعدادات، ومش بنستنى صف الطلب يتحدّث.
 const chosenOfferTech = {};
 let chosenOfferOrderIds = new Set();
+// v637 — الطلبات اللي العميل دوس عليها «قبول» على الجهاز ده. مفيش حاجة بتمسحها،
+// فالشريط بيمشي على «جار التنفيذ» في نفس لحظة الدوسة حتى لو القايمة لسه ما وصلتش.
+const acceptedOrderIds = new Set();
+
+// v637 — تغيير الحالة على الشاشة فورًا، والنداء للسيرفر بعدها
+function markOrderAccepted(orderId) {
+  const id = String(orderId || '');
+  if (!id) return;
+  acceptedOrderIds.add(id);
+  customerOrders = (customerOrders || []).map((o) => (String(o.id) === id ? Object.assign({}, o, { status: 'accepted' }) : o));
+  paintCustomerOrders(customerOrders);
+  if (String(detailOrderId) === id) renderOrderDetail();
+}
+
+function unmarkOrderAccepted(orderId, prevStatus) {
+  const id = String(orderId || '');
+  if (!id) return;
+  acceptedOrderIds.delete(id);
+  customerOrders = (customerOrders || []).map((o) => (String(o.id) === id ? Object.assign({}, o, { status: prevStatus || 'open' }) : o));
+  paintCustomerOrders(customerOrders);
+  if (String(detailOrderId) === id) renderOrderDetail();
+}
 
 function orderHasChosenOffer(order) {
   if (!order) return false;
   const id = String(order.id || '');
   if (!id) return false;
+  if (acceptedOrderIds.has(id)) return true;
   return chosenOfferOrderIds.has(id);
 }
 
@@ -3542,19 +3565,22 @@ function appPrompt(message, value) {
 
 async function chooseOffer(offerId, button) {
   if (!(await appConfirm('تختار العرض ده؟ باقي العروض هتتشال والطلب هيبقى على الفني ده.'))) return;
-  button.disabled = true;
+  const orderId = String(detailOrderId || '');
+  const prevRow = (customerOrders || []).find((o) => String(o.id) === orderId);
+  const prevStatus = prevRow ? prevRow.status : 'open';
+  // v637 — الشريط والكارت بيتغيّروا في نفس لحظة الدوسة، والنداء للسيرفر بعدها.
+  // لو السيرفر رفض، بنرجّع الحالة زي ما كانت ونطلّع الرسالة فوق.
+  if (orderId) markOrderAccepted(orderId);
+  if (button) button.disabled = true;
   const { error } = await supabase.rpc('choose_offer', { p_offer_id: offerId });
   if (error) {
+    if (orderId) unmarkOrderAccepted(orderId, prevStatus);
+    if (button) button.disabled = false;
     toast(mapError(error), 'error');
-    button.disabled = false;
     return;
   }
   toast('تمام، الفني ده هو اللي هيشتغل على طلبك.');
-  // الطلب اللي فاتحينه بيتعدّل محليًا فورًا، والقايمة بتتحدث في الخلفية.
-  if (detailOrderId) applyOrderLocally(detailOrderId, 'accepted');
-  // v635 — مفيش أي تنقل: بنفضل في نفس شاشة تفاصيل الطلب، والشريط بيرسم من جديد
-  // بالخطوة الجديدة (جار التنفيذ). لو الاختيار فشل بنرجع من فوق قبل السطر ده.
-  renderOrderDetail();
+  if (orderId) applyOrderLocally(orderId, 'accepted');
   loadCustomerOrders().catch(() => {});
 }
 
@@ -6204,7 +6230,9 @@ function queuedOrderRecord(item) {
   return {
     id: item.id,
     _queued: true,
-    _queuedMsg: item.status === 'failed' ? (item.error || 'السيرفر رفض الطلب') : 'بإنتظار توصيل الانترنت',
+    _queuedMsg: item.status === 'failed'
+      ? (item.error || 'السيرفر رفض الطلب')
+      : ((typeof navigator !== 'undefined' && navigator.onLine === false) ? 'بإنتظار توصيل الانترنت' : 'جاري إنشاء الطلب'),
     order_no: null,
     status: 'open',
     category: p.category,
@@ -6316,6 +6344,12 @@ async function flushSyncQueue() {
 }
 
 window.addEventListener('online', () => { flushSyncQueue(); });
+// v637 — أي عملية بتفشل بسبب النت بتطلّع رسالة فوق، ومفيش شاشة بتفضل واقفة على «بيتحمّل»
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event && event.reason;
+  if (!reason) return;
+  if (isOfflineError(reason)) toast('النت قطع — العملية هتتم لما يرجع.', 'error');
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) flushSyncQueue(); });
 setInterval(() => { flushSyncQueue(); }, 20000);
 
@@ -6387,60 +6421,23 @@ async function submitOrder(event) {
     photoFiles.push(await compressOrderPhoto(originalPhoto));
   }
 
-  let order = null;
-  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-    const { data, error } = await supabase.from('orders').insert(orderPayload).select('id').single();
-    if (error) {
-      if (!isOfflineError(error)) {
-        submit.disabled = false;
-        submit.textContent = 'اتمام الطلب';
-        setErr(errorBox, mapError(error));
-        return;
-      }
-    } else {
-      order = data;
-    }
-  }
-
-  // v628 — مفيش نت (أو الطلب ماعرفش يوصل): بنسجّله على الجهاز وبيترفع لوحده بعدين
-  if (!order) {
-    const item = enqueueSyncItem('order', orderPayload, photoFiles);
-    customerOrders.unshift(queuedOrderRecord(item));
-    paintCustomerOrders(customerOrders);
-    await savePlaceToAccount({ govId, areaId, addressText }).catch(() => {});
-    exitFlow();
-    toast('الطلب اتسجل على الجهاز وهيترفع لما النت يرجع.');
-    setTimeout(() => flushSyncQueue(), 1200);
-    return;
-  }
-
-  let failedPhotos = 0;
-  const retryBlobs = [];
-  for (const file of photoFiles) {
-    const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-    const path = `${order.id}/${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await supabase.storage
-      .from(PHOTO_BUCKET)
-      .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
-    if (uploadError) {
-      failedPhotos += 1;
-      if (isOfflineError(uploadError)) retryBlobs.push(file);
-      continue;
-    }
-    const { error: rowError } = await supabase.from('order_photos').insert({ order_id: order.id, path });
-    if (rowError) failedPhotos += 1;
-  }
-  // صور ماعرفتش ترفع بسبب النت: بتتحفظ في الطابور وبتترفع لوحدها
-  if (retryBlobs.length) {
-    enqueueSyncItem('photos', { order_id: order.id }, retryBlobs, { orderId: order.id, status: 'sent' });
-  }
-
-  // v585 — نفس بيانات المكان بتتحفظ على الحساب عشان تبقى مكتوبة في الطلب الجاي وعلى أي جهاز
-  await savePlaceToAccount({ govId, areaId, addressText }).catch(() => {});
+  // v637 — الفورم بيقفل في نفس اللحظة: الطلب بيدخل طابور الرفع، والكارت بيظهر فورًا،
+  // والرفع (والصور) بيمشي في الخلفية. نفس المسار شغال مع النت ومن غيره.
+  const item = enqueueSyncItem('order', orderPayload, photoFiles);
+  customerOrders.unshift(queuedOrderRecord(item));
+  paintCustomerOrders(customerOrders);
+  savePlaceToAccount({ govId, areaId, addressText }).catch(() => {});
+  submit.disabled = false;
+  submit.textContent = 'اتمام الطلب';
   exitFlow();
-  await loadCustomerOrders();
-  toast(failedPhotos ? 'الطلب اتعمل، بس صورة معرفتش تترفع.' : 'تم انشاء الطلب وبإنتظار الفني');
+  toast((typeof navigator !== 'undefined' && navigator.onLine === false)
+    ? 'الطلب اتسجل على الجهاز وهيترفع لما النت يرجع.'
+    : 'تم انشاء الطلب وبإنتظار الفني');
+  flushSyncQueue().catch(() => {});
+  return;
+
 }
+
 
 // ---------------------------------------------------------------
 //  الشاشة: فني
@@ -8182,6 +8179,22 @@ async function runAction(action, id, button) {
   // v556: الاعتذار مش إلغاء — بنسأل بنفس المعنى الجديد
   if (action === 'apologize' && !(await appConfirm('متأكد إنك عايز تعتذر عن الطلب؟ الطلب هيرجع مفتوح للفنيين تاني.'))) return;
   button.disabled = true;
+  // v637 — عند الفني: الشاشة بتتغيّر في نفس اللحظة والنداء للسيرفر بعده.
+  // «خلصت شغل» بتقفل صفحة الطلب على طول وترجع للقايمة، ولو السيرفر رفض بنرجّع الحالة.
+  const optimisticTech = (action === 'finish' || action === 'start' || action === 'apologize');
+  let prevTechStatus = '';
+  if (optimisticTech) {
+    const known = techOrderById(id) || {};
+    prevTechStatus = String(known.status || 'accepted');
+    if (action === 'finish') {
+      const dv = document.getElementById('tech-order-detail-view');
+      if (dv) dv.classList.add('hidden');
+      const card = techOrdersCardEl();
+      if (card) card.classList.remove('hidden');
+    }
+    applyOrderLocally(id, action === 'apologize' ? 'open' : (action === 'finish' ? 'done' : 'in_progress'));
+  }
+  const revertTech = () => { if (optimisticTech && prevTechStatus) applyOrderLocally(id, prevTechStatus); };
   // v559: إلغاء العميل = مسح الطلب وكل اللي متعلق بيه من الداتابيز
   if (action === 'cancel') {
     // v560: الصور بتتشال من الستوريج الأول، وبعدها النداء بيرجّع أي مسارات فاتت
@@ -8215,6 +8228,7 @@ async function runAction(action, id, button) {
     if (String(known.status) === 'accepted') {
       const { error: startError } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'start' });
       if (startError) {
+        revertTech();
         toast(mapError(startError), 'error');
         button.disabled = false;
         return;
@@ -8225,6 +8239,7 @@ async function runAction(action, id, button) {
     ? await supabase.rpc('tech_apologize', { p_order_id: id })
     : await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
   if (error) {
+    revertTech();
     const rawMsg = String((error && error.message) || '');
     if (action === 'apologize' && rawMsg.includes('order_not_active')) toast('الطلب مش في حالة تسمح بالاعتذار.', 'error');
     else if (action === 'apologize' && rawMsg.includes('not_your_order')) toast('الطلب ده مش بتاعك.', 'error');
