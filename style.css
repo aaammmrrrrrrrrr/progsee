@@ -4097,6 +4097,8 @@ html.dark .step-panel > p { color: #9fb0c9; }
 
 .step-list li .step-rating-breakdown {
   display: flex;
+  /* v625 — الترتيب ثابت من اليمين للشمال: نجمة ١ على اليمين، ٥ على الشمال */
+  direction: rtl;
   align-items: flex-start;
   gap: clamp(3px, 2vw, 10px);
   line-height: 1.15;
@@ -4108,10 +4110,11 @@ html.dark .step-panel > p { color: #9fb0c9; }
   min-width: 22px;
   overflow-wrap: normal;
   font-size: .79rem;
-  --star-fill: none;
-  --star-edge: #676d78;
+  /* v625 — اللون بيدرج من اليمين (أفتح) للشمال (أكتر ذهبي)، وكل النجوم مليانة */
+  --star-fill: #fbf3dc;
+  --star-edge: #e6d8ae;
 }
-html.dark .step-rating-level { --star-edge: #aab7ca; }
+html.dark .step-rating-level { --star-fill: #8a7f63; --star-edge: #a1937a; }
 .step-rating-level svg {
   width: 22px;
   height: 22px;
@@ -4120,14 +4123,19 @@ html.dark .step-rating-level { --star-edge: #aab7ca; }
   stroke-width: 1.35;
   stroke-linejoin: round;
 }
-.step-rating-level[data-level="1"] svg { opacity: .51; }
-.step-rating-level[data-level="1"], html.dark .step-rating-level[data-level="1"] { --star-fill: #756025; --star-edge: #756025; }
-.step-rating-level[data-level="2"] svg { opacity: .65; }
-.step-rating-level[data-level="2"], html.dark .step-rating-level[data-level="2"] { --star-fill: #9b761b; --star-edge: #99721c; }
-.step-rating-level[data-level="3"], html.dark .step-rating-level[data-level="3"] { --star-fill: #c39a38; --star-edge: #a97816; }
-.step-rating-level[data-level="4"], html.dark .step-rating-level[data-level="4"] { --star-fill: #f4bf3a; --star-edge: #b98112; }
-.step-rating-level[data-level="5"], html.dark .step-rating-level[data-level="5"] { --star-fill: url(#step-star-gold); --star-edge: #a96b09; }
-.step-rating-level[data-level="5"] svg { filter: drop-shadow(0 0 3px rgba(232, 168, 25, .55)); }
+/* v625 — التدرّج على حسب مكان النجمة: أقصى اليمين أفتح، وكل نجمة ناحية الشمال
+   بتزيد ذهبي، وأقصى الشمال هي الأقوى (ذهبي فاتح مليان، مش فاضية). العدد مالوش علاقة باللون. */
+.step-rating-level[data-level="1"], html.dark .step-rating-level[data-level="1"] { --star-fill: #e9e1cf; --star-edge: #d9cdb0; }
+.step-rating-level[data-level="2"], html.dark .step-rating-level[data-level="2"] { --star-fill: #f1e3b9; --star-edge: #dfcd9a; }
+.step-rating-level[data-level="3"], html.dark .step-rating-level[data-level="3"] { --star-fill: #f6d98f; --star-edge: #e3c274; }
+.step-rating-level[data-level="4"], html.dark .step-rating-level[data-level="4"] { --star-fill: #f4c855; --star-edge: #dcae3c; }
+.step-rating-level[data-level="5"], html.dark .step-rating-level[data-level="5"] { --star-fill: #eeae14; --star-edge: #c8900f; }
+.step-rating-level[data-level="5"] svg { filter: drop-shadow(0 0 4px rgba(232, 168, 25, .55)); }
+html.dark .step-rating-level[data-level="1"] { --star-fill: #6d6653; --star-edge: #857c66; }
+html.dark .step-rating-level[data-level="2"] { --star-fill: #8d7d54; --star-edge: #a2926a; }
+html.dark .step-rating-level[data-level="3"] { --star-fill: #b3945a; --star-edge: #c3a674; }
+html.dark .step-rating-level[data-level="4"] { --star-fill: #d9b055; --star-edge: #c9a248; }
+html.dark .step-rating-level[data-level="5"] { --star-fill: #f7c948; --star-edge: #d99a12; }
 
 .step-list li.step-order-count-row {
   display: grid;
