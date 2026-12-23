@@ -970,7 +970,8 @@ function waIntroText(order, name, orderNo, price) {
   if (!order) return '';
   const who = String(name || '').trim();
   const no = orderNo === null || orderNo === undefined || orderNo === '' ? '' : String(orderNo);
-  const hello = `أهلاً بيك${who ? ` يا ${who}` : ''}، `;
+  // v643 — نص عمرو بالحرف: الترحيب باسم اللي بنكلّمه، وبعده رقم الطلب
+  const hello = `السلام عليكم${who ? ` استاذ ${who}` : ''}، بكلمك `;
   const lines = [no ? `${hello}بخصوص طلب رقم (${no}) على تطبيق Fixit` : `${hello}بخصوص طلبك على تطبيق Fixit`];
   const type = orderTypeText(order);
   if (type) lines.push(`الخدمة: ${type}`);
@@ -987,9 +988,6 @@ function waIntroText(order, name, orderNo, price) {
   if (when && when.indexOf('null') === -1) lines.push(`الموعد: ${when}`);
   const priceNum = Number(price);
   if (Number.isFinite(priceNum) && priceNum > 0) lines.push(`السعر المتفق عليه: ${fmtPrice(priceNum)} ج.م`);
-  const answers = order.answers || {};
-  const note = String(answers.details || answers.note || '').trim();
-  if (note && note !== 'null') lines.push(`ملاحظة العميل: ${note}`);
   return lines.join('\n').trim();
 }
 
