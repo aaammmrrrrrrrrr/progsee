@@ -1596,15 +1596,25 @@ async function submitRatingSheet() {
   const noteEl = wrap ? wrap.querySelector('[data-rate-note]') : null;
   const note = noteEl ? noteEl.value.trim().slice(0, 200) : '';
   if (btn) btn.disabled = true;
-  const ok = role === 'customer'
-    ? await saveCustomerRating(order, stars, note)
-    : await saveTechRating(order, stars, note);
-  if (!ok) { if (btn) btn.disabled = false; return; }
+  // v641 — بنعلّمه «اتقيّم» على الجهاز قبل الإغلاق، عشان مفيش أي رسم تاني
+  // يعيد فتح الشيت الفاضي بعد الإرسال (الطلب نفسه بقى مكتمل في نفس اللحظة).
+  if (role === 'technician') markTechRated(order.id);
+  else markCustomerLocalRated(order.id);
+  // v641 — الشيت بيقفل في نفس اللحظة والتقييم بيتبعت في الخلفية؛
+  // لو الإرسال فشل بتظهر رسالة فوق زي أي عملية تانية.
   closeRatingSheet();
   if (!ratingSheetNoticeShown) toast('شكرًا على التقييم.');
-  refreshRatingDots();
-  if (role === 'customer') renderOrderDetail();
-  else renderTechOrderDetail();
+  const saving = role === 'customer'
+    ? saveCustomerRating(order, stars, note)
+    : saveTechRating(order, stars, note);
+  saving.then((ok) => {
+    if (!ok) return; // الدالتين دول بيطلّعوا رسالتهم بنفسهم
+    refreshRatingDots();
+    if (role === 'customer') renderOrderDetail();
+    else renderTechOrderDetail();
+  }).catch((err) => {
+    toast(isOfflineError(err) ? 'النت قطع — التقييم هيتبعت لما يرجع.' : mapError(err), 'error');
+  });
 }
 
 // v294: الطلب في «طلباتي» بقى كارت الحالة نفسه (النوع + رقم الطلب + شريط الحالات)
@@ -8200,6 +8210,11 @@ async function runAction(action, id, button) {
       if (card) card.classList.remove('hidden');
     }
     applyOrderLocally(id, action === 'apologize' ? 'open' : (action === 'finish' ? 'done' : 'in_progress'));
+    // v641 — مودال «قيّم العميل» بيفتح في نفس لحظة الدوسة على «خلصت شغل»،
+    // والنداء للسيرفر بيمشي في الخلفية.
+    if (action === 'finish' && !techRatedOrders.has(String(id))) {
+      openRatingSheet('technician', Object.assign({}, known, { id, status: 'done' }));
+    }
   }
   const revertTech = () => { if (optimisticTech && prevTechStatus) applyOrderLocally(id, prevTechStatus); };
   // v559: إلغاء العميل = مسح الطلب وكل اللي متعلق بيه من الداتابيز
@@ -8230,11 +8245,15 @@ async function runAction(action, id, button) {
   }
   // v621 — «خلصت شغل» على طلب لسه مقبول: السيرفر بيرفض finish قبل in_progress (BAD_STATUS)،
   // فبنعدّي خطوة البدء جوه نفس الدوسة، من غير أي واجهة ولا رسالة ولا إشعار.
+  // v640 — القرار «نبدأ الأول ولا لأ» بياخد الحالة اللي كانت قبل التعديل المحلي (v637 بتحط
+  // done على الشاشة قبل النداء)، مش الحالة بعد التعديل. قبل كده كان بيعدّي خطوة البدء
+  // والسيرفر يرفض «خلصت» بـBAD_STATUS والطلب يفضل زي ما هو.
   if (action === 'finish') {
-    const known = techOrderById(id) || (customerOrders || []).find((o) => String(o.id) === String(id)) || {};
-    if (String(known.status) === 'accepted') {
+    const knownStatus = String(prevTechStatus || (techOrderById(id) || {}).status || '');
+    if (knownStatus === 'accepted') {
       const { error: startError } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'start' });
-      if (startError) {
+      // «بدأ خلاص» مش خطأ: بنكمل على «خلصت» على طول.
+      if (startError && !String((startError && startError.message) || '').includes('BAD_STATUS')) {
         revertTech();
         toast(mapError(startError), 'error');
         button.disabled = false;
@@ -8242,9 +8261,15 @@ async function runAction(action, id, button) {
       }
     }
   }
-  const { error } = action === 'apologize'
+  let { error } = action === 'apologize'
     ? await supabase.rpc('tech_apologize', { p_order_id: id })
     : await supabase.rpc('transition_order', { p_order_id: id, p_action: action });
+  // v640 — لو الشاشة كان عندها صف قديم، «خلصت» بترجع BAD_STATUS: بنبدأ الطلب ونعيد «خلصت»
+  // مرة واحدة قبل ما نطلّع أي رسالة للمستخدم.
+  if (error && action === 'finish' && String((error && error.message) || '').includes('BAD_STATUS')) {
+    try { await supabase.rpc('transition_order', { p_order_id: id, p_action: 'start' }); } catch (e) { /* بدأ خلاص */ }
+    ({ error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'finish' }));
+  }
   if (error) {
     revertTech();
     const rawMsg = String((error && error.message) || '');
@@ -8267,7 +8292,10 @@ async function runAction(action, id, button) {
   // v547 — بعد «خلصت» شيت تقييم العميل بيفتح على طول: إجباري وميقفلش غير بالإرسال
   if (action === 'finish') {
     const order = techOrderById(id) || { id };
-    if (!techRatedOrders.has(String(order.id))) {
+    // v641 — الشيت بيكون مفتوح خلاص من لحظة الدوسة، فمبنعملهوش rebuild
+    const alreadyOpen = !!(rateSheet && rateSheet.role === 'technician'
+      && String((rateSheet.order || {}).id) === String(id) && document.getElementById('rate-sheet'));
+    if (!alreadyOpen && !techRatedOrders.has(String(order.id))) {
       openRatingSheet('technician', { ...order, id: order.id, status: 'done' });
     }
   }
