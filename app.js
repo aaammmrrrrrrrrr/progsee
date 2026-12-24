@@ -110,9 +110,23 @@ function specialtyChoices() {
     const key = normAr(c.name);
     if (key && !byName.has(key)) byName.set(key, { slug, name: c.name });
   });
-  const full = SPECIALTIES.map(({ label }) => {
-    const hit = bySlug.get(label) || byName.get(normAr(label));
-    return hit ? { slug: hit.slug, name: label } : { slug: label, name: label };
+  // v645 — ممنوع نرجّع الاسم العربي كقيمة: الداتابيز بترفض أي تخصص مش من قايمتها
+  // (profiles_specialties_check)، وكانت دي سبب «في خانة ناقصة أو مش مظبوطة».
+  const byLoose = (label) => {
+    const key = normAr(label);
+    if (!key) return null;
+    const hits = [];
+    bySlug.forEach((item, slug) => {
+      const dbKey = normAr(item.name);
+      if (!dbKey) return;
+      if (dbKey === key || dbKey.indexOf(key) !== -1 || key.indexOf(dbKey) !== -1) hits.push({ slug, name: item.name });
+    });
+    return hits.length === 1 ? hits[0] : null;
+  };
+  const full = [];
+  SPECIALTIES.forEach(({ label }) => {
+    const hit = bySlug.get(label) || byName.get(normAr(label)) || byLoose(label);
+    if (hit) full.push({ slug: hit.slug, name: label });
   });
   // أي تخصص في الداتابيز مش في القايمة بيتحط في الآخر بدل ما يضيع
   const have = new Set(full.map((item) => item.slug));
@@ -9416,12 +9430,24 @@ async function openTechSignup() {
   renderProfilePhotoPick();
   showView('auth-view');
   switchTab('techsignup');
-  await loadCatalog().catch(() => {});
+  // v645 — بنجيب الكتالوج من السيرفر بالقوة عشان التخصصات تبقى القايمة الكاملة
+  // مش كاش ناقص بيرجّع أسماء عربي مش صالحة كقيمة
+  await loadCatalog(true).catch(() => {});
   renderSignupSpecialties();
   fillGovSelect('#tsu-gov');
   const area = $('#tsu-area');
   if (area) area.innerHTML = '<option value="">اختار المحافظة الأول</option>';
   window.scrollTo({ top: 0 });
+}
+
+// v645 — دخول بحساب موجود بنفس الرقم وكلمة السر (بعد «متسجل بالفعل»)
+async function signInExistingAccount(phone, role, password) {
+  const emails = [phoneToEmail(phone, role), altEmail(phone, role)].filter(Boolean);
+  for (const email of emails) {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (!error && data && data.session) return { session: data.session, user: data.user };
+  }
+  return null;
 }
 
 async function signUpTech(event) {
@@ -9455,13 +9481,19 @@ async function signUpTech(event) {
     options: signupOptions,
   });
   if (error && /already registered/i.test(String(error.message || ''))) {
-    const retry = await supabase.auth.signUp({
-      email: altEmail(phone, 'technician'),
-      password,
-      options: signupOptions,
-    });
-    data = retry.data;
-    error = retry.error;
+    // v645 — الحساب موجود بالفعل: بنسجّل دخول بنفس الرقم وكلمة السر اللي كتبها
+    // ونكمّل بيانات الملف الناقصة، بدل ما نقفل عليه برسالة «متسجل بالفعل».
+    const existing = await signInExistingAccount(phone, 'technician', password);
+    if (existing) { data = existing; error = null; }
+    else {
+      const retry = await supabase.auth.signUp({
+        email: altEmail(phone, 'technician'),
+        password,
+        options: signupOptions,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
   }
   submit.disabled = false;
   submit.textContent = 'تم';
@@ -9480,7 +9512,13 @@ async function signUpTech(event) {
     const retry = await supabase.from('profiles').update({ full_name: name, specialties }).eq('id', userId);
     profileError = retry.error;
   }
-  if (profileError) { setErr(errorBox, mapError(profileError)); return; }
+  if (profileError) {
+    // v645 — رسالة تخص التخصص بالعربي بدل النص العام
+    const raw = String((profileError && profileError.message) || '');
+    if (/specialties/i.test(raw)) { setErr(errorBox, 'التخصص اللي اخترته مش متاح — اختار تخصص تاني'); return; }
+    setErr(errorBox, mapError(profileError));
+    return;
+  }
 
   const avatarSaved = await savePendingAvatar(userId);
   if (!avatarSaved) toast('الحساب اتعمل، بس صورتك مش اترفعت. لازم تضيفها من «حسابي» عشان ملفك يبقى كامل.', 'error');
@@ -9493,7 +9531,7 @@ async function showProfileStep(role) {
   pendingRole = role === 'technician' ? 'technician' : 'customer';
   const tech = pendingRole === 'technician';
 
-  $('#profile-name').value = '';
+  $('#profile-name').value = (profile && profile.full_name) ? String(profile.full_name) : '';
   setErr('#profile-error', '');
   // أي صورة اتاختارت قبل كده تتشال
   pendingAvatarFile = null;
@@ -9503,7 +9541,7 @@ async function showProfileStep(role) {
   $('#profile-tech-box').classList.toggle('hidden', !tech);
 
   if (tech) {
-    await loadCatalog().catch(() => {});
+    await loadCatalog(true).catch(() => {});
     renderSignupSpecialties();
     fillProfileGovernorates();
   }
@@ -9826,6 +9864,13 @@ async function boot() {
   // أي حساب لسه مكمّلش اسمه بيرجع لخطوة الاسم
   if (!String(profile.full_name || '').trim()) {
     await showProfileStep(profile.role);
+    return;
+  }
+  // v645 — فني لسه ناقصه تخصص أو محافظة/منطقة: بيكمّل ملفه من نفس الخطوة
+  if (String(profile.role) === 'technician'
+    && (!Array.isArray(profile.specialties) || !profile.specialties.length
+      || profile.governorate_id == null || profile.area_id == null)) {
+    await showProfileStep('technician');
     return;
   }
 
