@@ -97,7 +97,9 @@ function categoryLabel(id) {
 // السلاج بيفضل زي ما الداتابيز بترجّعه لو التخصص موجود، وغير كده بنستخدم الاسم العربي نفسه
 // (نفس شكل سلاجات service_categories) عشان المطابقة بين طلب العميل وتخصص الفني تفضل مظبوطة.
 function specialtyChoices() {
-  const cats = catalog.categories || [];
+  // v648 — شيبس تسجيل الفني بتاخد كل التخصصات اللي في الجدول (حتى لو is_active = false)،
+  // عشان مايغيبش تخصص من الشاشة. كتالوج العميل و«قريباً» بيفضلوا على النشط بس.
+  const cats = (catalog.allCategories && catalog.allCategories.length ? catalog.allCategories : catalog.categories) || [];
   const rootIds = new Set(cats.filter((c) => !c.parent_id).map((c) => c.id));
   const bySlug = new Map();
   const byName = new Map();
@@ -2866,6 +2868,31 @@ function customerRatingPending(order) {
   return true;
 }
 
+// v647 — العميل قيّم الفني؟ نقطة حمرا على «تم الإصلاح» عنده لحد ما يفتح الطلب ويشوف التقييم.
+function readTechRateSeen() {
+  try { return JSON.parse(localStorage.getItem('fixit-tech-rate-seen-v1') || '{}') || {}; } catch (e) { return {}; }
+}
+function writeTechRateSeen(map) {
+  try { localStorage.setItem('fixit-tech-rate-seen-v1', JSON.stringify(map || {})); } catch (e) { /* ignore */ }
+}
+function techRateSeen(id) { return !!readTechRateSeen()[String(id)]; }
+function markTechRateSeen(id) {
+  const map = readTechRateSeen();
+  map[String(id)] = new Date().toISOString();
+  writeTechRateSeen(map);
+}
+
+// الطلب خلص والعميل قيّم الفني والفني لسه ما فتحش الطلب من بعد التقييم
+function techRatingPending(order) {
+  if (!order) return false;
+  if (String(order.status) !== 'done') return false;
+  const id = String(order.id);
+  const pair = ratingsPair[id] || {};
+  if (!pair.tech_stars) return false;
+  if (techRateSeen(id)) return false;
+  return true;
+}
+
 function paintCustomerRatingDots() {
   // v615 — نقطة ركن الكارت (جنب رقم الطلب) اتشالت خلاص. التذكير بالتقييم بيفتح شيت
   // التقييم نفسه لما تفتح خانة «تم الإصلاح»، ومفيش نقطة على الكارت غير نقطة الخطوة.
@@ -3243,6 +3270,8 @@ function paintNotifStepDots() {
     // v612 — لو العرض اتقبل ومفيش إشعار مسجّل، النقطة على «جاري التنفيذ»
     // v622 — للطلب اللي لسه «مقبول» بس (الطلب الخلص مكانش بيطفيها أبدًا)،
     // وبعد ما تتشاف مرة واحدة مابترجعش.
+    // v647 — العميل قيّم الفني: النقطة على «تم الإصلاح» لحد ما يفتح الطلب
+    if (techRatingPending(order)) return 3;
     const sig = typeof techOrderSignal === 'function' ? techOrderSignal(order) : '';
     if (!sig || sig.indexOf('acc:') !== 0) return undefined;
     if (!order || String(order.status) !== 'accepted') return undefined;
@@ -4055,7 +4084,7 @@ function updateDashCounts(list) {
 // ---------------------------------------------------------------
 //  v7 — فلو الطلب: أقسام ← خدمة ← فورم
 // ---------------------------------------------------------------
-const catalog = { categories: [], governorates: [], areas: [], fields: {} };
+const catalog = { categories: [], allCategories: [], governorates: [], areas: [], fields: {} };
 const flow = { root: null, specialty: null, service: null, specLabel: null, specOrig: null, familyLabel: null, entryLabel: null, dishKind: null };
 const FORM_MEM_KEY = 'fixit-form-memory';
 
@@ -4194,6 +4223,8 @@ async function loadCatalog(force) {
     const saved = readJsonCache(CATALOG_CACHE_KEY);
     if (saved && Array.isArray(saved.categories) && saved.categories.length) {
       catalog.categories = saved.categories;
+      // v648 — كل التخصصات (نشطة أو لأ) لتسجيل الفني، والعميل لسه بيشوف النشط بس
+      catalog.allCategories = Array.isArray(saved.allCategories) ? saved.allCategories : saved.categories;
       catalog.governorates = saved.governorates || [];
       catalog.areas = saved.areas || [];
       catalogLoadedAt = Date.now() - 540000; // يعتبر شبه قديم، فبيتجدد في الخلفية
@@ -4205,17 +4236,21 @@ async function loadCatalog(force) {
     renderSpecGrid();
     return;
   }
-  const [cats, govs, areas] = await Promise.all([
+  const [cats, allCats, govs, areas] = await Promise.all([
     supabase.from('service_categories').select('id,parent_id,name,kind,icon,sort_order').eq('is_active', true).order('sort_order'),
+    // v648 — القايمة الكاملة لتخصصات تسجيل الفني (من غير فلتر is_active) — العميل مش بيستخدمها
+    supabase.from('service_categories').select('id,parent_id,name,kind,icon,sort_order,is_active').order('sort_order'),
     supabase.from('governorates').select('id,name').order('sort_order'),
     loadAreas(),
   ]);
   catalog.categories = cats.data || [];
+  catalog.allCategories = (allCats && allCats.data && allCats.data.length) ? allCats.data : catalog.categories;
   catalog.governorates = govs.data || [];
   catalog.areas = areas.data || [];
   catalogLoadedAt = Date.now();
   writeJsonCache(CATALOG_CACHE_KEY, {
     categories: catalog.categories,
+    allCategories: catalog.allCategories,
     governorates: catalog.governorates,
     areas: catalog.areas,
   });
@@ -7023,6 +7058,11 @@ function openTechOrderDetail(id, stepIndex) {
   techDetailOrderId = id;
   techDetailOrderNo = techOrderNoFor(id);
   markOrderNotifsRead(id);
+  // v647 — فتح الطلب = شاف تقييم العميل، فالنقطة الحمرا بتطفي
+  if (techRatingPending(order)) {
+    markTechRateSeen(id);
+    setTimeout(() => { try { refreshRatingDots(); } catch (e) { /* ignore */ } }, 0);
+  }
   // v523 — الفتحة من نقطة = خانتها، والفتحة من الكارت = خانة الطلب الحالية
   techDetailStep = Number.isInteger(stepIndex) ? stepIndex : -1;
   const card = techOrdersCardEl();
