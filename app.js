@@ -306,6 +306,7 @@ function syncBackBtn() {
 }
 
 function showView(name) {
+  hideBusy();
   ['setup-view', 'auth-view', 'admin-auth-view', 'customer-view', 'technician-view', 'admin-view'].forEach((id) => {
     $(`#${id}`).classList.toggle('hidden', id !== name);
   });
@@ -1413,6 +1414,7 @@ async function loadRatingsPair(orderIds, opts) {
 }
 
 async function rateOrder(orderId, stars, note, button) {
+  lockLastTap();
   const order = (customerOrders || []).find((o) => o.id === orderId);
   if (!order || !order.technician_id) return;
   button.disabled = true;
@@ -1546,6 +1548,7 @@ function closeRatingSheet() {
 }
 
 async function saveCustomerRating(order, stars, note) {
+  lockLastTap();
   const text = note || null;
   const payload = {
     order_id: order.id,
@@ -1582,6 +1585,7 @@ async function saveCustomerRating(order, stars, note) {
 }
 
 async function saveTechRating(order, stars, note) {
+  lockLastTap();
   const payload = {
     order_id: order.id,
     technician_id: profile.id,
@@ -2524,6 +2528,7 @@ function markOfferRejected(offerId) {
 }
 
 async function rejectOffer(offerId, button) {
+  lockLastTap();
   if (!offerId) return;
   if (button) button.disabled = true;
   const { error } = await supabase
@@ -3551,6 +3556,7 @@ function verifiedBadgeHtml(on) {
 
 // v293: العميل بيتصل بالفني، والطلب بيتقفل عليه في نفس اللحظة
 async function assignFromCall(offerId) {
+  lockLastTap();
   if (!offerId) return;
   const { error } = await supabase.rpc('choose_offer', { p_offer_id: offerId });
   if (error) {
@@ -3637,6 +3643,7 @@ function appPrompt(message, value) {
 }
 
 async function chooseOffer(offerId, button) {
+  lockLastTap();
   if (!(await appConfirm('تختار العرض ده؟ باقي العروض هتتشال والطلب هيبقى على الفني ده.'))) return;
   const orderId = String(detailOrderId || '');
   const prevRow = (customerOrders || []).find((o) => String(o.id) === orderId);
@@ -4125,6 +4132,7 @@ async function saveMyPlace(place) {
 }
 
 async function savePlaceToAccount(place) {
+  lockLastTap();
   if (!profile || !profile.id) return;
   const fromEl = document.getElementById('order-from');
   const toEl = document.getElementById('order-to');
@@ -4476,6 +4484,94 @@ function endRestoreGate() {
   try { document.documentElement.classList.remove('restoring'); } catch (e) { /* مش مشكلة */ }
 }
 
+// ============ v646 — كل حاجة فورية: أي دوسة بتغيّر الشاشة في نفس اللحظة ============
+// بنمسك آخر عنصر اتلمس، وأول ما تحصل عملية على السيرفر بنقفله فورًا (مستحيل
+// يتدوس مرتين)، وبيتفتح لوحده بعد 1.5 ثانية أو أول ما الشاشة ترسم من جديد.
+let lastTapEl = null;
+let lastTapAt = 0;
+document.addEventListener('pointerdown', (event) => {
+  const t = event.target;
+  if (!t || !t.closest) return;
+  lastTapEl = t.closest('button, [role="button"], [data-action], .chip, [data-rate-submit], [data-sheet-rate], [data-offer-withdraw], [data-verified-toggle], [data-unban], [data-reply-send], [data-admin-item], [data-cust-rate], [data-tech-rate]') || (t instanceof Element ? t : null);
+  lastTapAt = performance.now();
+}, true);
+
+// بيمنع أي دوسة تانية على نفس العنصر وهو مشغول
+document.addEventListener('click', (event) => {
+  const el = lastTapEl;
+  if (!el || !el.dataset || el.dataset.locked !== '1') return;
+  if (el === event.target || el.contains(event.target)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+
+function lockLastTap() {
+  const el = lastTapEl;
+  if (!el || !el.dataset) return;
+  if (performance.now() - lastTapAt > 2500) return;
+  if (el.dataset.locked === '1') return;
+  el.dataset.locked = '1';
+  el.classList.add('is-busy');
+  el.setAttribute('aria-disabled', 'true');
+  const unlock = () => {
+    if (!el.dataset || el.dataset.locked !== '1') return;
+    delete el.dataset.locked;
+    el.classList.remove('is-busy');
+    el.removeAttribute('aria-disabled');
+  };
+  setTimeout(unlock, 1500);
+}
+
+// أي فورم: أول دوسة بتقفل الزرار في نفس الفريم، والدوسة التانية مرفوضة،
+// ولو السيرفر رفض بنرجّع الزرار زي ما كان عشان يعيد المحاولة.
+function guardForm(form, handler) {
+  if (!form || typeof handler !== 'function') return;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (form.dataset.busy === '1') return;
+    form.dataset.busy = '1';
+    const btn = form.querySelector('button[type="submit"], .btn-go');
+    const wasDisabled = btn ? btn.disabled : null;
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+      btn.setAttribute('aria-disabled', 'true');
+    }
+    const release = () => {
+      delete form.dataset.busy;
+      if (btn && btn.isConnected) {
+        btn.disabled = wasDisabled === true;
+        btn.classList.remove('is-busy');
+        btn.removeAttribute('aria-disabled');
+      }
+    };
+    try { await handler(event); } catch (e) { /* الهاندلر بيعرض الخطأ بنفسه */ } finally { release(); }
+  });
+}
+
+// v646 — حاجز لحظي: بيتحط في نفس لحظة الدوسة على أي زرار بيعمل حساب/دخول/حفظ،
+// فالشاشة تتغيّر فورًا ومستحيل حد يدوس مرتين. بيتشال أول ما الشاشة الجديدة ترسم
+// أو لما العملية تفشل (وبنرجّع الفورم زي ما هو).
+let busyEl = null;
+
+function showBusy() {
+  if (busyEl) return;
+  try {
+    busyEl = document.createElement('div');
+    busyEl.id = 'busy-splash';
+    busyEl.setAttribute('aria-hidden', 'true');
+    busyEl.innerHTML = '<img src="splash.jpg" alt="">';
+    document.body.appendChild(busyEl);
+  } catch (e) { busyEl = null; }
+}
+
+function hideBusy() {
+  if (!busyEl) return;
+  try { busyEl.remove(); } catch (e) { /* ignore */ }
+  busyEl = null;
+}
+
 function hideSplash() {
   const el = document.getElementById('app-splash');
   if (!el || el.dataset.done) return;
@@ -4523,6 +4619,7 @@ function hideCustomerOrderScreens() {
 }
 
 function showHomePart(part) {
+  hideBusy();
   // v617 — النقط بتتعلّم مقروءة لما يسيب الشاشة اللي عليها. الشاشات اللي فيها كروت طلبات
   // (الرئيسية/طلباتي/تفاصيل الطلب) مش بتفلش لما يتنقل بينها، عشان النقطة تفضل ظاهرة.
   if (leavingCardScreen(part)) flushPendingReads();
@@ -4891,6 +4988,7 @@ function closePassForm(close) {
 }
 
 async function changeAccountPassword() {
+  lockLastTap();
   const oldEl = $('#account-pass-old');
   const newEl = $('#account-pass-new');
   const errBox = $('#account-pass-error');
@@ -4976,6 +5074,7 @@ async function loadSupportThread() {
 }
 
 async function sendSupport(event) {
+  lockLastTap();
   event.preventDefault();
   const errorBox = $('#support-error');
   const button = $('#support-submit');
@@ -6089,7 +6188,7 @@ function wireFlowForm() {
     });
   });
 
-  $('#flow-form').addEventListener('submit', submitOrder);
+  guardForm($('#flow-form'), submitOrder);
 }
 
 function collectAnswers() {
@@ -6438,6 +6537,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) flus
 setInterval(() => { flushSyncQueue(); }, 20000);
 
 async function submitOrder(event) {
+  lockLastTap();
   event.preventDefault();
   const errorBox = $('#order-error');
   const submit = $('#order-submit');
@@ -7930,6 +8030,7 @@ function isOfferAlreadySent(error) {
 }
 
 async function saveOffer(orderId, button) {
+  lockLastTap();
   // الدوسة التانية بتترمي من هنا قبل أي انتظار، فمفيش إرسال مكرر.
   if (pendingOffers.has(orderId)) return;
   const form = offerFormFor(orderId);
@@ -8049,6 +8150,7 @@ async function saveOffer(orderId, button) {
 }
 
 async function withdrawOffer(orderId, button) {
+  lockLastTap();
   const mine = techOffers[orderId];
   if (!mine) return;
   if (!(await appConfirm('تسحب عرضك؟ العميل مش هيشوفه.', { okText: 'سحب', cancelText: 'إلغاء' }))) return;
@@ -8174,6 +8276,7 @@ function renderSpecialtiesForm() {
 }
 
 async function saveSpecialties(event) {
+  lockLastTap();
   event.preventDefault();
   const picked = Array.from(document.querySelectorAll('#tech-specialties input:checked')).map((i) => i.value);
   if (!picked.length) {
@@ -8258,6 +8361,7 @@ function removeOrderLocally(id) {
 }
 
 async function runAction(action, id, button) {
+  lockLastTap();
   // v559: الإلغاء بقى مسح نهائي، فالتأكيد بيقول كده
   if (action === 'cancel' && !(await appConfirm('متأكد إنك عايز تلغي الطلب؟ الطلب هيتمسح خالص ومش هيرجع.'))) return;
   // v556: الاعتذار مش إلغاء — بنسأل بنفس المعنى الجديد
@@ -8862,6 +8966,7 @@ function toggleSelectAllNotifs() {
 }
 
 async function deleteSelectedNotifs() {
+  lockLastTap();
   const ids = [...notifSelection];
   if (!ids.length) return;
   if (!(await appConfirm(`تحذف ${ids.length} إشعار؟`, { okText: 'حذف', cancelText: 'إلغاء' }))) return;
@@ -8944,6 +9049,7 @@ function closeNotifs() {
 }
 
 async function markAllNotifsRead() {
+  lockLastTap();
   const ids = notifications.filter((row) => !row.read_at).map((row) => row.id);
   if (!ids.length) {
     closeNotifs();
@@ -9302,6 +9408,7 @@ async function signIn(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيدخل...';
+  showBusy();
   // كل وضع بيدخل على جلسته هو
   setSessionMode(mode);
   let lastError = null;
@@ -9342,6 +9449,7 @@ async function signIn(event) {
 
   submit.disabled = false;
   submit.textContent = 'تسجيل دخول';
+  hideBusy();
   if (lastError) setErr(errorBox, mapError(lastError));
 }
 
@@ -9377,6 +9485,7 @@ async function signUp(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيعمل الحساب...';
+  showBusy();
   const signupOptions = { data: { phone, role, full_name: name, specialties: [] } };
   let { data, error } = await supabase.auth.signUp({
     email: phoneToEmail(phone, role),
@@ -9397,10 +9506,12 @@ async function signUp(event) {
   submit.textContent = 'إنشاء حساب';
 
   if (error) {
+    hideBusy();
     setErr(errorBox, mapError(error));
     return;
   }
   if (!data.session) {
+    hideBusy();
     setErr(errorBox, 'الحساب اتعمل بس محتاج تأكيد. جرب تسجيل الدخول بنفس الرقم.');
     switchTab('signin');
     return;
@@ -9473,6 +9584,8 @@ async function signUpTech(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيعمل الحساب...';
+  // v646 — الشاشة بتتقفل في نفس اللحظة (ومفيش دوسة تانية)، والسيرفر يمشي في الخلفية
+  showBusy();
   setSessionMode('technician');
   const signupOptions = { data: { phone, role: 'technician', full_name: name, specialties } };
   let { data, error } = await supabase.auth.signUp({
@@ -9498,8 +9611,9 @@ async function signUpTech(event) {
   submit.disabled = false;
   submit.textContent = 'تم';
 
-  if (error) { setErr(errorBox, mapError(error)); return; }
+  if (error) { hideBusy(); setErr(errorBox, mapError(error)); return; }
   if (!data || !data.session) {
+    hideBusy();
     setErr(errorBox, 'الحساب اتعمل بس محتاج تأكيد. جرب تسجيل الدخول بنفس الرقم.');
     switchTab('signin');
     return;
@@ -9515,6 +9629,7 @@ async function signUpTech(event) {
   if (profileError) {
     // v645 — رسالة تخص التخصص بالعربي بدل النص العام
     const raw = String((profileError && profileError.message) || '');
+    hideBusy();
     if (/specialties/i.test(raw)) { setErr(errorBox, 'التخصص اللي اخترته مش متاح — اختار تخصص تاني'); return; }
     setErr(errorBox, mapError(profileError));
     return;
@@ -9633,6 +9748,7 @@ async function saveProfile(event) {
 
   submit.disabled = true;
   submit.textContent = 'بيحفظ...';
+  showBusy();
   let { error } = await supabase.from('profiles').update(payload).eq('id', session.user.id);
   if (error && /governorate_id|area_id|specialties/.test(String(error.message || ''))) {
     // لو الأعمدة الجديدة لسه مش متضافة في الداتابيز
@@ -9646,6 +9762,7 @@ async function saveProfile(event) {
   syncProfileSubmit();
 
   if (error) {
+    hideBusy();
     setErr(errorBox, mapError(error));
     return;
   }
@@ -9953,13 +10070,13 @@ function wireEvents() {
   });
   wireAuthLayout();
   const formSignupTech = $('#form-signup-tech');
-  if (formSignupTech) formSignupTech.addEventListener('submit', signUpTech);
+  if (formSignupTech) guardForm(formSignupTech, signUpTech);
   const tsuGov = $('#tsu-gov');
   if (tsuGov) tsuGov.addEventListener('change', () => fillAreaSelect('#tsu-area', tsuGov.value));
-  $('#form-signin').addEventListener('submit', signIn);
-  $('#form-signup').addEventListener('submit', signUp);
+  guardForm($('#form-signin'), signIn);
+  guardForm($('#form-signup'), signUp);
   const formProfile = $('#form-profile');
-  if (formProfile) formProfile.addEventListener('submit', saveProfile);
+  if (formProfile) guardForm(formProfile, saveProfile);
   const profileGov = $('#profile-gov');
   if (profileGov) profileGov.addEventListener('change', () => fillProfileAreas(profileGov.value));
   $('#btn-signout').addEventListener('click', () => signOut());
@@ -10047,7 +10164,7 @@ function wireEvents() {
   const heroImg = document.querySelector('#brand-hero .hero-bg');
   if (heroImg) heroImg.addEventListener('click', adminTapTick);
   const adminForm = $('#form-admin-auth');
-  if (adminForm) adminForm.addEventListener('submit', submitAdminLogin);
+  if (adminForm) guardForm(adminForm, submitAdminLogin);
   const adminBack = $('#admin-auth-back');
   if (adminBack) adminBack.addEventListener('click', () => goHome());
   document.addEventListener('click', onAdminListClick);
@@ -10106,7 +10223,7 @@ function wireEvents() {
     btn.addEventListener('click', () => setAdminRange(btn.dataset.range));
   });
   const specForm = $('#form-specialties');
-  if (specForm) specForm.addEventListener('submit', saveSpecialties);
+  if (specForm) guardForm(specForm, saveSpecialties);
   $('#btn-start-order').addEventListener('click', async () => {
     setSessionMode('customer');
     const { data: { session } } = await supabase.auth.getSession();
@@ -10291,7 +10408,7 @@ function wireEvents() {
     accountLogout.disabled = false;
     accountLogout.textContent = 'تسجيل الخروج';
   });
-  $('#form-support').addEventListener('submit', sendSupport);
+  guardForm($('#form-support'), sendSupport);
   $('#btn-install-app').addEventListener('click', async () => {
     if (deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
@@ -10484,7 +10601,7 @@ document.addEventListener('keydown', (event) => {
   if (notifAllSelect) notifAllSelect.addEventListener('click', toggleSelectAllNotifs);
   const notifAllDelete = $('#notif-all-delete');
   if (notifAllDelete) notifAllDelete.addEventListener('click', () => { deleteSelectedNotifs().catch(() => {}); });
-  $('#form-broadcast').addEventListener('submit', sendBroadcast);
+  guardForm($('#form-broadcast'), sendBroadcast);
   document.querySelectorAll('[data-action="close-notifs"]').forEach((el) => {
     el.addEventListener('click', closeNotifs);
   });
@@ -11250,6 +11367,7 @@ function adminOpenDetail(section, id) {
 let adminPhotoWarned = false;
 
 async function adminRpcCall(fn, args) {
+  lockLastTap();
   const { error } = await supabase.rpc(fn, args);
   if (!error) return null;
   const raw = String(error.message || '');
@@ -11558,6 +11676,7 @@ async function loadBanned() {
 }
 
 async function adminBanNumber() {
+  lockLastTap();
   const errorBox = $('#banned-error');
   const phoneInput = $('#banned-phone');
   const reasonInput = $('#banned-reason');
@@ -11583,6 +11702,7 @@ async function adminBanNumber() {
 }
 
 async function adminUnban(id) {
+  lockLastTap();
   const { error } = await supabase.from('banned_numbers').delete().eq('id', id);
   if (error) {
     toast(mapError(error), 'error');
@@ -11710,6 +11830,7 @@ async function loadAdminMessages() {
 }
 
 async function adminSendReply(id, button) {
+  lockLastTap();
   const box = document.querySelector(`[data-reply-for="${id}"]`);
   const reply = box ? box.value.trim() : '';
   if (reply.length < 2) {
@@ -11782,6 +11903,7 @@ function renderAdminAreas() {
 
 // v546 — الأدمن بيفعّل/يشيل العلامة الزرقا من الفني (بتمر على دالة في الداتابيز)
 async function adminToggleVerified(id) {
+  lockLastTap();
   const t = adminTechRows.find((x) => String(x.id) === String(id));
   if (!t) return;
   const next = !t.is_verified;
@@ -11798,6 +11920,7 @@ async function adminToggleVerified(id) {
 }
 
 async function adminToggleArea(id) {
+  lockLastTap();
   const area = adminAreas.find((a) => String(a.id) === String(id));
   if (!area) return;
   const { error } = await supabase.from('areas').update({ is_open: !area.is_open }).eq('id', area.id);
@@ -11811,6 +11934,7 @@ async function adminToggleArea(id) {
 }
 
 async function adminEditArea(id) {
+  lockLastTap();
   const area = adminAreas.find((a) => String(a.id) === String(id));
   if (!area) return;
   const next = await appPrompt('اسم المنطقة الجديد:', area.name);
@@ -11831,6 +11955,7 @@ async function adminEditArea(id) {
 }
 
 async function adminAddArea() {
+  lockLastTap();
   const errorBox = $('#admin-area-error');
   const input = $('#admin-area-name');
   const name = input.value.trim();
@@ -11987,6 +12112,7 @@ async function renderAdminOrders() {
 }
 
 async function adminCancelOrder(id, button) {
+  lockLastTap();
   if (!(await appConfirm('متأكد إنك عايز تلغي الطلب؟'))) return;
   button.disabled = true;
   const { error } = await supabase.rpc('transition_order', { p_order_id: id, p_action: 'cancel' });
@@ -12001,6 +12127,7 @@ async function adminCancelOrder(id, button) {
 }
 
 async function adminAssignOrder(id, button) {
+  lockLastTap();
   const select = document.querySelector(`[data-tech-for="${id}"]`);
   const techId = select ? select.value : '';
   if (!techId) {
@@ -12084,6 +12211,7 @@ async function loadAdminSettings() {
 }
 
 async function doBackupNow() {
+  lockLastTap();
   const button = $('#btn-backup-now');
   const errorBox = $('#backup-error');
   setErr(errorBox, '');
